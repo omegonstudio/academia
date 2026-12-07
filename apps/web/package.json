@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "next dev --port ${WEB_PORT:-3000}",
     "prebuild": "npm run build --workspace=@academia/shared --prefix ../..",
-    "build": "next build",
+    "build": "next build --webpack",
     "start": "next start --port ${WEB_PORT:-3000}",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint src",

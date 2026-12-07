@@ -111,7 +111,7 @@ export function FeaturedCourses() {
                   <p className="mt-3 flex-1 text-sm leading-6 text-muted-foreground">
                     {course.subtitle ||
                       course.description ||
-                      'Curso online de la Academia.'}
+                      'Curso online de spanish2go.'}
                   </p>
                   <div className="mt-5 flex items-center justify-between gap-3 border-t border-border pt-4">
                     <p className="text-sm font-semibold">

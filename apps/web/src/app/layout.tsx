@@ -16,12 +16,16 @@ const themeBootstrap = `(() => {
 })()`
 
 export const metadata: Metadata = {
-  title: 'Academia de Español — Omegon',
+  title: 'spanish2go',
   description:
     'Formación y comunidad para profes de español no nativos: cursos online, recursos, mentorías y Blabla2Go.',
   generator: 'v0.app',
   icons: {
     icon: [
+      {
+        url: '/brand/espiral.png',
+        type: 'image/png',
+      },
       {
         url: '/icon-light-32x32.png',
         media: '(prefers-color-scheme: light)',
@@ -29,10 +33,6 @@ export const metadata: Metadata = {
       {
         url: '/icon-dark-32x32.png',
         media: '(prefers-color-scheme: dark)',
-      },
-      {
-        url: '/icon.svg',
-        type: 'image/svg+xml',
       },
     ],
     apple: '/apple-icon.png',

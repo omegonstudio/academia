@@ -10,7 +10,7 @@ export function MembershipBenefits() {
           id="membership-benefits-heading"
           className="text-xl font-semibold tracking-tight"
         >
-          Todo incluido en Academia
+          Todo incluido en spanish2go
         </h2>
         <p className="mt-2 text-sm text-muted-foreground">
           Los tres planes incluyen el mismo contenido. La diferencia es el

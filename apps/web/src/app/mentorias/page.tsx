@@ -55,7 +55,7 @@ export default function MentorshipPage() {
         </div>
         <p className="mt-8 text-sm text-muted-foreground">
           No mostramos disponibilidad inventada ni confirmamos reservas
-          automáticas: esa integración aún no está en Academia.
+          automáticas: esa integración aún no está en spanish2go.
         </p>
       </section>
 

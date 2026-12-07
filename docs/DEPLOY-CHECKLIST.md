@@ -23,52 +23,54 @@ Do this after the repo has `vercel.json` Services on branch `dev`.
 
 ### 1. Project
 
-- [ ] Import the Git repo in Vercel.
-- [ ] **Root Directory empty** (monorepo root — not `apps/web`).
-- [ ] Production Branch = `dev`.
-- [ ] Node.js 22.
-- [ ] Confirm deploy uses root [`vercel.json`](../vercel.json) (`web` + `api` services).
+- [x] Import the Git repo in Vercel.
+- [x] **Root Directory empty** (monorepo root — not `apps/web`).
+- [x] Production Branch = `dev`.
+- [x] Node.js 22.
+- [x] Confirm deploy uses root [`vercel.json`](../vercel.json) (`web` + `api` services).
 
 ### 2. Neon
 
-- [ ] Marketplace → Neon → install and connect to this project.
-- [ ] Scope: Production (for `dev` deploys); Preview optional.
-- [ ] Note pooled `DATABASE_URL` and direct `DATABASE_URL_UNPOOLED`.
+- [x] Marketplace → Neon → install and connect to this project.
+- [x] Scope: Production (for `dev` deploys); Preview optional.
+- [x] Note pooled `DATABASE_URL` and direct `DATABASE_URL_UNPOOLED`.
 
 ### 3. Environment variables (Production scope of this DEV project)
 
 **Web**
 
-- [ ] `NEXT_PUBLIC_APP_URL` = `https://<project>.vercel.app` (update after first URL is known).
-- [ ] Do **not** set `API_INTERNAL_URL` manually (service binding injects it).
+- [x] `NEXT_PUBLIC_APP_URL` = `https://<project>.vercel.app` (update after first URL is known).
+- [x] Do **not** set `API_INTERNAL_URL` manually (service binding injects it).
 
 **API**
 
-- [ ] `NODE_ENV=production`
-- [ ] `DATABASE_URL` = Neon pooled (integration may inject).
-- [ ] `DATABASE_URL_UNPOOLED` = Neon direct.
-- [ ] `AUTH_SECRET` = `openssl rand -base64 48` (not the sample from `.env.example`).
-- [ ] `SUPERADMIN_EMAIL` / `SUPERADMIN_PASSWORD` (≥12 chars).
-- [ ] `DIRECTOR_EMAIL` / `DIRECTOR_PASSWORD` (≥12 chars).
-- [ ] `LOAD_SEED_DATA=false`
-- [ ] `APP_PUBLIC_URL` = same as `NEXT_PUBLIC_APP_URL`
-- [ ] `ACADEMY_TIMEZONE=America/Argentina/Buenos_Aires`
-- [ ] `CORS_ALLOWED_ORIGINS` empty
-- [ ] **Do not set `S3_*`** until materials are needed
+- [x] `NODE_ENV=production`
+- [x] `DATABASE_URL` = Neon pooled (integration may inject).
+- [x] `DATABASE_URL_UNPOOLED` = Neon direct.
+- [x] `AUTH_SECRET` = `openssl rand -base64 48` (not the sample from `.env.example`).
+- [x] `SUPERADMIN_EMAIL` / `SUPERADMIN_PASSWORD` (≥12 chars).
+- [x] `DIRECTOR_EMAIL` / `DIRECTOR_PASSWORD` (≥12 chars).
+- [x] `LOAD_SEED_DATA=false`
+- [x] `APP_PUBLIC_URL` = same as `NEXT_PUBLIC_APP_URL`
+- [x] `ACADEMY_TIMEZONE=America/Argentina/Buenos_Aires`
+- [x] `CORS_ALLOWED_ORIGINS` empty
+- [x] **Do not set `S3_*`** until materials are needed
 - [ ] Optional later: Resend, MP/Stripe TEST, Meet/Zoom
+- [x] On hosted DEV demos, omit Stripe/MP test keys while `NODE_ENV=production` (otherwise boot refuses stub/test tokens).
 
 ### 4. Migrate + smoke
 
-- [ ] `vercel env pull` (or copy unpooled URL) → `npm run db:deploy`
-- [ ] Redeploy / hit the site so the API cold-starts and bootstraps identities
-- [ ] Open the URL → `/login` → dashboard
-- [ ] Confirm `/api/health` (Network) returns healthy / `ok`
-- [ ] Disable Deployment Protection or use a shareable link if you want others to open DEV
+- [x] `vercel env pull` (or copy unpooled URL) → `npm run db:deploy`
+- [x] Redeploy / hit the site so the API cold-starts and bootstraps identities
+- [x] Open the URL → `/login` → dashboard
+- [x] Confirm `/api/health` (Network) returns healthy / `ok`
+- [x] Disable Deployment Protection or use a shareable link if you want others to open DEV
+- [x] Fluid ESM pitfall: API ships via CJS `server.cjs` built by `apps/api/scripts/build-vercel-bundle.mjs`; keep `.vercelignore` excluding stale `apps/api/dist`.
 
 ### 5. Share
 
-- [ ] Send the Vercel URL
-- [ ] Tell testers: materials uploads are off until `S3_*` is configured; payments stay stubs unless sandbox keys are set
+- [x] Send the Vercel URL (`https://academia-sigma-virid.vercel.app`)
+- [x] Tell testers: materials uploads are off until `S3_*` is configured; payments stay stubs unless sandbox keys are set
 
 ---
 

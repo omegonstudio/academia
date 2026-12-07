@@ -3,7 +3,8 @@
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useState, type FormEvent } from 'react'
-import { ArrowRight, GraduationCap, Loader2, Moon, Sun } from 'lucide-react'
+import { ArrowRight, Loader2, Moon, Sun } from 'lucide-react'
+import { BrandMark } from '@/components/brand-mark'
 import { loginErrorMessage } from '@/lib/auth-shell'
 
 /** Only allow same-origin relative paths (no protocol / open redirects). */
@@ -57,13 +58,12 @@ export function LoginForm() {
     >
       <div className="mx-auto flex min-h-screen max-w-6xl flex-col px-5 py-6 lg:px-8">
         <header className="flex items-center justify-between">
-          <Link href="/" className="flex items-center gap-3">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary text-primary-foreground">
-              <GraduationCap className="h-5 w-5" />
-            </span>
-            <span className="font-semibold tracking-tight">
-              Academia<span className="text-primary">.</span>
-            </span>
+          <Link
+            href="/"
+            className="flex items-center gap-3"
+            aria-label="spanish2go, inicio"
+          >
+            <BrandMark size={40} />
           </Link>
           <button
             type="button"
@@ -84,7 +84,7 @@ export function LoginForm() {
                 Ingresá a tu espacio
               </h1>
               <p className="mt-4 text-sm leading-6 text-muted-foreground">
-                Gestioná clases, estudiantes y cursos desde la Academia.
+                Gestioná clases, estudiantes y cursos desde spanish2go.
               </p>
             </div>
             <form
@@ -141,7 +141,7 @@ export function LoginForm() {
                   )}
                 </button>
                 <p className="text-center text-xs text-muted-foreground">
-                  ¿Problemas para ingresar? Contactá al equipo de Academia.
+                  ¿Problemas para ingresar? Contactá al equipo de spanish2go.
                 </p>
               </div>
             </form>

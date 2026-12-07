@@ -2,7 +2,8 @@
 
 import Link from 'next/link'
 import { useState } from 'react'
-import { Menu, Sparkles, X } from 'lucide-react'
+import { Menu, X } from 'lucide-react'
+import { BrandMark } from '@/components/brand-mark'
 import { ThemeToggle } from '@/components/ui/primitives'
 import { publicCta, publicNavLinks } from '@/lib/public-nav'
 import { cn } from '@/lib/utils'
@@ -19,15 +20,10 @@ export function PublicSiteHeader({
       <Link
         href="/"
         className="flex shrink-0 items-center gap-3"
-        aria-label="Academia, inicio"
+        aria-label="spanish2go, inicio"
         onClick={() => setMenuOpen(false)}
       >
-        <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
-          <Sparkles className="h-5 w-5" aria-hidden />
-        </span>
-        <span className="text-lg font-semibold tracking-tight">
-          Academia<span className="text-primary">.</span>
-        </span>
+        <BrandMark size={40} wordmarkClassName="text-lg" />
       </Link>
 
       <nav

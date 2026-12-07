@@ -19,6 +19,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react'
+import { BrandMark } from '@/components/brand-mark'
 import { LogoutButton } from '@/components/logout-button'
 import { NotificationsBell } from '@/components/notifications-bell'
 import { useSessionUser } from '@/components/session-provider'
@@ -91,13 +92,9 @@ function Sidebar({ close }: { close?: () => void }) {
           href="/"
           onClick={close}
           className="flex items-center gap-3 px-3"
+          aria-label="spanish2go, inicio"
         >
-          <span className="flex size-10 items-center justify-center rounded-xl bg-primary text-primary-foreground">
-            <GraduationCap />
-          </span>
-          <span className="font-semibold tracking-tight">
-            Academia<span className="text-primary">.</span>
-          </span>
+          <BrandMark size={40} />
         </Link>
         {close ? (
           <button

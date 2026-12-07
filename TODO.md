@@ -63,9 +63,10 @@ See `docs/DECISIONS.md` (1) and `docs/LAQQ-REFERENCE.md`.
 
 ### Known limits carried forward
 - **The production *deploy* job has not been executed.** The production Compose stack itself was built and verified locally, but the SSH deployment path in `.github/workflows/production.yml` cannot be validated without a provisioned DigitalOcean (or other) server, GitHub Secrets and a DNS name. First real deploy must be treated as a rehearsal: confirm the server prerequisites in `docs/INFRASTRUCTURE.md`, then watch the health gate.
-- [x] Hosted DEV: Vercel Services (`web` + `api`) + Neon; `vercel.json` binding for `API_INTERNAL_URL`; S3 optional on hosted DEV. Operator checklist in `docs/DEPLOY-CHECKLIST.md` (first Neon connect + env + `db:deploy` still out of band).
+- [x] Hosted DEV: Vercel Services (`web` + `api`) + Neon; `vercel.json` binding for `API_INTERNAL_URL`; S3 optional on hosted DEV. Operator checklist in `docs/DEPLOY-CHECKLIST.md`.
+- [x] Hosted DEV smoke (2026-12-07): Neon migrate deploy; Production env (AUTH/DB/bootstrap); Fluid API via CJS `server.cjs` bundle (`apps/api/scripts/build-vercel-bundle.mjs`); `/api/health` ok; Director login + session cookie on `https://academia-sigma-virid.vercel.app`. SSO protection disabled for shareable demo.
 - Login throttle is per-process; needs a shared store before multiple API replicas (Stage 9).
-- Design tokens are provisional pending official Omegon brand assets.
+- Design tokens remain provisional; brand lockup uses Spanish2Go spiral + wordmark (`apps/web/public/brand/`, `BrandMark`).
 - TLS termination is expected from a reverse proxy in front of the stack; not in the Compose file.
 - Migrations are forward-only; reversing a schema change requires a new migration.
 

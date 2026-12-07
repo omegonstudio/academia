@@ -5,8 +5,8 @@
 const DEFAULT_URL = 'http://localhost:3000';
 
 export const site = {
-  name: 'Academia de Español — Omegon',
-  shortName: 'Academia',
+  name: 'spanish2go',
+  shortName: 'spanish2go',
   description:
     'Formación y comunidad para profes de español no nativos: cursos online, recursos, mentorías, Blabla2Go y asesoría gratuita.',
   locale: 'es_AR',

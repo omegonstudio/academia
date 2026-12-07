@@ -135,7 +135,7 @@ export const blabla2go = {
   commercialNote:
     'La landing pública listó 62 € por 3 meses (IVA incluido) y plazas limitadas; el precio y la edición vigente pueden cambiar. No mostramos disponibilidad inventada.',
   pending: [
-    'Inscripción y cobro automatizados en Academia.',
+    'Inscripción y cobro automatizados en spanish2go.',
     'Calendario de la edición vigente sin depender del sitio WordPress externo.',
   ],
 } as const
