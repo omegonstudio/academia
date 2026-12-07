@@ -18,6 +18,8 @@ import { createInMemoryTeacherStore } from '../domain/teachers/in-memory-teacher
 import type { InMemoryTeacherStore } from '../domain/teachers/in-memory-teacher-store.js';
 import { createInMemoryTeacherAssignmentStore } from '../domain/assignments/in-memory-assignment-store.js';
 import type { TeacherAssignmentStore } from '../domain/assignments/assignment-service.js';
+import { createInMemoryTeacherRelatedStudentsStore } from '../domain/teachers/in-memory-teacher-related-students-store.js';
+import type { InMemoryTeacherRelatedStudentsStore } from '../domain/teachers/in-memory-teacher-related-students-store.js';
 import { createInMemoryCourseStore } from '../domain/courses/in-memory-course-store.js';
 import type { InMemoryCourseStore } from '../domain/courses/in-memory-course-store.js';
 import { createInMemoryGroupStore } from '../domain/groups/in-memory-group-store.js';
@@ -28,12 +30,22 @@ import { createInMemoryScheduleOptionStore } from '../domain/schedules/in-memory
 import type { InMemoryScheduleOptionStore } from '../domain/schedules/in-memory-schedule-option-store.js';
 import { createInMemoryClassSessionStore } from '../domain/classes/in-memory-class-session-store.js';
 import type { InMemoryClassSessionStore } from '../domain/classes/in-memory-class-session-store.js';
+import type { GoogleMeetService } from '../domain/classes/google-meet-service.js';
+import type { ZoomMeetingService } from '../domain/classes/zoom-meeting-service.js';
 import { createInMemoryAttendanceStore } from '../domain/attendance/in-memory-attendance-store.js';
 import type { InMemoryAttendanceStore } from '../domain/attendance/in-memory-attendance-store.js';
 import { createInMemoryClassNoteStore } from '../domain/class-notes/in-memory-class-note-store.js';
 import type { InMemoryClassNoteStore } from '../domain/class-notes/in-memory-class-note-store.js';
 import { createInMemoryMaterialStore } from '../domain/materials/in-memory-material-store.js';
 import type { InMemoryMaterialStore } from '../domain/materials/in-memory-material-store.js';
+import { createInMemoryOnlineCourseStore } from '../domain/online-courses/in-memory-online-course-store.js';
+import type { InMemoryOnlineCourseStore } from '../domain/online-courses/in-memory-online-course-store.js';
+import { createInMemoryFinanceStore } from '../domain/finance/in-memory-finance-store.js';
+import { createInMemoryPaymentSubmissionStore } from '../domain/finance/in-memory-payment-submission-store.js';
+import type { InMemoryFinanceStore } from '../domain/finance/in-memory-finance-store.js';
+import type { PaymentProviderCredentials } from '../domain/finance/payment-provider.js';
+import { createInMemoryNotificationStore } from '../domain/notifications/in-memory-notification-store.js';
+import { createInMemoryEmailTemplateStore } from '../domain/notifications/in-memory-email-template-store.js';
 import { createInMemoryObjectStorage } from '../storage/in-memory-object-storage.js';
 import type { ObjectStoragePort } from '../storage/object-storage.js';
 import { createAuthService } from '../domain/identity/auth-service.js';
@@ -58,6 +70,12 @@ export interface TestAppOptions {
   databaseReachable?: boolean;
   configurationIssues?: string[];
   docsEnabled?: boolean;
+  /** Optional mock for Google Meet / Calendar route tests. */
+  googleMeet?: GoogleMeetService;
+  /** Optional mock for Zoom Meetings route tests. */
+  zoomMeeting?: ZoomMeetingService;
+  /** Optional PSP credentials (Mercado Pago / Stripe HTTP tests). */
+  paymentCredentials?: PaymentProviderCredentials;
 }
 
 export interface InMemoryRoleProvisionStore extends RoleProvisionStore {
@@ -95,6 +113,7 @@ export interface TestApp {
   students: InMemoryRoleProvisionStore;
   studentRegistry: InMemoryStudentStore;
   teacherRegistry: InMemoryTeacherStore;
+  relatedStudents: InMemoryTeacherRelatedStudentsStore;
   assignments: TeacherAssignmentStore;
   courses: InMemoryCourseStore;
   groups: InMemoryGroupStore;
@@ -104,6 +123,8 @@ export interface TestApp {
   attendances: InMemoryAttendanceStore;
   classNotes: InMemoryClassNoteStore;
   materials: InMemoryMaterialStore;
+  onlineCourses: InMemoryOnlineCourseStore;
+  finance: InMemoryFinanceStore;
   storage: ObjectStoragePort & {
     objects: Map<string, { body: Buffer; contentType: string }>;
     put(key: string, body: Buffer, contentType: string): void;
@@ -268,6 +289,9 @@ export async function buildTestApp({
   databaseReachable = true,
   configurationIssues = [],
   docsEnabled = true,
+  googleMeet,
+  zoomMeeting,
+  paymentCredentials,
 }: TestAppOptions = {}): Promise<TestApp> {
   const users = createInMemoryUserRepository();
   const directors = createInMemoryRoleProvisionStore(users, 'DIRECTOR');
@@ -330,6 +354,7 @@ export async function buildTestApp({
   const studentRegistry = createInMemoryStudentStore(userBridge);
   const teacherRegistry = createInMemoryTeacherStore(userBridge);
   const assignmentMemory = createInMemoryTeacherAssignmentStore();
+  const relatedStudents = createInMemoryTeacherRelatedStudentsStore();
   const assignments: TeacherAssignmentStore = {
     findByStudentId: (studentId) => assignmentMemory.findByStudentId(studentId),
     upsert: (studentId, teacherId) =>
@@ -464,6 +489,28 @@ export async function buildTestApp({
       const row = await enrollments.findByGroupAndStudent(groupId, studentId);
       return row?.isActive === true;
     },
+    resolveHistoryContext: async (classSessionId) => {
+      const session = await classSessions.findById(classSessionId);
+      if (!session) return null;
+      const group = await groups.findById(session.groupId);
+      if (!group) return null;
+      const course = await courses.findById(group.courseId);
+      if (!course) return null;
+      return {
+        id: session.id,
+        startAt: session.startAt,
+        endAt: session.endAt,
+        group: {
+          id: group.id,
+          name: group.name,
+          course: {
+            id: course.id,
+            name: course.name,
+            serviceType: course.serviceType,
+          },
+        },
+      };
+    },
   });
   const classNotes = createInMemoryClassNoteStore({
     findClassSession: async (id) => {
@@ -479,9 +526,24 @@ export async function buildTestApp({
     },
   });
   const materials = createInMemoryMaterialStore();
+  const onlineCourses = createInMemoryOnlineCourseStore();
+  const finance = createInMemoryFinanceStore();
+  const paymentSubmissions = createInMemoryPaymentSubmissionStore();
+  const notificationStore = createInMemoryNotificationStore();
+  const emailTemplateStore = createInMemoryEmailTemplateStore();
   const storage = createInMemoryObjectStorage();
   const authService = createAuthService(users);
   const sessionCodec = createSessionCodec(TEST_SECRET, 3600);
+
+  const materialSizeLimits = {
+    maxPdfBytes: MATERIAL_DEFAULT_MAX_PDF_BYTES,
+    maxImageBytes: MATERIAL_DEFAULT_MAX_IMAGE_BYTES,
+    maxAudioBytes: MATERIAL_DEFAULT_MAX_AUDIO_BYTES,
+  };
+  const materialUrlTtls = {
+    uploadUrlTtlSeconds: 900,
+    downloadUrlTtlSeconds: 120,
+  };
 
   const authOptions = {
     authService,
@@ -528,6 +590,32 @@ export async function buildTestApp({
       students: studentRegistry,
       permissionGrants,
     },
+    studentHub: {
+      authenticate: authOptions,
+      students: studentRegistry,
+      materials,
+      attendances,
+      academy: { businessTimezone: DEFAULT_ACADEMY_TIMEZONE },
+      finance,
+      paymentSubmissions,
+      objectStorage: storage,
+      paymentCredentials,
+    },
+    studentOnlineCourses: {
+      authenticate: authOptions,
+      onlineCourses,
+      students: studentRegistry,
+      storage,
+      urlTtls: materialUrlTtls,
+    },
+    teacherHub: {
+      authenticate: authOptions,
+      teachers: teacherRegistry,
+      relatedStudents,
+      materials,
+      attendances,
+      academy: { businessTimezone: DEFAULT_ACADEMY_TIMEZONE },
+    },
     teacherRegistry: {
       authenticate: authOptions,
       teachers: teacherRegistry,
@@ -550,6 +638,8 @@ export async function buildTestApp({
       classSessions,
       academy: { businessTimezone: DEFAULT_ACADEMY_TIMEZONE },
       permissionGrants,
+      teachers: teacherRegistry,
+      finance,
     },
     scheduleOptions: {
       authenticate: authOptions,
@@ -565,6 +655,9 @@ export async function buildTestApp({
       students: studentRegistry,
       academy: { businessTimezone: DEFAULT_ACADEMY_TIMEZONE },
       permissionGrants,
+      finance,
+      googleMeet,
+      zoomMeeting,
     },
     materials: {
       authenticate: authOptions,
@@ -573,21 +666,45 @@ export async function buildTestApp({
       teachers: teacherRegistry,
       students: studentRegistry,
       permissionGrants,
-      sizeLimits: {
-        maxPdfBytes: MATERIAL_DEFAULT_MAX_PDF_BYTES,
-        maxImageBytes: MATERIAL_DEFAULT_MAX_IMAGE_BYTES,
-        maxAudioBytes: MATERIAL_DEFAULT_MAX_AUDIO_BYTES,
-      },
-      urlTtls: {
-        uploadUrlTtlSeconds: 900,
-        downloadUrlTtlSeconds: 120,
-      },
+      sizeLimits: materialSizeLimits,
+      urlTtls: materialUrlTtls,
+    },
+    publicOnlineCourses: {
+      onlineCourses,
+    },
+    onlineCourses: {
+      authenticate: authOptions,
+      onlineCourses,
+      permissionGrants,
+      storage,
+      sizeLimits: materialSizeLimits,
+      urlTtls: materialUrlTtls,
+    },
+    finance: {
+      authenticate: authOptions,
+      finance,
+      permissionGrants,
+      students: studentRegistry,
+      teachers: teacherRegistry,
+      paymentCredentials,
+      paymentSubmissions,
+      objectStorage: storage,
     },
     administrativePermissions: {
       authenticate: authOptions,
       administrativePermissions,
       permissionGrants,
       permissionChangeAudits,
+    },
+    notifications: {
+      authenticate: authOptions,
+      notifications: notificationStore,
+    },
+    emailTemplates: {
+      authenticate: authOptions,
+      emailTemplates: emailTemplateStore,
+      googleMeet,
+      zoomMeeting,
     },
     docsEnabled,
   });
@@ -601,6 +718,7 @@ export async function buildTestApp({
     students,
     studentRegistry,
     teacherRegistry,
+    relatedStudents,
     assignments,
     courses,
     groups,
@@ -610,6 +728,8 @@ export async function buildTestApp({
     attendances,
     classNotes,
     materials,
+    onlineCourses,
+    finance,
     storage,
     administrativePermissions,
     permissionChangeAudits,

@@ -2,9 +2,34 @@
 
 ## Environments
 
-Two environments, isolated by construction.
+Three tiers: local Dev, hosted QA, hosted Prod. Never mix databases or secrets.
 
-|                    | Development                    | Production                        |
+| Entorno | Rama | Frontend / API | DB | `ACADEMIA_ENV` | Integrations |
+| --- | --- | --- | --- | --- | --- |
+| Dev | `dev` + `feature/*` | Local Compose | Postgres local | `local` | stubs / local sandbox |
+| QA | `qa` | Vercel project `academia` (Services web+api) | Neon **QA** | `qa` | Resend/MP/Stripe **test**, Meet/Zoom test |
+| Prod | `main` | Vercel project `academia-prod` + custom domain | Neon **PROD** | `production` | Resend/MP/Stripe/Meet/Zoom **live** |
+
+```text
+Local ≠ Neon QA ≠ Neon PROD
+feature/* → dev → qa → main
+```
+
+`NODE_ENV=production` on both Vercel projects (Secure cookies). Tier is
+`ACADEMIA_ENV` (`local` | `qa` | `production`). Live payment-key rules apply
+only when `ACADEMIA_ENV=production`.
+
+DigitalOcean Compose remains a **future** migration when free-tier Vercel/Neon
+is no longer enough — not the current Prod host.
+
+Secrets, payment credentials, JWT/session secrets, storage keys, and internal
+URLs are environment-specific. Do not promote a QA value into Prod.
+
+### Local Compose (developer machine)
+
+Still the day-to-day loop. Isolated by construction via `COMPOSE_PROJECT_NAME`.
+
+|                    | Development (local)            | Production Compose (future host)  |
 | ------------------ | ------------------------------ | --------------------------------- |
 | Compose project    | `academia-dev`                 | `academia-prod`                   |
 | Database volume    | `academia-dev_db_data_dev`     | `academia-prod_db_data`           |
@@ -51,14 +76,17 @@ Always combined, which the scripts do for you:
 # Preferred (sets COMPOSE_PROJECT_NAME=academia-dev, waits for healthy):
 npm run dev
 
+# Bare compose (when .env has COMPOSE_FILE from .env.example):
+docker compose up --build -d
+
 # Equivalent raw compose (never use either file alone):
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build -d
 docker compose -f docker-compose.yml -f docker-compose.prod.yml up --build -d
 ```
 
-Running `docker compose config` or `docker compose -f docker-compose.dev.yml …`
-**alone** fails with `has neither an image nor a build context` — that is expected:
-the base file owns health/env wiring; the override owns `build`/`ports`/`volumes`.
+Running `docker compose -f docker-compose.dev.yml …` **alone** fails with
+`has neither an image nor a build context` — that is expected: the base file owns
+health/env wiring; the override owns `build`/`ports`/`volumes`.
 
 ### Dev `node_modules` anonymous volumes
 
@@ -70,35 +98,87 @@ and re-run `npm ci` when it drifts (`docker/sync-node-modules.sh`). Rebuild +
 recreate the service after adding packages (`npm run dev`, or recreate `api`/`web`);
 do **not** delete the named PostgreSQL volume.
 
-Startup is ordered by health, not by luck: `db` healthy → MinIO bucket init →
-`api` healthy → `web`. MinIO is **development-only** (not in the production
-override). Production API talks to DigitalOcean Spaces via the same
+The API also mounts an anonymous volume at `/app/apps/api/src/generated` so
+`prisma generate` is not blocked by root-owned gitignored files left on the host
+from an earlier container run. If host `npm run build` / `prisma generate` hits
+`EACCES` on that tree, clear it with the **native** Docker socket (not Desktop's
+VM root mapping) and regenerate:
+
+```bash
+DOCKER_HOST=unix:///var/run/docker.sock docker run --rm \
+  -v "$PWD/apps/api/src/generated:/out" \
+  -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" \
+  alpine:3.20 sh -c 'rm -rf /out/*; chown "$HOST_UID:$HOST_GID" /out'
+npm run prisma:generate -w @academia/api
+```
+
+### Regenerating Prisma Client in Docker (dev) after a schema/migration change
+
+Host `prisma generate` does **not** update the client inside the API container
+(the anonymous volume shadows `apps/api/src/generated`). Safe procedure — does
+**not** delete the PostgreSQL volume and does **not** re-author migrations:
+
+1. Confirm migration status (read-only / deploy is idempotent):
+   `docker compose -f docker-compose.yml -f docker-compose.dev.yml exec api \
+     npx prisma migrate status`
+2. Apply pending migrations if any (never invent a new migration here):
+   `docker compose … exec api npx prisma migrate deploy`
+3. Regenerate the client **inside** the API container:
+   `docker compose … exec api npx prisma generate`
+   Or simply **restart** the API service so `docker/api-dev-entrypoint.sh` runs
+   `prisma generate` + `migrate deploy` on startup.
+4. Confirm the API is healthy (`GET /health`).
+
+Do **not** remove the named Postgres volume (`db_data_dev`) to “fix” Prisma.
+
+Startup is ordered by health, not by luck: `db` healthy → `api` healthy → `web`.
+MinIO is **development-only** and lives under Compose profile `materials`
+(`docker compose --profile materials up`). Auth, membership UI, and most routes
+do not need MinIO. Production API talks to DigitalOcean Spaces via the same
 `S3_*` environment variables.
+
+Web smoke (session + membership, no payments):
+
+```bash
+npm run smoke    # scripts/smoke-web.sh — requires SUPERADMIN_* in .env
+```
+
+If host ports `3000` / `4000` / `5433` are already taken (stale `docker-proxy`
+from an old stack), free them or override for one run:
+
+```bash
+POSTGRES_PORT=15433 API_PORT=14000 WEB_PORT=13000 npm run dev
+WEB_PORT=13000 npm run smoke
+```
 
 ### Object storage (Materials — Stage 5B)
 
-|                    | Development                         | Production                |
-| ------------------ | ----------------------------------- | ------------------------- |
-| Provider           | MinIO (`minio` Compose service; image from `quay.io/minio/*`) | DigitalOcean Spaces |
-| Endpoint (typical) | `http://minio:9000` (ops) + `S3_PUBLIC_ENDPOINT` for signed URLs | Spaces regional endpoint |
-| Bucket             | `academia-materials` (created by `minio-init`) | private Spaces bucket |
-| Credentials        | Compose defaults (`academia-dev-*`)    | Spaces keys (secrets)     |
-| Path style         | `S3_FORCE_PATH_STYLE=true`          | usually `false`           |
+|                    | Local Compose                       | Hosted DEV                         | Production                |
+| ------------------ | ----------------------------------- | ---------------------------------- | ------------------------- |
+| Provider           | MinIO (`minio` Compose; `quay.io/minio/*`) | Spaces/S3 **DEV** bucket/prefix | DigitalOcean Spaces **PROD** |
+| Endpoint (typical) | `http://minio:9000` + `S3_PUBLIC_ENDPOINT` | Spaces DEV regional endpoint | Spaces PROD regional endpoint |
+| Bucket             | `academia-materials` (`minio-init`) | e.g. `academia-materials-dev` | e.g. `academia-materials-prod` |
+| Credentials        | Compose defaults (`academia-dev-*`) | DEV Spaces keys (secrets) | PROD Spaces keys (secrets) |
+| Path style         | `S3_FORCE_PATH_STYLE=true`          | usually `false` | usually `false` |
 
 Host tooling against MinIO: API `http://127.0.0.1:9000`, console
 `http://127.0.0.1:9001`. Compose sets `S3_ENDPOINT=http://minio:9000` for
 server-side ops and `S3_PUBLIC_ENDPOINT=http://127.0.0.1:9000` so presigned
 URLs work from the host browser. See `.env.example`. Never promote MinIO sample
 keys to production (`evaluateConfiguration` rejects them when
-`NODE_ENV=production`).
+`NODE_ENV=production`). Never point DEV at the PROD bucket (or the reverse).
 
 ### How the browser reaches the API
 
-The browser only ever talks to the web service. The App Router handler
+```text
+Browser → Next.js (same-origin /api/*) → API_INTERNAL_URL → PostgreSQL
+```
+
+The browser only ever talks to the web origin. The App Router handler
 `apps/web/src/app/api/[...path]/route.ts` proxies `/api/*` to `API_INTERNAL_URL`
 at **request time**, so requests stay same-origin: the session cookie needs no
-`SameSite=None`, CORS is unnecessary, and in production Compose the API
-publishes no host port at all.
+`SameSite=None`, CORS stays empty, and cookies remain `HttpOnly` + `SameSite=Lax`
+(`Secure` when the API runs with `NODE_ENV=production`).
 
 `API_INTERNAL_URL` is a **runtime** variable for both the proxy and
 `getSession()`. Default in Compose is the service name `http://api:4000`.
@@ -110,22 +190,107 @@ into the client bundle, so canonicals, Open Graph URLs, `robots.txt` and
 `API_INTERNAL_URL` as a build arg for image parity; only the runtime value is
 required for the proxy).
 
-### Vercel Services (optional parallel path)
+### Vercel QA + Prod (Services: web + API + Neon)
 
-`vercel.json` at the repo root defines two services: `web` (public at `/`) and
-`api` (internal). A service binding injects the API base URL into `web` as
-`API_INTERNAL_URL` — do not set that variable yourself in the Vercel dashboard.
+Architecture (see decisions #46 / #54):
 
-Set manually on the Vercel project (Production / Preview as needed):
+```text
+Browser → Vercel service `web` (Next)
+            │  /api/* Route Handler proxy
+            ▼
+          API_INTERNAL_URL (service binding) → service `api` (Express / Fluid)
+                                                  │
+                                                  ▼
+                                               Neon (QA or PROD project)
+```
 
-- `DATABASE_URL` (Postgres reachable from Vercel)
-- `AUTH_SECRET`
-- `NEXT_PUBLIC_APP_URL` (the deployment URL; rebuild after changing)
-- S3 / object-storage vars used by the API (`S3_*`)
-- any other keys required by `apps/api/src/config/env.ts`
+Root [`vercel.json`](../vercel.json) defines both services. Public rewrites
+send all browser traffic to `web` only; `api` stays internal via the binding.
+The API Fluid entry is the CJS bundle written to `apps/api/server.cjs` by
+`apps/api/scripts/build-vercel-bundle.mjs` (ESM sources cannot be the Fluid
+entrypoint as-is).
 
-Run migrations out of band (`npm run db:deploy`) before relying on the API.
-The primary production path documented below remains Compose on a VPS.
+#### Vercel project settings (monorepo)
+
+| Setting | QA (`academia`) | Prod (`academia-prod`) |
+| --- | --- | --- |
+| Root Directory | *(empty)* | *(empty)* |
+| Config | `vercel.json` Services | same |
+| Production Branch | `qa` | `main` |
+| Node.js | 22 | 22 |
+| Neon | QA database | **separate** PROD database |
+
+Do **not** set Root Directory to `apps/web` when using Services.
+
+#### Environment variables (both projects)
+
+| Variable | Service | Notes |
+| --- | --- | --- |
+| `NEXT_PUBLIC_APP_URL` | web | Canonical URL for that tier. Rebuild after change. |
+| `API_INTERNAL_URL` | web | **Injected by binding** — do not set manually. |
+| `DATABASE_URL` | api | Neon **pooled** (`-pooler`) for that tier only. |
+| `DATABASE_URL_UNPOOLED` | api | Neon **direct** (`prisma migrate deploy`). |
+| `AUTH_SECRET` | api | Per-tier `openssl rand -base64 48`. |
+| `NODE_ENV` | api | `production` (Secure cookies). |
+| `ACADEMIA_ENV` | api | `qa` or `production`. |
+| `SUPERADMIN_*` / `DIRECTOR_*` | api | Bootstrap when set (≥12 chars). |
+| `LOAD_SEED_DATA` | api | `false`. |
+| `APP_PUBLIC_URL` | api | Same origin as `NEXT_PUBLIC_APP_URL`. |
+| `ACADEMY_TIMEZONE` | api | Default `America/Argentina/Buenos_Aires`. |
+| `S3_*` | api | Omit until materials bucket for that tier exists. |
+| Payments / Resend / Meet / Zoom | api | **Test** on QA; **live** on Prod. |
+
+Operator checklist: [`docs/DEPLOY-CHECKLIST.md`](DEPLOY-CHECKLIST.md).
+
+### Notifications + payments env (API host)
+
+| Variable | DEV | PROD |
+| --- | --- | --- |
+| `NOTIFICATIONS_ENABLED` | `true` for demos | `true` |
+| `RESEND_API_KEY` / `RESEND_FROM_EMAIL` | DEV sender | PROD sender |
+| `APP_PUBLIC_URL` | Vercel DEV URL | production HTTPS origin |
+| `GOOGLE_MEET_CLIENT_ID` / `_SECRET` / `_REFRESH_TOKEN` | optional (DEV calendar) | optional (PROD calendar) |
+| `GOOGLE_MEET_CALENDAR_ID` | optional (`primary`) | optional (`primary`) |
+| `ZOOM_ACCOUNT_ID` / `ZOOM_CLIENT_ID` / `ZOOM_CLIENT_SECRET` | optional (S2S OAuth) | optional (S2S OAuth) |
+| `ZOOM_HOST_USER_ID` | optional (host user id/email) | optional (host user id/email) |
+| `MERCADOPAGO_*` / `STRIPE_*` | sandbox/test | **live** only |
+| `SENTRY_DSN` | optional | recommended |
+
+Director/SuperAdmin can edit student-facing email copy under **Configuración**
+(`GET`/`PATCH /email-templates`). Placeholders: `{{displayName}}`,
+`{{studentName}}`, `{{teacherName}}`, `{{roleLabel}}`, `{{when}}`,
+`{{meetingUrl}}`, `{{loginUrl}}`.
+
+Google Meet: when credentials are set, creating/updating a class with
+`createGoogleMeet: true` creates a Calendar event + Meet link for the class
+interval, stores `googleCalendarEventId`, and can send a free-text
+`meetingDescription` (with URLs) as the Calendar description. Reschedule /
+description edits sync the event; `removeGoogleMeet` or soft-delete removes it
+(best-effort). Notifies enrolled students (and the teacher) with the
+`CLASS_MEETING_LINK` template when the meeting URL is newly set.
+
+Zoom (Server-to-Server OAuth): `ZOOM_ACCOUNT_ID`, `ZOOM_CLIENT_ID`,
+`ZOOM_CLIENT_SECRET`, and `ZOOM_HOST_USER_ID` are **API-host only** (Compose
+`api` service / GitHub Secrets — never `NEXT_PUBLIC_*`, never the web image).
+All four must be non-empty or the Zoom meeting service stays disabled; partial
+values do not enable calls. Empty Zoom env must not block API boot or Google
+Meet. Class routes use `createZoom` / `removeZoom`; when `GOOGLE_MEET_*` is also
+set, Zoom classes get a Calendar link event (Zoom URL, no Hangouts Meet).
+
+Empty payment credentials keep stub providers (local/CI). Webhook signature
+checks run only when the corresponding webhook secret is non-empty.
+
+#### Neon + first migrate (hosted DEV)
+
+1. Install **Neon** from the Vercel Marketplace and connect it to the project
+   (Production env for the `dev` branch deploy).
+2. Confirm `DATABASE_URL` (pooled) and `DATABASE_URL_UNPOOLED` (direct) are set.
+3. From a machine with the unpooled URL: `npm run db:deploy`.
+4. Redeploy so the API cold-starts and runs identity bootstrap when passwords
+   are set.
+
+`CORS_ALLOWED_ORIGINS` stays empty while the browser uses the Next proxy.
+Materials remain optional until `S3_*` points at a DEV bucket.
 
 ## Configuration and secrets
 
@@ -267,9 +432,8 @@ they attach to.
 
 ## CI
 
-`.github/workflows/ci.yml` runs on every pull request and on pushes to `main`
-(and should also cover `dev` once that branch is protected — see
-`docs/BRANCHING.md`):
+`.github/workflows/ci.yml` runs on every pull request to `dev` or `main`, and on
+every push to those branches (see `docs/BRANCHING.md`):
 
 | Job                | What it proves                                                     |
 | ------------------ | ------------------------------------------------------------------ |
@@ -281,11 +445,16 @@ they attach to.
 Action versions are pinned by major tag, npm downloads are cached, and every job
 fails the run on error.
 
+Frontend + API DEV deploy is **not** in GitHub Actions: Vercel Services deploys
+`web` + `api` from `dev` when the Vercel project is connected. CI still validates every push
+and PR.
+
 ## Production deployment
 
 ```
-feature/stage-N-*  →  PR →  CI  →  review  →  dev
-dev                →  PR →  CI  →  review  →  main  →  Production workflow
+feature/*  →  PR  →  dev  →  CI + Vercel DEV  →  validation
+                              ↓
+                         PR dev → main  →  CI  →  DigitalOcean PROD (future)
 ```
 
 Never commit product work directly to `main`. Stage work integrates on `dev`
@@ -295,6 +464,12 @@ Full rules: `docs/BRANCHING.md`.
 `.github/workflows/production.yml` triggers only on push to `main` or a manual
 dispatch. It calls `ci.yml` as a reusable workflow, so deployment cannot happen
 unless the identical checks pass — no duplicated pipeline definition.
+
+**DigitalOcean PROD is the intended production home** (API + Next.js +
+PostgreSQL on owned infrastructure). The workflow today is a Compose-over-SSH
+gate prepared for that host; do not treat it as a live DigitalOcean provisioner
+until the server and GitHub Environment secrets exist. Do not deploy production
+from `dev`.
 
 The deploy job:
 

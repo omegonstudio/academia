@@ -28,10 +28,13 @@ LaQQ is an **architectural reference** (Docker, env separation, CI/CD, healthche
 
 ## Environments
 
-Strict separation of DEV and PRODUCTION. Never share DB, secrets, API keys, payment credentials, JWT/session secrets, storage credentials, internal URLs, or user data across environments.
+Strict separation of **local Dev**, **QA**, and **Prod**. Never share DB, secrets, API keys, payment credentials, JWT/session secrets, storage credentials, internal URLs, or user data across environments.
 
-- Dev: sandbox/test credentials, Stripe test mode, Mercado Pago sandbox when applicable, synthetic data.
-- Prod: live credentials, real data, deploy only from `main` after CI + review.
+- Local Dev (`dev`): Compose + Postgres local; stubs/sandbox.
+- QA (`qa`): Vercel project `academia` + Neon QA; test credentials; director validation.
+- Prod (`main`): Vercel project `academia-prod` + Neon PROD; live credentials; custom domain.
+- Tier flag: `ACADEMIA_ENV=local|qa|production` (independent of `NODE_ENV`).
+- DigitalOcean Compose is a future migration, not the current Prod host.
 
 Maintain `.env.example` without secrets. Ignore `.env`, `.env.local`, `.env.development`, `.env.production`, and equivalents.
 
@@ -49,7 +52,8 @@ Student → Payment Domain → Payment Provider → Mercado Pago | Stripe
 ## CI/CD
 
 - PR workflow (minimum): install → lint → typecheck → unit → integration → build.
-- Production workflow: build → migrations → deploy → health check; separate from PR CI.
+- Hosted deploy: Vercel on `qa` (QA) and `main` (Prod); migrate with Neon unpooled URL out of band / checklist.
+- Legacy DigitalOcean SSH workflow retained for future migration only.
 - Explicit action versions; cache deps when useful; never print secrets; fail on errors.
 
 ## Health, logs, backups

@@ -22,6 +22,14 @@ import {
   type StudentRegistryDependencies,
 } from './routes/student-registry.js';
 import {
+  createStudentHubRouter,
+  type StudentHubDependencies,
+} from './routes/student-hub.js';
+import {
+  createTeacherHubRouter,
+  type TeacherHubDependencies,
+} from './routes/teacher-hub.js';
+import {
   createTeacherRegistryRouter,
   type TeacherRegistryDependencies,
 } from './routes/teacher-registry.js';
@@ -58,6 +66,30 @@ import {
   createMaterialsRouter,
   type MaterialsDependencies,
 } from './routes/materials.js';
+import {
+  createFinanceRouter,
+  type FinanceDependencies,
+} from './routes/finance.js';
+import {
+  createNotificationsRouter,
+  type NotificationsDependencies,
+} from './routes/notifications.js';
+import {
+  createEmailTemplatesRouter,
+  type EmailTemplatesDependencies,
+} from './routes/email-templates.js';
+import {
+  createOnlineCoursesRouter,
+  type OnlineCoursesDependencies,
+} from './routes/online-courses.js';
+import {
+  createPublicOnlineCoursesRouter,
+  type PublicOnlineCoursesDependencies,
+} from './routes/public-online-courses.js';
+import {
+  createStudentOnlineCoursesRouter,
+  type StudentOnlineCoursesDependencies,
+} from './routes/student-online-courses.js';
 
 export interface AppDependencies {
   logger: Logger;
@@ -69,6 +101,9 @@ export interface AppDependencies {
   teachers: TeachersDependencies;
   students: StudentsDependencies;
   studentRegistry: StudentRegistryDependencies;
+  studentHub: StudentHubDependencies;
+  studentOnlineCourses: StudentOnlineCoursesDependencies;
+  teacherHub: TeacherHubDependencies;
   teacherRegistry: TeacherRegistryDependencies;
   studentTeacherAssignment: StudentTeacherAssignmentDependencies;
   courses: CoursesDependencies;
@@ -76,7 +111,12 @@ export interface AppDependencies {
   scheduleOptions: ScheduleOptionsDependencies;
   classSessions: ClassSessionsDependencies;
   materials: MaterialsDependencies;
+  onlineCourses: OnlineCoursesDependencies;
+  publicOnlineCourses: PublicOnlineCoursesDependencies;
+  finance: FinanceDependencies;
   administrativePermissions: AdministrativePermissionsDependencies;
+  notifications: NotificationsDependencies;
+  emailTemplates: EmailTemplatesDependencies;
   /** When true, mounts GET /openapi.json and Swagger UI at /docs. */
   docsEnabled?: boolean;
 }
@@ -97,6 +137,9 @@ export function createApp({
   teachers,
   students,
   studentRegistry,
+  studentHub,
+  studentOnlineCourses,
+  teacherHub,
   teacherRegistry,
   studentTeacherAssignment,
   courses,
@@ -104,7 +147,12 @@ export function createApp({
   scheduleOptions,
   classSessions,
   materials,
+  onlineCourses,
+  publicOnlineCourses,
+  finance,
   administrativePermissions,
+  notifications,
+  emailTemplates,
   docsEnabled = true,
 }: AppDependencies): Express {
   const app = express();
@@ -125,7 +173,15 @@ export function createApp({
   );
 
   app.use(cors(allowedOrigins));
-  app.use(express.json({ limit: '64kb' }));
+  app.use(
+    express.json({
+      limit: '64kb',
+      verify: (req, _res, buf) => {
+        // Stripe webhook HMAC needs the exact raw bytes.
+        (req as express.Request & { rawBody?: Buffer }).rawBody = buf;
+      },
+    }),
+  );
 
   app.use(createHealthRouter(health));
   app.use(createAuthRouter(auth));
@@ -133,7 +189,11 @@ export function createApp({
   app.use(createAdministrativesRouter(administratives));
   app.use(createTeachersRouter(teachers));
   app.use(createStudentsRouter(students));
+  app.use(createStudentHubRouter(studentHub));
+  app.use(createStudentOnlineCoursesRouter(studentOnlineCourses));
   app.use(createStudentRegistryRouter(studentRegistry));
+  // Teacher Hub before registry so `/teachers/me` is not captured by `:id`.
+  app.use(createTeacherHubRouter(teacherHub));
   app.use(createTeacherRegistryRouter(teacherRegistry));
   app.use(createStudentTeacherAssignmentRouter(studentTeacherAssignment));
   app.use(createCoursesRouter(courses));
@@ -141,7 +201,13 @@ export function createApp({
   app.use(createScheduleOptionsRouter(scheduleOptions));
   app.use(createClassSessionsRouter(classSessions));
   app.use(createMaterialsRouter(materials));
+  // Public catalogue before admin `/online-courses/:id`.
+  app.use(createPublicOnlineCoursesRouter(publicOnlineCourses));
+  app.use(createOnlineCoursesRouter(onlineCourses));
+  app.use(createFinanceRouter(finance));
   app.use(createAdministrativePermissionsRouter(administrativePermissions));
+  app.use(createNotificationsRouter(notifications));
+  app.use(createEmailTemplatesRouter(emailTemplates));
 
   if (docsEnabled) {
     app.use(createDocsRouter());

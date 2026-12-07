@@ -15,7 +15,7 @@ academia/
 │   │       │   └── identity/
 │   │       ├── http/          Express: routes, middleware, error envelope
 │   │       ├── lib/           logger, password, cookies, database
-│   │       ├── seed/          idempotent SuperAdmin bootstrap
+│   │       ├── seed/          idempotent SuperAdmin + Director bootstrap
 │   │       └── generated/     Prisma client (gitignored, regenerated)
 │   └── web/                  Next.js App Router
 │       └── src/
@@ -31,29 +31,44 @@ academia/
 
 Three npm workspaces: `@academia/api`, `@academia/web`, `@academia/shared`.
 
+## Environments
+
+| Entorno | Rama | Frontend / API | DB | `ACADEMIA_ENV` |
+| --- | --- | --- | --- | --- |
+| Dev | `dev` | Local Compose | Postgres local | `local` |
+| QA | `qa` | Vercel `academia` | Neon QA | `qa` |
+| Prod | `main` | Vercel `academia-prod` | Neon PROD | `production` |
+
+Local Docker Compose remains the developer loop. Hosted QA and Prod never share
+Neon databases or secrets. DigitalOcean is a future migration. Details:
+`docs/INFRASTRUCTURE.md`, `docs/BRANCHING.md`.
+
 ## Request flow
 
 ```
 Browser
   │  same-origin request to /api/*
   ▼
-Next.js server (apps/web)          ── rewrite ──▶  API (apps/api)
-  │  server components call the API directly                │
-  │  via API_INTERNAL_URL                                   ▼
-  │                                                  PostgreSQL
+Next.js server (apps/web)   ── Route Handler proxy ──▶  API (apps/api)
+  │  server components call the API directly                     │
+  │  via API_INTERNAL_URL                                        ▼
+  │                                                       PostgreSQL
   ▼
 HTML
 ```
 
-The browser never addresses the API directly. `next.config.ts` rewrites
-`/api/:path*` to the API service, so:
+The browser never addresses the API directly.
+`apps/web/src/app/api/[...path]/route.ts` proxies `/api/*` to `API_INTERNAL_URL`
+at request time, so:
 
 - requests are same-origin, and the session cookie needs no cross-site relaxation;
-- CORS is unnecessary in the default topology;
-- in production the API publishes no host port at all.
+- CORS is unnecessary in the default topology (leave `CORS_ALLOWED_ORIGINS` empty);
+- in production Compose the API publishes no host port at all;
+- on Vercel QA/Prod, Services run `web` + `api`; `API_INTERNAL_URL` is a service
+  binding to the internal Express service (Neon QA or Neon PROD).
 
-`CORS_ALLOWED_ORIGINS` exists for a future deployment that gives the API its own
-hostname. It is empty by default.
+`CORS_ALLOWED_ORIGINS` exists for a deployment that gives the API its own
+hostname to browsers. It is empty by default. Never use `*`.
 
 ## Shared contracts
 
@@ -128,7 +143,7 @@ When payments do arrive, the boundary is already decided:
 ```
 Student → Payment domain → Payment provider adapter → Mercado Pago | Stripe
                                      ↓
-                            Finance (academyPercentage ∈ {20,30,40,50};
+                            Finance (academyPercentage ∈ {40,50,60,70,80,90};
                                      default 40; teacher = 100 − academy)
 ```
 

@@ -31,6 +31,7 @@ See `docs/DECISIONS.md` (1) and `docs/LAQQ-REFERENCE.md`.
 - [x] snake_case database naming convention (`@map`/`@@map`) established before any model exists.
 - [x] Container-side `DATABASE_URL` assembled with percent-encoding, plus a preflight config check that fails fast without printing values.
 - [x] Idempotent SuperAdmin bootstrap for `omegon.info@gmail.com` (never overwrites a password).
+- [x] Idempotent Director bootstrap via `DIRECTOR_EMAIL`/`DIRECTOR_PASSWORD` (default `saragarfu@gmail.com`; never demotes SUPER_ADMIN; never overwrites a password).
 - [x] CI: lint, typecheck, unit, integration against real PostgreSQL, build, image builds, secrets hygiene.
 - [x] Production CD from `main` only, gated by CI via `workflow_call`, migrations then health check.
 - [x] GitHub Secrets documented (`docs/INFRASTRUCTURE.md`); app secrets stay on the server.
@@ -61,10 +62,14 @@ See `docs/DECISIONS.md` (1) and `docs/LAQQ-REFERENCE.md`.
 - [x] No duplicate infrastructure introduced (there was none to duplicate).
 
 ### Known limits carried forward
-- **The production *deploy* job has not been executed.** The production Compose stack itself was built and verified locally, but the SSH deployment path in `.github/workflows/production.yml` cannot be validated without a provisioned server, GitHub Secrets and a DNS name. First real deploy must be treated as a rehearsal: confirm the server prerequisites in `docs/INFRASTRUCTURE.md`, then watch the health gate.
-- [x] Optional Vercel Services config (`vercel.json`): `web` public, `api` internal + `API_INTERNAL_URL` binding; browser `/api` proxied at runtime (not build-time rewrites). Still needs dashboard env + Postgres + first redeploy.
+- [x] Three-tier hosting: local Dev (`dev`) / Vercel QA (`qa` + Neon QA) / Vercel Prod (`main` + Neon PROD). DigitalOcean Compose deferred (`docs/DECISIONS.md` #54).
+- [x] `ACADEMIA_ENV` (`local` | `qa` | `production`) — live payment-key rules only when `production`.
+- [x] Fluid API CJS entry (`server.cjs` + `build-vercel-bundle.mjs`); `.vercelignore` excludes stale `apps/api/dist`.
+- [x] Hosted smoke (2026-12-07): QA URL `https://academia-sigma-virid.vercel.app` — health + Director/SuperAdmin login.
+- [ ] Vercel Prod project `academia-prod` + Neon PROD + custom domain + live Resend/MP/Stripe (operator secrets).
+- [ ] DigitalOcean Prod migration when free-tier limits require it (workflow `production.yml` retained).
 - Login throttle is per-process; needs a shared store before multiple API replicas (Stage 9).
-- Design tokens are provisional pending official Omegon brand assets.
+- Design tokens remain provisional; brand lockup uses Spanish2Go spiral + wordmark (`apps/web/public/brand/`, `BrandMark`).
 - TLS termination is expected from a reverse proxy in front of the stack; not in the Compose file.
 - Migrations are forward-only; reversing a schema change requires a new migration.
 
@@ -164,7 +169,7 @@ Operate real live classes.
 - [x] Class session CRUD (API `/classes`; instancia concreta; soft delete; UI `/dashboard/classes` + `[id]`).
 - [x] 60/90-minute 1:1 + 120-minute group validation (`Course.serviceType` → duración derivada).
 - [x] Weekly ClassSession generation (`POST /groups/:id/classes/generate`; ScheduleOption + `getAcademyBusinessConfig`; máx. 90 días; UI en `/dashboard/classes`; `classes.create` only).
-- [x] Meeting URL (`ClassSession.meetingUrl` https opcional; manual; sin provisioning Zoom/Meet).
+- [x] Meeting URL (`ClassSession.meetingUrl` https opcional; manual o Google Meet provisionado).
 - [x] Calendar API (`GET /classes/calendar?from&to`; rango civil en timezone de academia; lectura enriched).
 - [x] Calendar UI (`/dashboard/calendar`; mes civil; lista real vía API; ownership del backend; links a detalle).
 - [x] Class Sessions UI (`/dashboard/classes` + `[id]`; create/edit/soft-delete; datos reales; authz en API).
@@ -182,8 +187,9 @@ Operate real live classes.
 - [ ] Timezones avanzados (por usuario/group; UI de configuración).
 - [ ] Broader recurrence / RRULE (beyond weekly generate).
 - [ ] GiST/EXCLUDE constraint on teacher ranges (requires denormalized `teacherId` on ClassSession — deferred; see #33).
-- [ ] Automated meeting provisioning (Zoom/Meet/Teams APIs) — also listed under Future backlog; manual `meetingUrl` only for MVP.
-- [ ] UI for weekly generate (API done; no UI yet).
+- [x] Google Meet create/update/delete + `meetingDescription` (Calendar event id persisted).
+- [x] Zoom meeting create/update/delete + `zoomMeetingId` (S2S OAuth; XOR with Meet / manual URL; UI selector Meet/Zoom/none; Calendar link event via `createLinkEvent`).
+- [x] UI for weekly generate (`ClassGenerationDialog` → `POST /groups/:id/classes/generate`).
 - [ ] Browser E2E (Playwright/Cypress) — out of unit/API smoke scope.
 ### Acceptance criteria — core met; stage not complete
 - Teacher and student can see scheduled classes within ownership scope. *(met via API + calendar + classes UI)*
@@ -241,15 +247,19 @@ Track payments and settlements using the academy's **configurable** revenue spli
 - **Stage 6B-1 — Finance Foundation + Domain:** DONE
   (Prisma models/migration, shared finance types, domain services, unit +
   PostgreSQL integration tests). No HTTP / OpenAPI / UI / provider SDKs.
-- **Stage 6B-2 — Finance API:** PENDING
-- **Stage 6C — Finance UI:** PENDING
+- **Stage 6B-2 — Finance API:** DONE
+- **Stage 6C — Finance UI:** DONE (integrated `/dashboard/finance*`)
+- **Stage 6D — Auto-charge:** DONE
+  (ClassSession → Charge for ONE_TO_ONE; Enrollment+month → Charge for GROUP_120;
+  PostgreSQL unique indexes; Payment MANUAL remains explicit)
 
 ### Business rule — revenue split (academy config) — #41
-- Single **current** academy setting: `academyPercentage` ∈ `{20, 30, 40, 50}`.
-- Default: **40** (Teacher **60**).
+- Single **current** academy setting: `academyPercentage` ∈
+  `{40, 50, 60, 70, 80, 90}`. Default: **40** (Teacher **60**).
 - Teacher share is always derived: `teacherPercentage = 100 - academyPercentage`.
   Do not allow two independent writable percentages.
-- Allowed pairs only: 20/80, 30/70, 40/60, 50/50.
+- Allowed pairs: 40/60, 50/50, 60/40, 70/30, 80/20, 90/10.
+- Frozen allocations may retain legacy `20|30` from older payments (read-only).
 - Who may **change** the config: **SUPER_ADMIN** and **DIRECTOR** only.
   ADMINISTRATIVE, TEACHER and STUDENT cannot modify it.
 - **Freeze (#41 + #44):** on `Payment.status → SUCCEEDED`, create immutable
@@ -259,9 +269,9 @@ Track payments and settlements using the academy's **configurable** revenue spli
 ### MVP model closed in 6A (#44)
 - Charge / Payment / RevenueAllocation / TeacherSettlement.
 - ONE_TO_ONE_60|90 → Charge per ClassSession; GROUP_120 → Charge per Enrollment
-  + monthly period (no auto Charge generation in 6B yet — rule only).
-- Course list price: `amountMinor` + `currency` ∈ {ARS, USD}; snapshot on Charge.
-- ARS → Mercado Pago; USD → Stripe; MANUAL for authorized admin ops.
+  + monthly period (**auto-charge on ClassSession create/generate and on enroll**).
+- Course list price: `amountMinor` + `currency` ∈ {ARS, USD, EUR}; snapshot on Charge.
+- ARS → Mercado Pago; USD/EUR → Stripe; MANUAL for authorized admin ops.
 - 1 Payment → 1 Charge; integer `floor` rounding; total refund + reversal only.
 - No automated payout; no FX; no partial refunds; no chargebacks; no ledger /
   invoices / taxes; no FinanceAuditLog in MVP.
@@ -278,23 +288,60 @@ Track payments and settlements using the academy's **configurable** revenue spli
 - [x] Idempotency constraints (payment key, provider ref, allocation kind).
 
 ### TODO — Stage 6B-2 (Finance API)
-- [ ] HTTP routes + OpenAPI for finance settings / charges / payments /
-      refunds / settlements.
-- [ ] Authorization via `finance.*` + ownership (SUPER_ADMIN/DIRECTOR mutate %).
-- [ ] Provider boundary (MP / Stripe / MANUAL) — adapters may be stubbed/manual
-      first; no full live integration required to land the domain contract.
-- [ ] Webhook HTTP endpoints + idempotency when providers are wired.
+- [x] HTTP routes + OpenAPI for finance settings / charges / payments /
+      refunds / settlements / allocations.
+- [x] Authorization via `finance.*` + ownership (SUPER_ADMIN/DIRECTOR mutate %).
+- [x] Provider boundary (MP / Stripe stubs / MANUAL).
+- [x] Webhook HTTP endpoints + DB idempotency (`WebhookEvent`).
 
 ### TODO — Stage 6C (Finance UI)
-- [ ] Director/admin finance dashboard and revenue-split settings UI.
-- [ ] Student charges / payments surfaces.
-- [ ] Teacher earnings / settlement visibility (own allocations only).
+- [x] `/dashboard/finance` wired to API (settings, lists, MANUAL succeed, refund, mark-paid).
+- [x] `/dashboard/finance/students/[id]` + `/dashboard/finance/teachers/[id]`.
+- [x] Student/Teacher hubs finance surfaces — `/dashboard/student/finance` + `/dashboard/teacher/earnings` (Stages 7–8).
+
+### TODO — Stage 6D (Auto-charge) — DONE
+- [x] Unique indexes: one Charge per ClassSession; one per Enrollment+period.
+- [x] Idempotent `createChargeForClassSession` / `createChargeForEnrollmentPeriod`.
+- [x] Auto-charge ONE_TO_ONE after `POST /classes` and generate.
+- [x] Auto-charge GROUP_120 current month after enroll.
+- [x] Domain + PostgreSQL integration tests; smoke ONE_TO_ONE → MANUAL → allocation.
+- [x] Payment remains explicit (never auto-created).
+
+### Discovered (2026-10-16) — student finance empty with classes present
+- **Verified:** `GET /students/me/finance` + UI work; empty copy only when API returns
+  `charges=[]` and `payments=[]` (errors show as Alert, not as empty).
+- **Verified (PG):** student `agustin.devfs@gmail.com` (“yo omegon”) has active
+  `GROUP_120` enrollment + class sessions but **0 charges**; DB has **0**
+  enrollment-period charges at all (all existing charges are ONE_TO_ONE /
+  `class_session_id`).
+- **Rule:** GROUP_120 auto-charge runs on enroll (current month) and silently
+  no-ops if Course has no list price; ONE_TO_ONE charges on ClassSession create —
+  having classes ≠ having charges.
+- **Gap (future):** no backfill when Course price is set *after* enroll; Director
+  can create Charge via `POST /finance/charges` (`ENROLLMENT_PERIOD` /
+  `CLASS_SESSION`). ARS → MP; USD/EUR → Stripe (Debate is USD today).
+
+### Discovered (2026-11-03) — student payments / comprobantes
+- [x] Informe `docs/audits/STUDENT_PAYMENTS_PENDING_AUDIT.md` (post–PROD-01; versionado en `99caae4`).
+- **Hallazgo UI:** CTA Pagar solo si Charge `OPEN` sin Payment; `PENDING` sin botón (cerrado en T1); FAILED/CANCELLED + `Payment.chargeId @unique` = sin segundo intento (T2).
+- **Hallazgo medios:** MP/Stripe/MANUAL en dominio; transferencia/QR propios **inexistentes** (T3–T6 comprobantes).
+- [x] **T1** Continuar pago PENDING — rama `feature/payments-t1-resume-checkout`; CTA + mensaje sin URL; reusa Payment/idempotency.
+- [x] **T2** Reintentos FAILED/CANCELLED — rama `feature/payments-t2-retry-policy`; migración parcial unique; DECISIONS #53; late webhook recovery.
+- [x] **T3** PaymentSubmission + eventos + API student create/list — rama `feature/payments-t3-submissions`; migración `20261116200000_payment_submission`.
+- [x] **T4** Upload privado receipts/ — rama `feature/payments-t4-receipt-storage`; MIME/magic/size; AV pendiente.
+- [x] **T5** Bandeja admin review — rama `feature/payments-t5-admin-review`; under_review/correction/reject + UI; approve ledger en T6.
+- [x] **T6** Aprobación financiera — rama `feature/payments-t6-approve-submission`; MANUAL succeed + allocation; idempotente.
+- [x] **T7** Notificaciones comprobante — rama `feature/payments-t7-notifications`; Resend/in-app a Director/SuperAdmin; sin adjuntos.
+- [x] **T8** Regresión — rama `test/payments-t8-regression`; API unit 634 OK; web lint/typecheck/test/build OK (sin smoke PSP live).
+- [x] **T9** Docs readiness — rama `docs/payments-t9-readiness`; audit + readiness + TODO/ROUTE-MAP sincronizados.
 
 ### Explicitly out of MVP (future)
 - Automated teacher payouts.
 - Partial refunds; chargebacks.
 - FX / multi-currency list prices.
 - Invoices; taxes; full accounting ledger; advanced reconciliation.
+- Backfill / repair job for GROUP_120 months when price was missing at enroll.
+- Native Academia bank transfer / QR providers; Telegram payment alerts (no infra today).
 
 ### Acceptance criteria (product — met by design in 6A; implemented in 6B/6C)
 - Director (and SuperAdmin) can select exactly one of the four allowed splits;
@@ -318,7 +365,7 @@ existing Express API (`/api` proxy, HttpOnly session, `@academia/shared`).
 - Remote: `https://github.com/omegonstudio/academia-front.git` (SSH keys still fail;
   HTTPS with stored credentials works)
 - HEAD: `cc45a9e` — v0.app project (`prj_2tuDpDGnvafvlirlbzP0XO2L0cCa`)
-- ~46 source files; UI shell + demo data; **not production-wired**
+- UI shell production-wired (Fases 2–4); sin `academy-data`
 
 ### Stack inventory (front nuevo)
 | Item | academia-front | monorepo `apps/web` hoy |
@@ -328,7 +375,7 @@ existing Express API (`/api` proxy, HttpOnly session, `@academia/shared`).
 | Package manager | **pnpm** (+ lock) | **npm** workspaces |
 | UI | shadcn / `@base-ui/react` / lucide | tokens propios + Tailwind |
 | Tailwind | 4.3 + `tw-animate-css` | 4.3 |
-| Shared types | **none** (`lib/academy-data.ts` mocks) | `@academia/shared` |
+| Shared types | **none** (`lib/academy-data.ts` mocks) | `@academia/shared` (Fase 3–4) |
 | API proxy | **none** (`next.config.mjs` mínimo) | rewrite `/api` → `API_INTERNAL_URL` |
 | `output: standalone` | **no** | sí (Docker prod) |
 | Lint / tests | **no** | eslint + vitest |
@@ -337,36 +384,34 @@ existing Express API (`/api` proxy, HttpOnly session, `@academia/shared`).
 | Analytics | `@vercel/analytics` (prod) | no |
 
 ### Auth / data reality
-- Login form **sí** llama `POST /api/auth/login` (credentials include) → OK shape.
-- **DEV bypass** peligroso: `localStorage` `academy-dev-session` + password hardcode
-  `academia` para `omegon.info@gmail.com` — **eliminar** en integración.
-- **No** hay `GET /auth/me`, **no** hay `POST /auth/logout` real (settings logout UI
-  no cableada).
-- Dashboard shell lee `localStorage` para “DEV MODE”, no sesión servidor.
-- **Todos** los módulos operativos leen/escriben `lib/academy-data.ts` (arrays demo)
-  o `setTimeout` fake success (permisos, administrativos). **Cero** CRUD real.
+- **Fase 2 DONE:** login/logout/me reales; cookie HttpOnly; sin DEV bypass;
+  shell y settings muestran identidad de `/auth/me`; nav Permisos/Administrativos
+  solo SUPER_ADMIN/DIRECTOR (UX gate; API sigue siendo autoridad).
+- **Fase 3 DONE:** módulos operativos cableados a `/api/*` + `@academia/shared`.
+- **Fase 4:** calidad — sin `academy-data`; landing one-page; a11y; CI verdes.
 
 ### Route diff vs `ROUTE-MAP.md`
 
 | Ruta monorepo | academia-front | Notas |
 | ------------- | -------------- | ----- |
-| `/` | `[~]` landing one-page (anchors) | Buena base visual; copy marketing |
-| `/about` `/courses` `/teachers` `/contact` | **faltan** | Hoy son `#academia` `#cursos` `#contacto` |
-| `/login` | `[x]` UI | Cablear cookie; quitar DEV localStorage |
-| `/dashboard` | `[x]` hub | Role copy mock; sin `/auth/me` |
-| `/dashboard/students` + `[id]` | `[x]` UI + mock | Shapes casi OK (level CEFR) |
-| `/dashboard/teachers` + `[id]` | `[x]` UI + mock | availability OK; falta `level` teacher |
-| `/dashboard/assignments` | `[x]` UI + mock | Modelo inventado (`Assignment.status`); API = link actual |
-| `/dashboard/courses` + `[id]` | `[x]` UI + mock | **Shape wrong**: `level`/`studentCount` vs `courseType`/`serviceType`/`durationMinutes` |
-| `/dashboard/groups` + `[id]` | `[x]` UI + mock | Falta enrollment API, scheduleOptionId, capacity 15 |
-| `/dashboard/classes` + `[id]` | `[x]` UI + mock | Status inventados; asistencia/notas/materials = strings |
-| `/dashboard/calendar` | `[x]` UI + mock | No usa `GET /classes/calendar?from&to` |
-| `/dashboard/permissions` | `[x]` UI fake save | Catálogo modules OK; falta grant/revoke HTTP |
-| `/dashboard/administratives` | `[x]` create UI fake | Sin list (OK); falta `POST /users/administratives` |
-| `/dashboard/settings` | `[x]` hardcode Omegon | Falta sesión real + logout API |
-| Materials contextual | **faltan** | Solo títulos string en demo class |
-| Attendance/Notes panels | **faltan** como API | UI resumen texto |
-| Generate semanal | dialog mock | Debe → `POST /groups/:id/classes/generate` |
+| `/` | `[x]` home oferta Spanish2Go | Secciones + CTA asesoría; catálogo en `/cursos` |
+| `/profesores-no-nativos` `/pildoras-educativas` `/mentorias` `/blabla2go` `/asesoria` | `[x]` | Copy documentado; sin booking inventado |
+| `/about` `/courses` `/teachers` `/contact` | **no restauradas** | Rutas EN legacy; oferta en rutas ES nuevas |
+| `/login` | `[x]` UI | Cookie real; sin DEV localStorage (Fase 2) |
+| `/dashboard` | `[x]` hub | Gate `/auth/me`; módulos API real (Fase 3) |
+| `/dashboard/students` + `[id]` | `[x]` API real | Soft-delete; teacher assign |
+| `/dashboard/teachers` + `[id]` | `[x]` API real | level + availability |
+| `/dashboard/assignments` | `[x]` API real | `POST/DELETE /students/:id/teacher` |
+| `/dashboard/courses` + `[id]` | `[x]` API real | `courseType`/`serviceType`/`durationMinutes`; soft-delete |
+| `/dashboard/groups` + `[id]` | `[x]` API real | teacher + scheduleOptionId + enrollment máx. 15; soft-delete |
+| `/dashboard/classes` + `[id]` | `[x]` API real | CRUD + generate; attendance + notes + materials |
+| `/dashboard/calendar` | `[x]` API real | `GET /classes/calendar?from&to` (mes civil) |
+| `/dashboard/permissions` | `[x]` API real | Catalog + grant/revoke ADMINISTRATIVE |
+| `/dashboard/administratives` | `[x]` create-only | `POST /users/administratives` (sin list) |
+| `/dashboard/settings` | `[x]` sesión `/auth/me` + logout | Theme local OK (Fase 2) |
+| Materials contextual | `[x]` course + class | LINK + FILE 3-step; soft-delete |
+| Attendance/Notes panels | `[x]` class detail | API real |
+| Generate semanal | `[x]` | `POST /groups/:id/classes/generate` |
 | Finance / student hub / teacher hub | ausentes | OK — Fase 5 |
 
 ### Shape mismatches críticos (UI → API)
@@ -409,78 +454,135 @@ Sibling clone queda como referencia hasta merge completo; no es workspace.
       (compose full blocked por pull MinIO quay.io 401; API host + `next start`).
 
 ### Fase 2 — Auth & shell
-- [ ] Eliminar DEV localStorage + password hardcode del login.
-- [ ] Login → cookie HttpOnly; error genérico / 429; `router.refresh`.
-- [ ] Server `getSession()` via `GET /auth/me` (portar `apps/web/src/lib/api.ts`).
-- [ ] Guard dashboard: redirect `/login` si no hay sesión.
-- [ ] Logout real `POST /auth/logout` en shell + settings.
-- [ ] Nav por rol: ocultar Permisos/Administrativos si no SUPER_ADMIN/DIRECTOR;
+- [x] Eliminar DEV localStorage + password hardcode del login.
+- [x] Login → cookie HttpOnly; error genérico / 429; `router.refresh`.
+- [x] Server `getSession()` via `GET /auth/me` (`apps/web/src/lib/api.ts`).
+- [x] Guard dashboard: redirect `/login` si no hay sesión (layout server-side).
+- [x] Logout real `POST /auth/logout` en shell + settings.
+- [x] Nav por rol: ocultar Permisos/Administrativos si no SUPER_ADMIN/DIRECTOR;
       no inventar grants en cliente.
-- [ ] `robots: { index: false }` en `/login` y `/dashboard/**`.
-- [ ] Skip link + landmarks (layout actual v0 no tiene skip link).
+- [x] `robots: { index: false }` en `/login` y `/dashboard/**`.
+- [x] Skip link + landmarks (`nav`/`main`/`header`/`aside` + skip link).
+- [x] Tests auth-shell + getSession; typecheck/lint/test/build web OK.
+- [x] Smoke real: login SuperAdmin → dashboard identidad → logout → redirect login.
+
+### Fase 3a — Membership Plans UI (Nivel Plata)
+UI-only; sin pagos ni API de suscripción.
+
+- [x] Ruta `/dashboard/membership` dentro del Dashboard Shell.
+- [x] Nav «Membresía» en sección Academia (sin tocar `auth-shell`).
+- [x] Tres planes (monthly / quarterly / annual) desde datos configurables.
+- [x] Selección interactiva local + `onSelectPlan` listo para cablear.
+- [x] Beneficios comunes, pausa e info de cancelación.
+- [x] Prep. conceptual `isLegacyPrice` / `legacyPrice` (sin mostrar sin datos).
+- [x] Tests de datos + typecheck/lint/test/build.
+
+### Fase 3.1 — Docker compose estandarizado
+- [x] Documentar/`COMPOSE_FILE` para bare `docker compose up` ≡ base+dev.
+- [x] MinIO bajo profile `materials` (stack core: db+api+web sin quay).
+- [x] Volumen anónimo para `apps/api/src/generated` (evita EACCES root-owned).
+- [x] `npm run smoke` (`scripts/smoke-web.sh`) — login/dashboard/membership/logout.
+- [x] README + INFRASTRUCTURE + API-SMOKE actualizados.
 
 ### Fase 3 — Módulos operativos (orden de ejecución)
 Cada ítem = sustituir `demo*` + fake save por fetch `/api/...` + schemas shared +
 estados loading/vacío/error.
 
-- [ ] **3.1** Estudiantes list/create/detail/patch/soft-delete ↔ `/students`
-- [ ] **3.2** Profesores idem ↔ `/teachers` (+ `level`, `availability`)
-- [ ] **3.3** Asignaciones ↔ `/students/:id/teacher` (sin entity Assignment)
-- [ ] **3.4** Cursos ↔ `/courses` (rehacer formularios a `courseType`/`serviceType`)
-- [ ] **3.5** Grupos detail: teacher + `schedule-options` + enrollment máx. 15
-- [ ] **3.6** Clases CRUD + generate ↔ `/classes` + `POST .../classes/generate`
-- [ ] **3.7** Calendar ↔ `GET /classes/calendar?from&to` (civil dates)
-- [ ] **3.8** Class detail: attendance + notes panels (API real)
-- [ ] **3.9** Materials section en course + class (LINK + upload 3-step)
-- [ ] **3.10** Permisos: catalog + grant/revoke ADMINISTRATIVE (no fake timeout)
-- [ ] **3.11** Administrativos: solo `POST /users/administratives`
-- [ ] **3.12** Settings: datos de `/auth/me` + logout; theme local OK
+- [x] **3.1** Estudiantes list/create/detail/patch/soft-delete ↔ `/students`
+- [x] **3.2** Profesores idem ↔ `/teachers` (+ `level`, `availability`)
+- [x] **3.3** Asignaciones ↔ `/students/:id/teacher` (sin entity Assignment)
+- [x] **3.4** Cursos ↔ `/courses` (rehacer formularios a `courseType`/`serviceType`)
+- [x] **3.5** Grupos detail: teacher + `schedule-options` + enrollment máx. 15
+- [x] **3.6** Clases CRUD + generate ↔ `/classes` + `POST /groups/:id/classes/generate`
+- [x] **3.7** Calendar ↔ `GET /classes/calendar?from&to` (civil dates)
+- [x] **3.8** Class detail: attendance + notes panels (API real)
+- [x] **3.9** Materials section en course + class (LINK + upload 3-step)
+- [x] **3.10** Permisos: catalog + grant/revoke ADMINISTRATIVE (no fake timeout)
+- [x] **3.11** Administrativos: solo `POST /users/administratives`
+- [x] **3.12** Settings: datos de `/auth/me` + logout; theme local OK *(cubierto en Fase 2)*
 
 ### Fase 4 — Calidad
-- [ ] Borrar `lib/academy-data.ts` (o dejar fixtures solo en tests).
-- [ ] Validar requests/responses con `@academia/shared`.
-- [ ] Restaurar rutas públicas SEO (`/about`, `/courses`, `/teachers`, `/contact`)
-      **o** actualizar `ROUTE-MAP.md` + `sitemap` si se adopta landing one-page
-      (decisión de producto en este paso).
-- [ ] Contraste AA + `prefers-reduced-motion`; focus visible.
-- [ ] Typecheck/lint/test/build CI verdes; quitar ignoreBuildErrors.
-- [ ] Actualizar `ROUTE-MAP.md` estados UI post-swap.
+- [x] Borrar `lib/academy-data.ts` (sin imports restantes; fixtures viven en tests).
+- [x] Validar requests/responses con `@academia/shared` (`api.ts` + `api-browser.ts`).
+- [x] Decisión producto: landing one-page — no restaurar `/about|/courses|/teachers|/contact`;
+      `ROUTE-MAP.md` + `sitemap` (`publicRoutes` = solo `/`) actualizados.
+- [x] Contraste AA (`--muted-foreground`) + `prefers-reduced-motion` + focus visible.
+- [x] Typecheck/lint/test/build CI verdes; `ignoreBuildErrors` ausente en `next.config.ts`.
+- [x] Actualizar `ROUTE-MAP.md` estados UI post-swap.
 
 ### Fase 5 — Fuera de esta integración (no bloquear)
-- [ ] Finance UI (Stage 6B-2/6C).
-- [ ] Hubs `/dashboard/student/*`, `/dashboard/teacher/*` (Stages 7–8).
+- [x] Finance UI (Stage 6B-2/6C) — `/dashboard/finance*` integrado.
+- [x] Auto-charge (Stage 6D) — ClassSession/Enrollment → Charge → Finance UI.
+- [x] Student Hub (Stage 7A) — `/dashboard/student*` operable.
+- [x] Hubs `/dashboard/teacher/*` (Stage 8) — Teacher Hub operable.
 - [ ] Hub `/dashboard/materials`.
 - [ ] Dark mode como requisito de producto (hoy es preferencia UI v0).
 
 ### Acceptance
-- [ ] `apps/web` sirve UI nueva en compose.
-- [ ] Login SuperAdmin seed end-to-end (sin DEV bypass).
-- [ ] Mutación real verificada en students, teachers, classes, materials, permissions.
-- [ ] Ningún `setTimeout` success ni mutación solo-local en módulos MVP.
-- [ ] `ROUTE-MAP.md` + esta sección sincronizados.
+- [x] `apps/web` sirve UI nueva en compose (dev: `npm run dev` / `docker compose up`;
+      MinIO opcional `--profile materials`; smoke: `npm run smoke`).
+- [x] Login SuperAdmin seed end-to-end (sin DEV bypass) — cubierto por `npm run smoke`.
+- [x] Mutación real verificada en students, teachers, classes, materials, permissions.
+- [x] Ningún `setTimeout` success ni mutación solo-local en módulos MVP
+      (`setTimeout` solo limpia toasts tras mutación API real).
+- [x] `ROUTE-MAP.md` + esta sección sincronizados.
 
 ## Stage 7 — Student UX
 
-### TODO
-- [ ] Student dashboard.
-- [ ] Next class.
-- [ ] Calendar.
-- [ ] Materials.
-- [ ] Basic progress.
-- [ ] Attendance history.
-- [ ] Future features marked `Próximamente`.
+### TODO — Stage 7A (Student Hub MVP) — DONE
+- [x] `GET /students/me` (+ materials / attendance self-scope).
+- [x] Dashboard próxima clase (calendar ownership).
+- [x] Mis clases (próximas / pasadas).
+- [x] Mis materiales (LINK/FILE via download existente).
+- [x] Mi asistencia (read-only).
+- [x] Finanzas alumno (`GET /students/me/finance`).
+- [x] Checkout alumno (`POST …/charges/:chargeId/pay` → PENDING).
+- [x] Nav STUDENT sin superficie admin/finance.
+- [x] Tests ownership + frontend helpers + smoke STUDENT.
+
+### MVP STATUS (post Stage 7A + checkout)
+
+| Área                | Estado                                                     |
+| ------------------- | ---------------------------------------------------------- |
+| Auth                | Operable                                                   |
+| Admin operations    | Operable                                                   |
+| Academic operations | Operable                                                   |
+| Classes             | Operable                                                   |
+| Materials           | Operable (contextual; no hub global)                       |
+| Finance             | Operable (MANUAL admin + student checkout stubs)           |
+| Finance admin       | Operable (`/dashboard/finance`)                            |
+| Automatic charges   | Operable (ONE_TO_ONE + GROUP_120)                          |
+| Student Hub         | Operable (7A + finance + checkout)                         |
+| Student Finance     | Operable (portal + Pagar OPEN → PENDING)                   |
+| Teacher Hub         | Operable (8)                                               |
+| Teacher Earnings    | Operable (scoped allocations/settlements)                  |
+| Membership          | Operable (UI planes)                                       |
+| MP/Stripe           | Live when credentials set; stub checkout + webhook otherwise |
+
+### Pendiente (post-MVP hub)
+- [ ] Progress / analytics.
+- [x] Student finance portal — DONE (self-scoped).
+- [x] Student checkout MVP — DONE (PENDING + webhook).
+- [x] Mercado Pago end-to-end (dev): Preference + `notification_url` via `API_PUBLIC_URL` / ngrok; native webhook fetch+verify; sandbox checkout URL; tests mocked (live sandbox payment still manual with ngrok).
+- [x] Stripe end-to-end (dev): Checkout Session when `STRIPE_SECRET_KEY` set; native webhook (`checkout.session.*`) fetch+verify Session; Stripe CLI/`whsec_` forward to `POST /finance/webhooks/stripe`; tests mocked (live TEST card still manual).
 
 ## Stage 8 — Teacher UX
 
-### TODO
-- [ ] Teacher dashboard.
-- [ ] Assigned students.
-- [ ] Upcoming classes.
-- [ ] Attendance.
-- [ ] Notes.
-- [ ] Materials.
-- [ ] Earnings/settlement view.
-- [ ] Future features marked `Próximamente`.
+### TODO — Stage 8 Teacher Hub MVP — DONE
+- [x] `GET /teachers/me` (+ students / materials / attendance self-scope).
+- [x] Dashboard próxima clase (calendar ownership).
+- [x] Mis clases (próximas / pasadas → detalle para asistencia/notas).
+- [x] Mis alumnos (Assignment ∪ Enrollment en grupos propios).
+- [x] Asistencia RO agregada + write en clases propias.
+- [x] Notas vía ClassSession ownership existente.
+- [x] Materiales owned (Group.teacherId).
+- [x] Earnings RO (`/finance/allocations` + settlements scoped).
+- [x] Nav TEACHER sin superficie admin.
+- [x] Tests ownership + frontend helpers + smoke TEACHER + IDOR.
+
+### Pendiente (post-MVP teacher)
+- [ ] Progress analytics avanzada.
+- [ ] Payout automático / requests.
 
 ## Stage 9 — Production Hardening
 
@@ -488,21 +590,108 @@ estados loading/vacío/error.
 Backups, recovery procedure, healthchecks, structured logging, CI/CD and the
 SEO/accessibility baselines already exist. This stage deepens them.
 
-### TODO
+### Done (go-live slice)
+- [x] Hosted Dev/QA/Prod env separation documented (local Compose; Vercel QA+Neon QA; Vercel Prod+Neon PROD; DO deferred).
+- [x] Notifications: in-app + Resend email on user create, teacher assignment, class meeting link.
+- [x] Live payment providers (Mercado Pago Preference + Stripe Checkout Session) when credentials set; stubs otherwise.
+- [x] Mercado Pago native webhooks: signature + GET `/v1/payments/{id}` before ledger update; production requires `MERCADOPAGO_WEBHOOK_SECRET` when token is set.
+- [x] Sentry optional via `SENTRY_DSN` (`@sentry/node`).
+- [x] Production deployment checklist (`docs/DEPLOY-CHECKLIST.md`).
+
+### TODO (post go-live)
 - [ ] Full SEO audit once real content and public pages are final.
 - [ ] Full WCAG 2.2 AA audit, including screen-reader passes (NVDA/VoiceOver).
 - [ ] Automated accessibility checks (axe) in CI.
 - [ ] Core Web Vitals measurement and budget.
 - [ ] Security review of the complete authorization surface.
 - [ ] Authorization matrix test across all roles and modules.
-- [ ] Error tracking (Sentry or equivalent) wired to the existing logger.
-- [ ] Metrics, tracing and alerting.
+- [ ] Metrics, tracing and alerting beyond Sentry.
 - [ ] Replace the in-process login throttle with a shared store, enabling >1 API replica.
 - [ ] Schedule backups on the production host and verify the offsite copy.
 - [ ] Run and record the restore drill in production conditions.
-- [ ] TLS termination and the reverse proxy in front of the stack.
-- [ ] Production deployment checklist.
+- [ ] TLS termination and the reverse proxy in front of the stack (ops on DigitalOcean).
 - [ ] Privacy/security documentation (personal data inventory, retention).
+
+## Online courses (async LMS) — Fases 1–3 base — MVP DONE
+
+Distinct from live `Course` → `Group` → `ClassSession`. Uses `OnlineCourse*` models + `online_courses` permissions.
+
+### Done (MVP base — free enroll + admin + viewer)
+- [x] Audit: do not reuse Enrollment/Group; new OnlineCourseAccess; Charge FKs optional for future paid flow.
+- [x] Prisma migration `20261016010000_online_courses` + shared Zod contracts + `online_courses` permission catalog.
+- [x] Domain: CRUD, modules/lessons reorder, assets (TEXT/LINK/VIDEO/DOCUMENT upload), access, progress LINEAR/OPEN, quiz, submissions.
+- [x] HTTP: admin `/online-courses*`, public `/public/online-courses*`, student `/students/me/online-courses*`.
+- [x] Web: `/dashboard/online-courses*`, `/cursos` (catálogo), `/cursos/[slug]`, `/dashboard/student/courses*`.
+- [x] Browser client: `listPublicOnlineCoursesBrowser` + detalle/aula/admin existentes.
+- [x] Tests: `online-courses.test.ts` (create/publish, access, enroll-free, progress, LINEAR, quiz strip, public filter, permissions); `online-course-media.test.ts` (precio, embeds, contenido pendiente).
+- [x] OpenAPI paths for online courses (admin / public / student).
+- [x] Sitemap enumeration of published `/cursos/[slug]` (catálogo `/cursos` + slugs PUBLISHED).
+- [x] Integration test against real PostgreSQL (publish → enroll-free → progress).
+- [x] Seed Spanish2Go estructura: `npm run db:seed:spanish2go` importa taller (5/5) + Mis 4 amigos (11/40) en DRAFT desde `_research_out/spanish2go_migration/*.json`. Sin URLs de assets (0% contenido interno). Precio EUR se persiste en `FinanceCurrency` (ARS|USD|EUR). Gap residual: autora requiere Teacher FK (no bloquea cierre MVP).
+- [x] **LMS-01** — Candado LINEAR en mutaciones de alumno (`quiz/submit`, submissions) + tests HTTP (`feature/lms-01-linear-lock`).
+- [x] **LMS-02** — Formulario integrado de creación/edición de lección (sin `window.prompt`) en `/dashboard/online-courses/[id]`.
+- [x] **LMS-03** — Validación de publicación en dominio (`online-course-publish.ts`): título, descripción, ≥1 módulo, ≥1 lección publicada teachable (asset válido / quiz / `acceptsSubmission`), assets activos válidos; gate en `POST …/publish` y `PATCH status=PUBLISHED`; FE muestra requisitos; tests dominio + HTTP. Auditoría: `docs/audits/COURSES_LMS_AUDIT.md`; decisión #50.
+- [x] **LMS-04** — Integridad módulo/lección: soft-delete sin hard-delete ni borrado histórico; gate alumno exige módulo+lección activos (H5); restore vía PATCH `isActive` (admin permite inactive); sin cascade write ni migración. Informe `docs/audits/LMS-04_MODULE_LESSON_INTEGRITY.md`; decisión #51.
+- [x] **LMS-05** — Editor admin de quizzes multi-pregunta (H3): carga completa, guardado explícito, ConfirmDialog; upsert con `mode preserve` si hay attempts (bloquea delete/tipo); `attemptCount` en DTO; sin migración/versionado. Informe `docs/audits/LMS-05_QUIZ_ADMIN_EDITOR.md`; decisión #52.
+
+### Front público Spanish2Go (oferta comercial)
+- [x] Home + nav pública: Profesores no nativos, Cursos online, Píldoras, Mentorías, Blabla2Go, CTA asesoría gratis.
+- [x] Páginas `/profesores-no-nativos`, `/pildoras-educativas`, `/mentorias`, `/blabla2go`, `/asesoria` con copy documentado en `_research_out/spanish2go_migration/OFERTA_COMERCIAL_PUBLICA.md`.
+- [x] Catálogo `/cursos` reutilizado (`GET /public/online-courses`); cursos DRAFT no se publican solos.
+- [ ] Descargas reales de recursos/ebooks (“píldoras”) cuando haya assets migrados.
+- [ ] Booking automático de asesoría/mentorías (Spanish2Go usaba Booking Calendar; Academia solo mailto/tel).
+- [ ] Inscripción/cobro Blabla2Go en plataforma.
+
+### Post-MVP / known limits
+- [ ] Paid self-serve checkout: Charge/Payment for online courses + grant access on `succeedPayment` (today: admin grant or free enroll; paid CTA is contact-only).
+- [ ] `succeedPayment` still requires Group.teacherId — needs OnlineCourse.authorTeacherId resolution before paid charges.
+- [ ] Quiz admin UI is a single SINGLE_CHOICE question editor (API supports full upsert).
+- [ ] Certificates, ratings, analytics, advanced course duplication (Fase 4).
+- [ ] Video file upload/transcoding (VIDEO is external HTTPS URL; DOCUMENT reuses Material MIME allowlist — no video MIME).
+- [ ] Carga real de materiales Spanish2Go (vídeos/PDF/quizzes) cuando haya acceso legítimo a uTeach o exportación oficial.
+
+### MVP closure acceptance (Stages 0–8 + LMS free enroll)
+- [x] Smoke de aceptación ejecutado (2026-10-16): `npm run smoke` OK — SuperAdmin login, finance settings/lists, auto-charge ONE_TO_ONE → student checkout PENDING, Student Hub, Teacher Hub + earnings, logout. Integration PG online courses (publish → enroll-free → progress) OK (`./scripts/test-integration.sh`, 58 tests). OpenAPI online-courses paths + sitemap `/cursos/[slug]` verificados. Checkout pago LMS y Stage 9 ops quedan post-MVP.
+
+## Auditoría funcional (2026-10-27) — plan por ramas
+
+Fuente: auditoría integral sobre el tip de `dev` (no `main` desfasado).
+Plan de ejecución: ramas cortas → PR → `dev` solo con CI/tests verdes
+(`docs/BRANCHING.md` merge gates).
+
+### Verificado ya en `dev` (no reabrir como “faltante”)
+- [x] Auth UI Fase 2 — login/logout/`/auth/me`, sin DEV bypass, guards.
+- [x] UI módulos Fase 3 — dashboard cableado a API (sin `academy-data`).
+- [x] Stage 6B-2 Finance API + OpenAPI + authz + webhooks MP/Stripe.
+- [x] Stage 6C Finance UI (`/dashboard/finance*`, student/teacher surfaces).
+- [x] Stage 6D Auto-charge + Stages 7–8 hubs.
+
+### Pendientes priorizados (post-auditoría)
+
+- [x] **[FINANZAS][P1]** Ampliar `academyPercentage` a `{40,50,60,70,80,90}` (retirar 20/30).
+  - Rama: `feature/finance-split-40-90` (DONE).
+
+- [ ] **[PERM][P2]** List endpoint para usuarios ADMINISTRATIVE (directorio).
+  - Tipo: Funcionalidad faltante.
+  - Estado: solo `POST /users/administratives`; UI create-only.
+  - Dependencias: ninguna bloqueante de Finance.
+
+- [ ] **[FINANZAS][P2]** Backfill de Charge cuando el Course obtiene precio *después* del enroll
+      (GROUP_120 hoy no-op silencioso sin list price).
+  - Tipo: Funcionalidad faltante.
+  - Workaround actual: `POST /finance/charges` manual.
+
+- [ ] **[FINANZAS][P2]** Checkout pago LMS online courses + grant on `succeedPayment`
+      (ya en Post-MVP / known limits arriba).
+
+- [x] **[SEC][P1]** Hosted Vercel: `API_INTERNAL_URL` solo via binding; `.vercelignore` excluye `.env` y `apps/api/dist`; Neon vars sin depender del prefijo `academia_dev_*` en Production (mapear a `DATABASE_URL`).
+  - Tipo: Seguridad / Ops.
+
+- [ ] **[DOCS][P3]** Promote estable `qa` → `main` tras validación director en QA.
+  - Tipo: Proceso.
+
+### Criterio de merge por rama
+Ver `docs/BRANCHING.md` § Merge gates. No mergear WIP.
 
 ## Future backlog
 
@@ -516,5 +705,5 @@ These must remain visible in the roadmap but are not MVP:
 - [ ] Automated payouts.
 - [ ] Advanced CRM.
 - [ ] Advanced certification.
-- [ ] Automated meeting provisioning.
+- [x] Automated Zoom meeting provisioning (API lifecycle + `/zoom/status` + UI selector + Calendar sync).
 - [ ] Advanced analytics.

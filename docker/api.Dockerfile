@@ -75,4 +75,4 @@ EXPOSE 4000
 ENTRYPOINT ["/usr/local/bin/api-entrypoint.sh"]
 # Absolute path: the entrypoint changes directory to apps/api so the Prisma CLI
 # finds prisma7.config.ts, so a relative path here would resolve twice.
-CMD ["node", "/app/apps/api/dist/server.js"]
+CMD ["node", "/app/apps/api/dist/node-listen.js"]

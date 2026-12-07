@@ -1,16 +1,10 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "services": {
-    "api": {
-      "root": "apps/api",
-      "framework": "express",
-      "installCommand": "cd ../.. && npm ci",
-      "buildCommand": "cd ../.. && npm run build -w @academia/shared && npm run prisma:generate -w @academia/api"
-    },
     "web": {
       "root": "apps/web",
       "framework": "nextjs",
-      "installCommand": "cd ../.. && npm ci",
+      "installCommand": "cd ../.. && NPM_CONFIG_PRODUCTION=false npm ci",
       "buildCommand": "cd ../.. && npm run build -w @academia/shared && npm run build -w @academia/web",
       "bindings": [
         {
@@ -20,14 +14,18 @@
           "env": "API_INTERNAL_URL"
         }
       ]
+    },
+    "api": {
+      "root": "apps/api",
+      "installCommand": "cd ../.. && NPM_CONFIG_PRODUCTION=false npm ci",
+      "buildCommand": "cd ../.. && rm -rf apps/api/dist apps/api/vercel-bundle.cjs && npm run build -w @academia/shared && npm run build -w @academia/api && node apps/api/scripts/build-vercel-bundle.mjs",
+      "entrypoint": "server.cjs"
     }
   },
   "rewrites": [
     {
       "source": "/(.*)",
-      "destination": {
-        "service": "web"
-      }
+      "destination": { "service": "web" }
     }
   ]
 }

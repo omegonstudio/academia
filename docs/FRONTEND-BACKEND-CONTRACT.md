@@ -6,11 +6,13 @@
 >
 > Convención de paths:
 > - Express monta rutas **sin** prefijo `/api` (ej. `POST /auth/login`).
-> - El browser Next llama **`/api/...`** (rewrite → `API_INTERNAL_URL`).
+> - El browser Next llama **`/api/...`** (Route Handler → `API_INTERNAL_URL`).
+> - En Vercel DEV: Services `web` + `api`; `API_INTERNAL_URL` por binding; Neon como DB.
 > - SSR en `apps/web` llama al API interno **sin** `/api`.
 >
 > Fuentes primarias: `apps/api/src/http/**`, `packages/shared/src/**`,
-> `apps/web/next.config.ts`, `academia-front/app/**` + `lib/academy-data.ts`.
+> `apps/web/next.config.ts`. Referencia histórica UI demo: sibling `academia-front`
+> (el monorepo ya no usa `lib/academy-data.ts` — eliminado en Fase 4).
 >
 > Nota git (2026-09-24): `git pull` en `featured/stage-5` no tenía upstream;
 > se ejecutó `git fetch` + `git pull origin main` (merge). El working tree
@@ -202,7 +204,7 @@ Schemas: `courses.ts`, `course-types.ts`, `service-types.ts`
 
 **Create body:** `name`, `description?`, `courseType` (`REGULAR`\|`TEACHER_TRAINING`),
 `serviceType` (`ONE_TO_ONE_60`\|`ONE_TO_ONE_90`\|`GROUP_120`),
-`amountMinor?`+`currency?` juntos (`ARS`\|`USD`), `isActive?`.
+`amountMinor?`+`currency?` juntos (`ARS`\|`USD`\|`EUR`), `isActive?`.
 
 **DTO:** incluye `durationMinutes` **derivado** (60/90/120) — no editable libre.
 
@@ -279,10 +281,11 @@ Schemas: `class-sessions.ts` · Router: `classes.ts` · Domain: `class-session-s
 | UI action | HTTP | Endpoint | Request | Response | Auth | Status |
 | --------- | ---- | -------- | ------- | -------- | ---- | ------ |
 | Listar | GET | `/classes` | query `groupId?` | `{ classSessions }` (incluye inactivas) | ownership/read | 200 / 403 |
-| Crear individual | POST | `/classes` | `{ groupId, startAt, meetingUrl? }` | `{ classSession }` | create actor | 201 / 400 / 403 / 404 / **409** overlap |
-| Ver | GET | `/classes/:id` | — | `{ classSession }` | ownership | 200 / 403 / 404 |
-| Editar | PATCH | `/classes/:id` | ≥1 de `startAt`, `isActive`, `meetingUrl\|null` | `{ classSession }` | update actor | 200 / 400 / 403 / 404 / **409** |
+| Crear individual | POST | `/classes` | `{ groupId, startAt, meetingUrl?, meetingDescription?, createGoogleMeet?, createZoom? }` (XOR Meet/Zoom/URL) | `{ classSession, meetCreationFailed?, zoomCreationFailed?, calendarSyncFailed? }` — fallo post-insert → 201 + flag; reintentar con PATCH | create actor | 201 / 400 / 403 / 404 / **409** overlap |
+| Ver | GET | `/classes/:id` | — | `{ classSession }` (+ `zoomMeetingId`) | ownership | 200 / 403 / 404 |
+| Editar | PATCH | `/classes/:id` | ≥1 de `startAt`, `isActive`, `meetingUrl\|null`, `meetingDescription`, `createGoogleMeet`, `removeGoogleMeet`, `createZoom`, `removeZoom` | `{ classSession }` | update actor | 200 / 400 / 403 / 404 / **409** |
 | Cancelar (soft) | DELETE | `/classes/:id` | — | `{ classSession }` `isActive:false` | delete actor | 200 / 403 / 404 |
+| Estado Zoom | GET | `/zoom/status` | — | `{ configured }` | sesión autenticada | 200 / 401 |
 | Generar semanal | POST | `/groups/:id/classes/generate` | `{ from, to }` civil `YYYY-MM-DD` (máx 90 días) | `{ groupId, from, to, generatedCount, skippedCount, conflictCount, classSessions }` | `classes.create` | 200 / 400 / 404 |
 
 ### Reglas de dominio (ClassSession)
@@ -535,6 +538,39 @@ Referencia UI: **`academia-front`** (demo).
 | **E** | — |
 | **F** | Civil range + TZ; no mutar arrays locales |
 
+#### `/dashboard/student` (+ `/classes`, `/materials`, `/attendance`)
+
+| | |
+| - | - |
+| **A** | (antes) no existía hub real |
+| **B** | `GET /students/me`, `/students/me/materials`, `/students/me/attendance?from&to`; clases vía `GET /classes/calendar` (scope por sesión STUDENT) |
+| **C** | Próxima clase, listados próximas/pasadas, materiales LINK/FILE, asistencia RO |
+| **D** | Student Hub OpenAPI tag; download material reutiliza `GET /materials/:id/download` |
+| **E** | Progress, reprogramación, pago online |
+| **F** | Ownership solo por sesión — nunca confiar `studentId` del cliente; finance omite split academia/profesor |
+
+#### `/dashboard/student/finance`
+
+| | |
+| - | - |
+| **A** | (antes) fuera del Student Hub |
+| **B** | `GET /students/me/finance`; `POST /students/me/finance/charges/:chargeId/pay` |
+| **C** | Resumen, cargos, pagos; botón **Pagar** solo en Charge OPEN sin Payment; “Pago pendiente” si Payment PENDING |
+| **D** | Student Hub OpenAPI; serializers curados; checkout → PENDING via provider stub |
+| **E** | Live MP/Stripe SDK / redirect checkout |
+| **F** | Ownership solo sesión; no MANUAL desde alumno; no allocations/settlements/academyPercentage; no “marcar pagado” en UI |
+
+#### `/dashboard/teacher` (+ classes / students / attendance / materials / earnings)
+
+| | |
+| - | - |
+| **A** | (antes) TEACHER veía nav ops admin |
+| **B** | `GET /teachers/me*`; clases vía calendar scoped; earnings vía `/finance/allocations` + `settlements` (teacherId forzado por sesión); asistencia/notas vía `/classes/:id/*` |
+| **C** | Próxima clase, alumnos (Assignment ∪ Enrollment), materiales owned, earnings RO |
+| **D** | Teacher Hub OpenAPI; group read/roster con ownership teacher |
+| **E** | Payout automático, requests de pago |
+| **F** | Nunca confiar `teacherId` del cliente; IDOR entre teachers / students ajenos |
+
 #### `/dashboard/permissions`
 
 | | |
@@ -598,7 +634,7 @@ Referencia UI: **`academia-front`** (demo).
 | Free-form class duration / endTime en create | **No** — duración derivada (correcto de dominio) |
 | Finance HTTP (settings %, charges, payments) | **Backend Gap** (dominio WIP, sin routes) |
 | Auto Charge generation | Diferido Stage 6 |
-| Meeting provisioning Zoom/Meet | Future backlog |
+| Meeting provisioning Zoom/Meet | Shipped (flags + status endpoints + UI selector) |
 | `/auth/me` expuesto fields de permisos efectivos | **UNKNOWN** — hoy solo `{ user }`; UI debe inferir nav por `role` o fallar en 403 |
 | Endpoint que expone `ACADEMY_TIMEZONE` al front | **Backend Gap** menor (o documentar env build-time) |
 
@@ -692,7 +728,11 @@ Solo nombres / propósito (sin valores):
 
 | Variable | Quién | Propósito |
 | -------- | ----- | --------- |
-| `API_INTERNAL_URL` | Next server / Docker web | Destino rewrite `/api/*` y SSR fetch |
+| `API_INTERNAL_URL` | Next server / Docker web / Vercel | Destino proxy `/api/*` y SSR fetch (runtime; never `NEXT_PUBLIC_*`) |
+| `GET /notifications` | Web campana | Lista propia + `unreadCount` |
+| `PATCH /notifications/:id/read` | Web campana | Marca leída |
+| `POST /notifications/read-all` | Web campana | Marca todas |
+| Checkout `checkoutUrl` | Student finance | Redirect PSP cuando hay Preference/Session |
 | `NEXT_PUBLIC_APP_URL` | Web | Origen canónico SEO/metadata |
 | `WEB_PORT` | Compose | Puerto host (no lógica app) |
 | `AUTH_SECRET` | **API only** | Firma JWT (nunca al browser) |

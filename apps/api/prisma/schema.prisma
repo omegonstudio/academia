@@ -65,6 +65,7 @@ enum MaterialUploadStatus {
 enum FinanceCurrency {
   ARS
   USD
+  EUR
 
   @@map("finance_currency")
 }
@@ -110,6 +111,17 @@ enum TeacherSettlementStatus {
   @@map("teacher_settlement_status")
 }
 
+/// Transfer receipt review lifecycle (independent of Payment ledger — T3).
+enum PaymentSubmissionStatus {
+  SUBMITTED
+  UNDER_REVIEW
+  NEEDS_CORRECTION
+  APPROVED
+  REJECTED
+
+  @@map("payment_submission_status")
+}
+
 model User {
   id String @id @default(uuid()) @db.Uuid
 
@@ -134,9 +146,54 @@ model User {
   financeSettingsUpdates AcademyFinanceSettings[]
   chargesCreated         Charge[]                 @relation("ChargeCreatedBy")
   paymentsCreated        Payment[]                @relation("PaymentCreatedBy")
+  notifications          Notification[]
+  emailTemplatesUpdated  NotificationEmailTemplate[] @relation("EmailTemplateUpdatedBy")
+  onlineCourseAccessesGranted OnlineCourseAccess[] @relation("OnlineCourseAccessGrantedBy")
+  onlineLessonAssetsCreated   OnlineLessonAsset[]
+  paymentSubmissionsReviewed  PaymentSubmission[] @relation("PaymentSubmissionReviewedBy")
+  paymentSubmissionEvents     PaymentSubmissionEvent[] @relation("PaymentSubmissionEventActor")
 
   @@index([role])
   @@map("users")
+}
+
+/// In-app notification row. Email delivery is best-effort via Resend.
+model Notification {
+  id String @id @default(uuid()) @db.Uuid
+
+  userId String @map("user_id") @db.Uuid
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  /// Stable event kind: USER_CREATED | TEACHER_ASSIGNED | CLASS_MEETING_LINK | PAYMENT_SUBMISSION_RECEIVED
+  type    String  @db.VarChar(64)
+  title   String  @db.VarChar(200)
+  body    String  @db.VarChar(2000)
+  payload Json?
+
+  readAt    DateTime? @map("read_at") @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([userId, readAt])
+  @@map("notifications")
+}
+
+/// Director-editable email copy for notification types (Resend body/subject).
+model NotificationEmailTemplate {
+  id String @id @default(uuid()) @db.Uuid
+
+  /// USER_CREATED | TEACHER_ASSIGNED | CLASS_MEETING_LINK
+  type    String @unique @db.VarChar(64)
+  subject String @db.VarChar(200)
+  body    String @db.VarChar(4000)
+
+  updatedByUserId String? @map("updated_by_user_id") @db.Uuid
+  updatedBy       User?   @relation("EmailTemplateUpdatedBy", fields: [updatedByUserId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("notification_email_templates")
 }
 
 /// A grantable (module, action) pair. Catalog rows are seeded by migration.
@@ -178,6 +235,11 @@ model Student {
   charges           Charge[]
   payments          Payment[]
   revenueAllocations RevenueAllocation[]
+  paymentSubmissions PaymentSubmission[]
+  onlineCourseAccesses OnlineCourseAccess[]
+  onlineLessonProgress OnlineLessonProgress[]
+  onlineQuizAttempts   OnlineQuizAttempt[]
+  onlineSubmissions    OnlineLessonSubmission[]
 
   @@index([isActive])
   @@index([lastName, firstName])
@@ -209,6 +271,7 @@ model Teacher {
   groups             Group[]
   revenueAllocations RevenueAllocation[]
   settlements        TeacherSettlement[]
+  onlineCoursesAuthored OnlineCourse[]
 
   @@index([isActive])
   @@index([availability])
@@ -310,8 +373,17 @@ model ClassSession {
   startAt DateTime @map("start_at") @db.Timestamptz(3)
   endAt   DateTime @map("end_at") @db.Timestamptz(3)
 
-  /// Optional external meeting room URL (https). Manual; no provider integration.
+  /// Optional external meeting room URL (https). Manual or Google Meet provisioned.
   meetingUrl String? @map("meeting_url") @db.VarChar(2048)
+
+  /// Google Calendar event id when Meet was created via API (needed for update/delete).
+  googleCalendarEventId String? @map("google_calendar_event_id") @db.VarChar(1024)
+
+  /// Zoom meeting id when the meeting was created via API (needed for update/delete).
+  zoomMeetingId String? @map("zoom_meeting_id") @db.VarChar(255)
+
+  /// Plain-text description sent to the Google Calendar / Meet event (may include URLs).
+  meetingDescription String? @map("meeting_description") @db.VarChar(4000)
 
   isActive Boolean @default(true) @map("is_active")
 
@@ -498,7 +570,7 @@ model PermissionChangeAudit {
 model AcademyFinanceSettings {
   id String @id @default(uuid()) @db.Uuid
 
-  /// Allowed: 20 | 30 | 40 | 50. Enforced in domain + DB check.
+  /// Allowed writable: 40 | 50 | 60 | 70 | 80 | 90. Enforced in domain + DB check.
   academyPercentage Int @map("academy_percentage")
 
   updatedAt       DateTime @updatedAt @map("updated_at")
@@ -531,6 +603,13 @@ model Charge {
   classSessionId String?       @map("class_session_id") @db.Uuid
   classSession   ClassSession? @relation(fields: [classSessionId], references: [id], onDelete: Restrict)
 
+  /// Online-course product charge (async LMS). Distinct from live Course.
+  onlineCourseId String?       @map("online_course_id") @db.Uuid
+  onlineCourse   OnlineCourse? @relation(fields: [onlineCourseId], references: [id], onDelete: Restrict)
+
+  onlineCourseAccessId String?            @map("online_course_access_id") @db.Uuid
+  onlineCourseAccess   OnlineCourseAccess? @relation(fields: [onlineCourseAccessId], references: [id], onDelete: Restrict)
+
   description String? @db.VarChar(500)
 
   createdByUserId String @map("created_by_user_id") @db.Uuid
@@ -545,24 +624,97 @@ model Charge {
 
   payments           Payment[]
   revenueAllocations RevenueAllocation[]
+  paymentSubmissions PaymentSubmission[]
 
+  /// Partial unique indexes (NULLs excluded) live in migration
+  /// `20260925230000_charge_commercial_unique` — one Charge per ClassSession
+  /// and one Charge per Enrollment+period. Prisma cannot express WHERE NOT NULL.
   @@index([studentId, status])
   @@index([courseId])
   @@index([groupId])
   @@index([enrollmentId])
   @@index([classSessionId])
+  @@index([onlineCourseId])
+  @@index([onlineCourseAccessId])
   @@index([status])
   @@map("charges")
 }
 
-/// Money movement for exactly one Charge (MVP 1:1). Snapshot amount/currency.
+/// Student-reported transfer receipt. Presenting ≠ Payment SUCCEEDED (T3–T6).
+/// Receipt binary lives in ObjectStorage (T4); storageKey never exposed via API.
+model PaymentSubmission {
+  id String @id @default(uuid()) @db.Uuid
+
+  chargeId String @map("charge_id") @db.Uuid
+  charge   Charge @relation(fields: [chargeId], references: [id], onDelete: Restrict)
+
+  studentId String  @map("student_id") @db.Uuid
+  student   Student @relation(fields: [studentId], references: [id], onDelete: Restrict)
+
+  reportedAmountMinor BigInt          @map("reported_amount_minor")
+  reportedCurrency    FinanceCurrency @map("reported_currency")
+  paidAt              DateTime        @map("paid_at") @db.Timestamptz(3)
+
+  receiptStorageKey String? @unique @map("receipt_storage_key") @db.VarChar(512)
+  receiptFilename   String? @map("receipt_filename") @db.VarChar(255)
+  receiptMimeType   String? @map("receipt_mime_type") @db.VarChar(100)
+  receiptSizeBytes  Int?    @map("receipt_size_bytes")
+
+  status PaymentSubmissionStatus @default(SUBMITTED)
+
+  studentNote String? @map("student_note") @db.VarChar(1000)
+  adminNote   String? @map("admin_note") @db.VarChar(2000)
+
+  reviewedByUserId String?   @map("reviewed_by_user_id") @db.Uuid
+  reviewedBy       User?     @relation("PaymentSubmissionReviewedBy", fields: [reviewedByUserId], references: [id], onDelete: Restrict)
+  reviewedAt       DateTime? @map("reviewed_at") @db.Timestamptz(3)
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  events PaymentSubmissionEvent[]
+
+  /// At most one APPROVED per Charge — partial unique in migration
+  /// `20261116200000_payment_submission`.
+  @@index([studentId, status])
+  @@index([chargeId])
+  @@index([status, createdAt])
+  @@map("payment_submissions")
+}
+
+/// Append-only status audit for PaymentSubmission reviews.
+model PaymentSubmissionEvent {
+  id String @id @default(uuid()) @db.Uuid
+
+  submissionId String            @map("submission_id") @db.Uuid
+  submission   PaymentSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+
+  fromStatus PaymentSubmissionStatus? @map("from_status")
+  toStatus   PaymentSubmissionStatus  @map("to_status")
+
+  actorUserId String? @map("actor_user_id") @db.Uuid
+  actor       User?   @relation("PaymentSubmissionEventActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  note String? @db.VarChar(2000)
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([submissionId])
+  @@map("payment_submission_events")
+}
+
+/// Money movement for a Charge. Snapshot amount/currency.
+/// Multiple rows per Charge are allowed for FAILED/CANCELLED history (T2 / #53).
+/// At most one live attempt (PENDING|SUCCEEDED) is enforced by partial unique
+/// index `payments_one_live_per_charge_uidx` in migration
+/// `20261116190000_payment_retry_history`. Partials remain forbidden in domain.
 model Payment {
   id String @id @default(uuid()) @db.Uuid
 
   studentId String  @map("student_id") @db.Uuid
   student   Student @relation(fields: [studentId], references: [id], onDelete: Restrict)
 
-  chargeId String @unique @map("charge_id") @db.Uuid
+  chargeId String @map("charge_id") @db.Uuid
   charge   Charge @relation(fields: [chargeId], references: [id], onDelete: Restrict)
 
   amountMinor BigInt          @map("amount_minor")
@@ -582,6 +734,7 @@ model Payment {
   refunds            Refund[]
   revenueAllocations RevenueAllocation[]
 
+  @@index([chargeId])
   @@index([studentId, status])
   @@index([status])
   @@index([provider])
@@ -615,6 +768,7 @@ model RevenueAllocation {
 
   amountMinor         BigInt          @map("amount_minor")
   currency            FinanceCurrency
+  /// Frozen at Payment SUCCEEDED; may include legacy 20|30 plus 40–90.
   academyPercentage   Int             @map("academy_percentage")
   academyAmountMinor  BigInt          @map("academy_amount_minor")
   teacherAmountMinor  BigInt          @map("teacher_amount_minor")
@@ -694,4 +848,354 @@ model WebhookEvent {
   @@unique([provider, providerEventId])
   @@index([createdAt])
   @@map("webhook_events")
+}
+
+// ---------------------------------------------------------------------------
+// Online courses (async LMS) — distinct from live Course → Group → ClassSession.
+// ---------------------------------------------------------------------------
+
+enum OnlineCourseStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+
+  @@map("online_course_status")
+}
+
+enum OnlineCourseAccessMode {
+  OPEN
+  LINEAR
+
+  @@map("online_course_access_mode")
+}
+
+enum OnlineLessonStatus {
+  DRAFT
+  PUBLISHED
+
+  @@map("online_lesson_status")
+}
+
+/// VIDEO | DOCUMENT | TEXT | LINK — extensible via app validation.
+enum OnlineLessonAssetKind {
+  VIDEO
+  DOCUMENT
+  TEXT
+  LINK
+
+  @@map("online_lesson_asset_kind")
+}
+
+enum OnlineLessonProgressStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  COMPLETED
+
+  @@map("online_lesson_progress_status")
+}
+
+enum OnlineQuizQuestionType {
+  SINGLE_CHOICE
+  MULTIPLE_CHOICE
+  TRUE_FALSE
+  SHORT_TEXT
+
+  @@map("online_quiz_question_type")
+}
+
+enum OnlineSubmissionStatus {
+  SUBMITTED
+  REVIEWED
+
+  @@map("online_submission_status")
+}
+
+/// Async learning product. Not the live `Course` (serviceType / ClassSession).
+model OnlineCourse {
+  id String @id @default(uuid()) @db.Uuid
+
+  title       String  @db.VarChar(200)
+  slug        String  @unique @db.VarChar(120)
+  subtitle    String? @db.VarChar(300)
+  description String? @db.VarChar(10000)
+
+  authorTeacherId String?  @map("author_teacher_id") @db.Uuid
+  authorTeacher   Teacher? @relation(fields: [authorTeacherId], references: [id], onDelete: SetNull)
+
+  /// HTTPS cover URL (public marketing image). Private files use asset storage.
+  coverImageUrl String? @map("cover_image_url") @db.VarChar(2048)
+
+  /// JSON string arrays for marketing bullets.
+  benefits Json?
+  bonus    Json?
+
+  status     OnlineCourseStatus     @default(DRAFT)
+  accessMode OnlineCourseAccessMode @default(OPEN) @map("access_mode")
+
+  certificateEnabled Boolean @default(false) @map("certificate_enabled")
+
+  /// List price in minor units (#44). Null or 0 = free when published.
+  amountMinor BigInt?          @map("amount_minor")
+  currency    FinanceCurrency?
+
+  isActive Boolean @default(true) @map("is_active")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  modules  OnlineCourseModule[]
+  accesses OnlineCourseAccess[]
+  charges  Charge[]
+
+  @@index([status, isActive])
+  @@index([authorTeacherId])
+  @@map("online_courses")
+}
+
+model OnlineCourseModule {
+  id String @id @default(uuid()) @db.Uuid
+
+  onlineCourseId String       @map("online_course_id") @db.Uuid
+  onlineCourse   OnlineCourse @relation(fields: [onlineCourseId], references: [id], onDelete: Restrict)
+
+  title       String  @db.VarChar(200)
+  description String? @db.VarChar(2000)
+  position    Int
+
+  isActive Boolean @default(true) @map("is_active")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  lessons OnlineLesson[]
+
+  @@index([onlineCourseId, position])
+  @@index([onlineCourseId, isActive])
+  @@map("online_course_modules")
+}
+
+model OnlineLesson {
+  id String @id @default(uuid()) @db.Uuid
+
+  moduleId String             @map("module_id") @db.Uuid
+  module   OnlineCourseModule @relation(fields: [moduleId], references: [id], onDelete: Restrict)
+
+  title            String  @db.VarChar(200)
+  description      String? @db.VarChar(2000)
+  position         Int
+  estimatedMinutes Int?    @map("estimated_minutes")
+  isRequired       Boolean @default(true) @map("is_required")
+  status           OnlineLessonStatus @default(DRAFT)
+
+  /// When true, students may submit text/files for this lesson.
+  acceptsSubmission Boolean @default(false) @map("accepts_submission")
+
+  isActive Boolean @default(true) @map("is_active")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  assets      OnlineLessonAsset[]
+  quiz        OnlineQuiz?
+  progress    OnlineLessonProgress[]
+  submissions OnlineLessonSubmission[]
+
+  @@index([moduleId, position])
+  @@index([moduleId, isActive])
+  @@map("online_lessons")
+}
+
+/// Content block inside a lesson. FILE-like assets reuse Material storage patterns.
+model OnlineLessonAsset {
+  id String @id @default(uuid()) @db.Uuid
+
+  lessonId String       @map("lesson_id") @db.Uuid
+  lesson   OnlineLesson @relation(fields: [lessonId], references: [id], onDelete: Restrict)
+
+  kind     OnlineLessonAssetKind
+  title    String @db.VarChar(200)
+  position Int
+
+  /// TEXT body (sanitised HTML/plain). Null for non-TEXT kinds.
+  bodyText String? @map("body_text") @db.VarChar(50000)
+
+  /// VIDEO/LINK external https URL, or VIDEO provider embed URL.
+  externalUrl String? @map("external_url") @db.VarChar(2048)
+
+  uploadStatus     MaterialUploadStatus? @map("upload_status")
+  mimeType         String?               @map("mime_type") @db.VarChar(100)
+  sizeBytes        Int?                  @map("size_bytes")
+  storageKey       String?               @unique @map("storage_key") @db.VarChar(512)
+  originalFilename String?               @map("original_filename") @db.VarChar(255)
+
+  createdByUserId String @map("created_by_user_id") @db.Uuid
+  createdBy       User   @relation(fields: [createdByUserId], references: [id], onDelete: Restrict)
+
+  isActive Boolean @default(true) @map("is_active")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([lessonId, position])
+  @@index([lessonId, isActive])
+  @@map("online_lesson_assets")
+}
+
+/// Student entitlement to an online course. Distinct from Group Enrollment.
+model OnlineCourseAccess {
+  id String @id @default(uuid()) @db.Uuid
+
+  onlineCourseId String       @map("online_course_id") @db.Uuid
+  onlineCourse   OnlineCourse @relation(fields: [onlineCourseId], references: [id], onDelete: Restrict)
+
+  studentId String  @map("student_id") @db.Uuid
+  student   Student @relation(fields: [studentId], references: [id], onDelete: Restrict)
+
+  isActive  Boolean   @default(true) @map("is_active")
+  grantedAt DateTime  @default(now()) @map("granted_at")
+  expiresAt DateTime? @map("expires_at") @db.Timestamptz(3)
+
+  grantedByUserId String? @map("granted_by_user_id") @db.Uuid
+  grantedBy       User?   @relation("OnlineCourseAccessGrantedBy", fields: [grantedByUserId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  charges Charge[]
+
+  @@unique([onlineCourseId, studentId])
+  @@index([studentId, isActive])
+  @@index([onlineCourseId, isActive])
+  @@map("online_course_accesses")
+}
+
+model OnlineLessonProgress {
+  id String @id @default(uuid()) @db.Uuid
+
+  lessonId String       @map("lesson_id") @db.Uuid
+  lesson   OnlineLesson @relation(fields: [lessonId], references: [id], onDelete: Restrict)
+
+  studentId String  @map("student_id") @db.Uuid
+  student   Student @relation(fields: [studentId], references: [id], onDelete: Restrict)
+
+  status OnlineLessonProgressStatus @default(NOT_STARTED)
+
+  startedAt   DateTime? @map("started_at") @db.Timestamptz(3)
+  completedAt DateTime? @map("completed_at") @db.Timestamptz(3)
+  scorePercent Int?     @map("score_percent")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([lessonId, studentId])
+  @@index([studentId, status])
+  @@map("online_lesson_progress")
+}
+
+model OnlineQuiz {
+  id String @id @default(uuid()) @db.Uuid
+
+  lessonId String       @unique @map("lesson_id") @db.Uuid
+  lesson   OnlineLesson @relation(fields: [lessonId], references: [id], onDelete: Restrict)
+
+  title              String  @db.VarChar(200)
+  passScorePercent   Int?    @map("pass_score_percent")
+  isActive           Boolean @default(true) @map("is_active")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  questions OnlineQuizQuestion[]
+  attempts  OnlineQuizAttempt[]
+
+  @@map("online_quizzes")
+}
+
+model OnlineQuizQuestion {
+  id String @id @default(uuid()) @db.Uuid
+
+  quizId String     @map("quiz_id") @db.Uuid
+  quiz   OnlineQuiz @relation(fields: [quizId], references: [id], onDelete: Cascade)
+
+  prompt   String                @db.VarChar(2000)
+  type     OnlineQuizQuestionType
+  position Int
+  points   Int                   @default(1)
+  /// SHORT_TEXT expected answer (case-insensitive trim match). Null otherwise.
+  correctText String?            @map("correct_text") @db.VarChar(500)
+  explanation String?            @db.VarChar(2000)
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  options OnlineQuizOption[]
+
+  @@index([quizId, position])
+  @@map("online_quiz_questions")
+}
+
+model OnlineQuizOption {
+  id String @id @default(uuid()) @db.Uuid
+
+  questionId String             @map("question_id") @db.Uuid
+  question   OnlineQuizQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  label      String  @db.VarChar(1000)
+  position   Int
+  isCorrect  Boolean @default(false) @map("is_correct")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([questionId, position])
+  @@map("online_quiz_options")
+}
+
+model OnlineQuizAttempt {
+  id String @id @default(uuid()) @db.Uuid
+
+  quizId String     @map("quiz_id") @db.Uuid
+  quiz   OnlineQuiz @relation(fields: [quizId], references: [id], onDelete: Restrict)
+
+  studentId String  @map("student_id") @db.Uuid
+  student   Student @relation(fields: [studentId], references: [id], onDelete: Restrict)
+
+  scorePercent Int     @map("score_percent")
+  passed       Boolean
+  /// Student answers + per-question results (server-evaluated).
+  answersJson  Json    @map("answers_json")
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([quizId, studentId, createdAt])
+  @@index([studentId])
+  @@map("online_quiz_attempts")
+}
+
+model OnlineLessonSubmission {
+  id String @id @default(uuid()) @db.Uuid
+
+  lessonId String       @map("lesson_id") @db.Uuid
+  lesson   OnlineLesson @relation(fields: [lessonId], references: [id], onDelete: Restrict)
+
+  studentId String  @map("student_id") @db.Uuid
+  student   Student @relation(fields: [studentId], references: [id], onDelete: Restrict)
+
+  bodyText String?                @map("body_text") @db.VarChar(10000)
+  status   OnlineSubmissionStatus @default(SUBMITTED)
+  feedback String?                @db.VarChar(2000)
+
+  /// Optional private file (same storage pattern as materials).
+  uploadStatus     MaterialUploadStatus? @map("upload_status")
+  mimeType         String?               @map("mime_type") @db.VarChar(100)
+  sizeBytes        Int?                  @map("size_bytes")
+  storageKey       String?               @unique @map("storage_key") @db.VarChar(512)
+  originalFilename String?               @map("original_filename") @db.VarChar(255)
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([lessonId, studentId])
+  @@index([studentId])
+  @@map("online_lesson_submissions")
 }

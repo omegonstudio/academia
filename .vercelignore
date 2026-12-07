@@ -1,0 +1,11 @@
+# Do not upload stale API build artifacts — tsc does not delete renamed emits,
+# and Fluid auto-detect prefers dist/server.js over the CJS entrypoint.
+apps/api/dist
+apps/api/vercel-bundle.cjs
+apps/web/.next
+**/node_modules
+
+# Never upload local secrets (vercel deploy uploads the working tree).
+.env
+.env.*
+!.env.example

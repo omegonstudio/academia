@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   describeDatabaseUrlProblem,
   evaluateConfiguration,
+  isObjectStorageConfigured,
   parseEnv,
   type Env,
 } from './env.js';
@@ -30,6 +31,7 @@ describe('parseEnv', () => {
     expect(env.AUTH_SESSION_TTL).toBe(604_800);
     expect(env.LOAD_SEED_DATA).toBe(false);
     expect(env.SUPERADMIN_EMAIL).toBe('omegon.info@gmail.com');
+    expect(env.DIRECTOR_EMAIL).toBe('saragarfu@gmail.com');
     expect(env.ACADEMY_TIMEZONE).toBe('America/Argentina/Buenos_Aires');
     expect(env.API_DOCS_ENABLED).toBeUndefined();
     expect(env.S3_BUCKET).toBe('academia-materials');
@@ -83,6 +85,22 @@ describe('parseEnv', () => {
     expect(() => parseEnv({ ...baseEnv(), AUTH_SECRET: 'short' })).toThrow(
       /AUTH_SECRET/,
     );
+  });
+
+  it('allows boot without S3 credentials (hosted DEV without materials)', () => {
+    const env = parseEnv({
+      DATABASE_URL: 'postgresql://user:pw@db:5432/academia_test?schema=public',
+      AUTH_SECRET: VALID_SECRET,
+    });
+    expect(isObjectStorageConfigured(env)).toBe(false);
+    expect(env.S3_ENDPOINT).toBe('');
+    expect(env.S3_BUCKET).toBe('');
+  });
+
+  it('rejects an invalid S3_ENDPOINT when provided', () => {
+    expect(() =>
+      parseEnv({ ...baseEnv(), S3_ENDPOINT: 'not-a-url' }),
+    ).toThrow(/S3_ENDPOINT/);
   });
 
   it('rejects an out-of-range port', () => {
@@ -145,7 +163,24 @@ describe('describeDatabaseUrlProblem', () => {
 
 describe('evaluateConfiguration', () => {
   const productionEnv = (overrides: Partial<Env> = {}): Env => ({
-    ...parseEnv({ ...baseEnv(), NODE_ENV: 'production' }),
+    ...parseEnv({
+      ...baseEnv(),
+      NODE_ENV: 'production',
+      ACADEMIA_ENV: 'production',
+    }),
+    ...overrides,
+  });
+
+  const qaHostedEnv = (overrides: Partial<Env> = {}): Env => ({
+    ...parseEnv({
+      ...baseEnv(),
+      NODE_ENV: 'production',
+      ACADEMIA_ENV: 'qa',
+      S3_ENDPOINT: '',
+      S3_BUCKET: '',
+      S3_ACCESS_KEY: '',
+      S3_SECRET_KEY: '',
+    }),
     ...overrides,
   });
 
@@ -190,6 +225,70 @@ describe('evaluateConfiguration', () => {
     expect(issues.some((issue) => /S3 credentials/.test(issue))).toBe(true);
   });
 
+  it('allows production without S3 (materials omitted)', () => {
+    const env = parseEnv({
+      NODE_ENV: 'production',
+      ACADEMIA_ENV: 'production',
+      DATABASE_URL: 'postgresql://user:pw@db:5432/academia_test?schema=public',
+      AUTH_SECRET: VALID_SECRET,
+    });
+    expect(evaluateConfiguration(env)).toEqual([]);
+    expect(isObjectStorageConfigured(env)).toBe(false);
+  });
+
+  it('allows Stripe test keys on hosted QA (NODE_ENV=production, ACADEMIA_ENV=qa)', () => {
+    const issues = evaluateConfiguration(
+      qaHostedEnv({
+        STRIPE_SECRET_KEY: 'sk_test_qa-example-key',
+        STRIPE_WEBHOOK_SECRET: 'whsec_qa-example',
+      }),
+    );
+    expect(issues.some((issue) => /STRIPE_SECRET_KEY must be a live/.test(issue))).toBe(
+      false,
+    );
+  });
+
+  it('allows Mercado Pago sandbox tokens on hosted QA', () => {
+    const issues = evaluateConfiguration(
+      qaHostedEnv({
+        MERCADOPAGO_ACCESS_TOKEN: 'TEST-qa-sandbox-token',
+        MERCADOPAGO_WEBHOOK_SECRET: 'mp-qa-webhook',
+      }),
+    );
+    expect(
+      issues.some((issue) => /MERCADOPAGO_ACCESS_TOKEN looks like a sandbox/.test(issue)),
+    ).toBe(false);
+  });
+
+  it('rejects Stripe test keys when ACADEMIA_ENV=production', () => {
+    const issues = evaluateConfiguration(
+      productionEnv({
+        S3_ACCESS_KEY: 'prod-spaces-access-key',
+        S3_SECRET_KEY: 'prod-spaces-secret-key-value',
+        STRIPE_SECRET_KEY: 'sk_test_should-fail',
+        STRIPE_WEBHOOK_SECRET: 'whsec_example',
+      }),
+    );
+    expect(issues.some((issue) => /STRIPE_SECRET_KEY must be a live/.test(issue))).toBe(
+      true,
+    );
+  });
+
+  it('flags incomplete S3 configuration', () => {
+    const issues = evaluateConfiguration(
+      parseEnv({
+        ...baseEnv(),
+        S3_ENDPOINT: 'http://127.0.0.1:9000',
+        S3_BUCKET: '',
+        S3_ACCESS_KEY: '',
+        S3_SECRET_KEY: '',
+      }),
+    );
+    expect(issues.some((issue) => /Object storage requires/.test(issue))).toBe(
+      true,
+    );
+  });
+
   it('tolerates the sample secret outside production', () => {
     const env = parseEnv({
       ...baseEnv(),
@@ -197,5 +296,60 @@ describe('evaluateConfiguration', () => {
     });
 
     expect(evaluateConfiguration(env)).toEqual([]);
+  });
+
+  it('requires Mercado Pago webhook secret when token is set in production', () => {
+    const issues = evaluateConfiguration(
+      productionEnv({
+        S3_ACCESS_KEY: 'prod-spaces-access-key',
+        S3_SECRET_KEY: 'prod-spaces-secret-key-value',
+        MERCADOPAGO_ACCESS_TOKEN: 'APP_USR-production-example',
+        MERCADOPAGO_WEBHOOK_SECRET: '',
+      }),
+    );
+    expect(issues.some((issue) => /MERCADOPAGO_WEBHOOK_SECRET/.test(issue))).toBe(
+      true,
+    );
+  });
+
+  it('requires Stripe webhook secret when secret key is set in production', () => {
+    const issues = evaluateConfiguration(
+      productionEnv({
+        S3_ACCESS_KEY: 'prod-spaces-access-key',
+        S3_SECRET_KEY: 'prod-spaces-secret-key-value',
+        STRIPE_SECRET_KEY: 'sk_live_production-example-key',
+        STRIPE_WEBHOOK_SECRET: '',
+      }),
+    );
+    expect(issues.some((issue) => /STRIPE_WEBHOOK_SECRET/.test(issue))).toBe(
+      true,
+    );
+  });
+
+  it('allows production Stripe when webhook secret is set', () => {
+    const issues = evaluateConfiguration(
+      productionEnv({
+        S3_ACCESS_KEY: 'prod-spaces-access-key',
+        S3_SECRET_KEY: 'prod-spaces-secret-key-value',
+        STRIPE_SECRET_KEY: 'sk_live_production-example-key',
+        STRIPE_WEBHOOK_SECRET: 'whsec_production-example',
+      }),
+    );
+    expect(issues.some((issue) => /STRIPE_WEBHOOK_SECRET/.test(issue))).toBe(
+      false,
+    );
+  });
+
+  it('does not require Stripe webhook secret outside production', () => {
+    const issues = evaluateConfiguration(
+      parseEnv({
+        ...baseEnv(),
+        STRIPE_SECRET_KEY: 'sk_test_local-example',
+        STRIPE_WEBHOOK_SECRET: '',
+      }),
+    );
+    expect(issues.some((issue) => /STRIPE_WEBHOOK_SECRET/.test(issue))).toBe(
+      false,
+    );
   });
 });

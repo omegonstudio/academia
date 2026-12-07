@@ -20,7 +20,7 @@ import {
 import { createUserRepository } from '../domain/identity/user-repository.js';
 import { createPrismaClient, isDatabaseReachable, type Database } from '../lib/prisma.js';
 import { hashPassword, verifyPassword } from '../lib/password.js';
-import { bootstrapSuperAdmin } from '../seed/bootstrap.js';
+import { bootstrapDirector, bootstrapSuperAdmin } from '../seed/bootstrap.js';
 
 /**
  * Exercises the identity stack against a real PostgreSQL with migrations
@@ -28,6 +28,7 @@ import { bootstrapSuperAdmin } from '../seed/bootstrap.js';
  */
 const DATABASE_URL = process.env['DATABASE_URL'];
 const SUPERADMIN_EMAIL = 'omegon.info@gmail.com';
+const DIRECTOR_BOOTSTRAP_EMAIL = 'director-bootstrap@academia.test';
 const DIRECTOR_EMAIL = 'directora@academia.test';
 const ADMINISTRATIVE_EMAIL = 'admin@academia.test';
 const TEACHER_EMAIL = 'docente@academia.test';
@@ -47,6 +48,7 @@ if (!DATABASE_URL) {
 
 const CLEANUP_EMAILS = [
   SUPERADMIN_EMAIL,
+  DIRECTOR_BOOTSTRAP_EMAIL,
   DIRECTOR_EMAIL,
   ADMINISTRATIVE_EMAIL,
   TEACHER_EMAIL,
@@ -62,23 +64,176 @@ describe('identity integration', () => {
   });
 
   afterAll(async () => {
-    await database.material.deleteMany({
-      where: { createdBy: { email: { in: CLEANUP_EMAILS } } },
-    });
-    await database.user.deleteMany({
-      where: { email: { in: CLEANUP_EMAILS } },
-    });
+    await cleanupIdentityUsers();
+    // Shared DB: restore live bootstrap accounts so smoke/dev keep working.
+    const liveSuperAdminPassword = process.env['SUPERADMIN_PASSWORD'];
+    if (liveSuperAdminPassword) {
+      await bootstrapSuperAdmin(database, {
+        email: SUPERADMIN_EMAIL,
+        password: liveSuperAdminPassword,
+      });
+    }
+    const liveDirectorEmail = process.env['DIRECTOR_EMAIL'];
+    const liveDirectorPassword = process.env['DIRECTOR_PASSWORD'];
+    if (liveDirectorEmail && liveDirectorPassword) {
+      await bootstrapDirector(database, {
+        email: liveDirectorEmail,
+        password: liveDirectorPassword,
+      });
+    }
     await database.$disconnect();
   });
 
   beforeEach(async () => {
+    await cleanupIdentityUsers();
+  });
+
+  /**
+   * Shared DB also hosts smoke/dev rows. Only remove finance/academic rows that
+   * belong to CLEANUP_EMAILS as student/teacher. Do not delete charges/payments
+   * merely because SUPER_ADMIN (a cleanup email) created them for other users.
+   * Reassign required createdBy FKs on leftover rows so cleanup users can be
+   * deleted without wiping foreign smoke/dev data.
+   */
+  async function cleanupIdentityUsers() {
+    const emailFilter = { email: { in: CLEANUP_EMAILS } };
+    const teacherOfSession = {
+      classSession: { group: { teacher: { user: emailFilter } } },
+    };
+    const chargeOwnedByScenario = {
+      OR: [
+        { student: { user: emailFilter } },
+        { classSession: { group: { teacher: { user: emailFilter } } } },
+      ],
+    };
+
+    await database.revenueAllocation.deleteMany({
+      where: {
+        OR: [
+          { student: { user: emailFilter } },
+          { teacher: { user: emailFilter } },
+          { charge: chargeOwnedByScenario },
+          { payment: { student: { user: emailFilter } } },
+        ],
+      },
+    });
+    await database.refund.deleteMany({
+      where: {
+        OR: [
+          { payment: { student: { user: emailFilter } } },
+          { payment: { charge: chargeOwnedByScenario } },
+        ],
+      },
+    });
+    await database.payment.deleteMany({
+      where: {
+        OR: [
+          { student: { user: emailFilter } },
+          { charge: chargeOwnedByScenario },
+        ],
+      },
+    });
+    await database.charge.deleteMany({
+      where: chargeOwnedByScenario,
+    });
+    await database.teacherSettlement.deleteMany({
+      where: { teacher: { user: emailFilter } },
+    });
+    await database.attendance.deleteMany({
+      where: {
+        OR: [{ student: { user: emailFilter } }, teacherOfSession],
+      },
+    });
+    await database.classNote.deleteMany({
+      where: teacherOfSession,
+    });
+    await database.enrollment.deleteMany({
+      where: { student: { user: emailFilter } },
+    });
+    await database.teacherAssignment.deleteMany({
+      where: {
+        OR: [
+          { student: { user: emailFilter } },
+          { teacher: { user: emailFilter } },
+        ],
+      },
+    });
+    // Materials for cleanup teachers' sessions only — not every row createdBy SuperAdmin.
     await database.material.deleteMany({
-      where: { createdBy: { email: { in: CLEANUP_EMAILS } } },
+      where: teacherOfSession,
+    });
+    await database.classSession.deleteMany({
+      where: { group: { teacher: { user: emailFilter } } },
+    });
+    await database.group.updateMany({
+      where: { teacher: { user: emailFilter } },
+      data: { teacherId: null },
+    });
+    await database.permissionChangeAudit.deleteMany({
+      where: { actor: emailFilter },
+    });
+    await database.academyFinanceSettings.updateMany({
+      where: { updatedBy: emailFilter },
+      data: { updatedByUserId: null },
+    });
+
+    const cleanupUsers = await database.user.findMany({
+      where: emailFilter,
+      select: { id: true },
+    });
+    const cleanupUserIds = cleanupUsers.map((user) => user.id);
+
+    if (cleanupUserIds.length > 0) {
+      const keeper = await database.user.findFirst({
+        where: { email: { notIn: CLEANUP_EMAILS } },
+        select: { id: true },
+        orderBy: { createdAt: 'asc' },
+      });
+
+      const orphanCharges = await database.charge.findMany({
+        where: { createdByUserId: { in: cleanupUserIds } },
+        select: { id: true, student: { select: { userId: true } } },
+      });
+      for (const charge of orphanCharges) {
+        await database.charge.update({
+          where: { id: charge.id },
+          data: { createdByUserId: charge.student.userId },
+        });
+      }
+
+      const orphanPayments = await database.payment.findMany({
+        where: { createdByUserId: { in: cleanupUserIds } },
+        select: { id: true, student: { select: { userId: true } } },
+      });
+      for (const payment of orphanPayments) {
+        await database.payment.update({
+          where: { id: payment.id },
+          data: { createdByUserId: payment.student.userId },
+        });
+      }
+
+      if (keeper) {
+        await database.material.updateMany({
+          where: { createdByUserId: { in: cleanupUserIds } },
+          data: { createdByUserId: keeper.id },
+        });
+      } else {
+        await database.material.deleteMany({
+          where: { createdByUserId: { in: cleanupUserIds } },
+        });
+      }
+    }
+
+    await database.student.deleteMany({
+      where: { user: emailFilter },
+    });
+    await database.teacher.deleteMany({
+      where: { user: emailFilter },
     });
     await database.user.deleteMany({
-      where: { email: { in: CLEANUP_EMAILS } },
+      where: emailFilter,
     });
-  });
+  }
 
   it('reaches the database', async () => {
     await expect(isDatabaseReachable(database)).resolves.toBe(true);
@@ -192,6 +347,105 @@ describe('identity integration', () => {
       await expect(
         database.user.findUnique({ where: { email: SUPERADMIN_EMAIL } }),
       ).resolves.not.toBeNull();
+    });
+  });
+
+  describe('Director bootstrap', () => {
+    it('creates the account when it is absent', async () => {
+      const outcome = await bootstrapDirector(database, {
+        email: DIRECTOR_BOOTSTRAP_EMAIL,
+        password: DIRECTOR_PASSWORD,
+      });
+
+      expect(outcome).toBe('created');
+
+      const user = await database.user.findUnique({
+        where: { email: DIRECTOR_BOOTSTRAP_EMAIL },
+      });
+
+      expect(user?.role).toBe('DIRECTOR');
+      expect(user?.isActive).toBe(true);
+      expect(user?.passwordHash).not.toContain(DIRECTOR_PASSWORD);
+    });
+
+    it('is idempotent and never overwrites an existing password', async () => {
+      await bootstrapDirector(database, {
+        email: DIRECTOR_BOOTSTRAP_EMAIL,
+        password: DIRECTOR_PASSWORD,
+      });
+
+      const rotated = await hashPassword('a-rotated-director-password');
+      await database.user.update({
+        where: { email: DIRECTOR_BOOTSTRAP_EMAIL },
+        data: { passwordHash: rotated },
+      });
+
+      const outcome = await bootstrapDirector(database, {
+        email: DIRECTOR_BOOTSTRAP_EMAIL,
+        password: DIRECTOR_PASSWORD,
+      });
+
+      expect(outcome).toBe('reasserted');
+
+      const user = await database.user.findUnique({
+        where: { email: DIRECTOR_BOOTSTRAP_EMAIL },
+      });
+      expect(user?.passwordHash).toBe(rotated);
+    });
+
+    it('re-asserts the role and reactivates a downgraded account', async () => {
+      await bootstrapDirector(database, {
+        email: DIRECTOR_BOOTSTRAP_EMAIL,
+        password: DIRECTOR_PASSWORD,
+      });
+
+      await database.user.update({
+        where: { email: DIRECTOR_BOOTSTRAP_EMAIL },
+        data: { role: 'STUDENT', isActive: false },
+      });
+
+      await bootstrapDirector(database, {
+        email: DIRECTOR_BOOTSTRAP_EMAIL,
+        password: DIRECTOR_PASSWORD,
+      });
+
+      const user = await database.user.findUnique({
+        where: { email: DIRECTOR_BOOTSTRAP_EMAIL },
+      });
+
+      expect(user?.role).toBe('DIRECTOR');
+      expect(user?.isActive).toBe(true);
+    });
+
+    it('never demotes a SUPER_ADMIN occupying the same email', async () => {
+      await bootstrapSuperAdmin(database, {
+        email: DIRECTOR_BOOTSTRAP_EMAIL,
+        password: BOOTSTRAP_PASSWORD,
+      });
+
+      const outcome = await bootstrapDirector(database, {
+        email: DIRECTOR_BOOTSTRAP_EMAIL,
+        password: DIRECTOR_PASSWORD,
+      });
+
+      expect(outcome).toBe('skipped');
+
+      const user = await database.user.findUnique({
+        where: { email: DIRECTOR_BOOTSTRAP_EMAIL },
+      });
+      expect(user?.role).toBe('SUPER_ADMIN');
+    });
+
+    it('skips provisioning when no password is available', async () => {
+      const outcome = await bootstrapDirector(database, {
+        email: DIRECTOR_BOOTSTRAP_EMAIL,
+        password: undefined,
+      });
+
+      expect(outcome).toBe('skipped');
+      await expect(
+        database.user.findUnique({ where: { email: DIRECTOR_BOOTSTRAP_EMAIL } }),
+      ).resolves.toBeNull();
     });
   });
 

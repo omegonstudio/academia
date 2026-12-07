@@ -4,10 +4,10 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "tsx watch src/server.ts",
+    "dev": "tsx watch src/node-listen.ts",
     "prebuild": "npm run build --workspace=@academia/shared --prefix ../..",
     "build": "prisma generate && tsc -p tsconfig.build.json",
-    "start": "node dist/server.js",
+    "start": "node dist/node-listen.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint src",
     "test": "vitest run -c vitest.config.ts",
@@ -15,7 +15,8 @@
     "prisma:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
-    "db:seed": "tsx src/seed/cli.ts"
+    "db:seed": "tsx src/seed/cli.ts",
+    "db:seed:spanish2go": "tsx src/seed/spanish2go-cli.ts"
   },
   "dependencies": {
     "@academia/shared": "*",
@@ -23,9 +24,12 @@
     "@aws-sdk/s3-request-presigner": "^3.1134.0",
     "@prisma/adapter-pg": "^7.10.0",
     "@prisma/client": "7.10.0",
+    "@sentry/node": "^11.7.0",
+    "@vercel/functions": "^3.10.2",
     "dotenv": "^17.0.0",
     "express": "^5.2.1",
     "jose": "^6.2.12",
+    "pg": "^8.23.1",
     "pino": "^10.3.1",
     "pino-http": "^11.0.0",
     "prisma": "7.10.0",
@@ -35,6 +39,7 @@
   "devDependencies": {
     "@types/express": "^5.0.0",
     "@types/node": "^22.10.0",
+    "@types/pg": "^8.23.1",
     "@types/supertest": "^6.0.2",
     "@types/swagger-ui-express": "^4.1.8",
     "supertest": "^7.2.2",

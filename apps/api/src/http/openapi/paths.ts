@@ -298,6 +298,214 @@ export function buildOpenApiPaths(): Record<string, Record<string, Operation>> {
       },
     },
 
+    '/students/me': {
+      get: {
+        tags: ['StudentHub'],
+        summary: 'Get authenticated student profile',
+        description:
+          'Session-only. STUDENT role required. Resolves the Student profile for `req.user.id` — never accepts a client studentId.',
+        operationId: 'getStudentMe',
+        security: session,
+        responses: {
+          '200': { description: 'Own profile', ...jsonSchema('StudentResponse') },
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Student profile not found'),
+        },
+      },
+    },
+
+    '/students/me/materials': {
+      get: {
+        tags: ['StudentHub'],
+        summary: 'List materials entitled to the authenticated student',
+        description:
+          'READY materials for courses/class sessions where the student has an active enrollment. Session identity only.',
+        operationId: 'listStudentMeMaterials',
+        security: session,
+        responses: {
+          '200': { description: 'List', ...jsonSchema('MaterialListResponse') },
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Student profile not found'),
+        },
+      },
+    },
+
+    '/students/me/attendance': {
+      get: {
+        tags: ['StudentHub'],
+        summary: 'List own attendance in a civil date range',
+        description:
+          'Read-only. Session identity only. Query `from`/`to` civil dates (academy timezone), same window rules as calendar.',
+        operationId: 'listStudentMeAttendance',
+        security: session,
+        parameters: [
+          {
+            name: 'from',
+            in: 'query',
+            required: true,
+            schema: { type: 'string', format: 'date' },
+          },
+          {
+            name: 'to',
+            in: 'query',
+            required: true,
+            schema: { type: 'string', format: 'date' },
+          },
+        ],
+        responses: {
+          '200': {
+            description: 'Own attendance rows',
+            ...jsonSchema('StudentAttendanceListResponse'),
+          },
+          '400': error('Invalid range'),
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Student profile not found'),
+        },
+      },
+    },
+
+    '/students/me/finance': {
+      get: {
+        tags: ['StudentHub'],
+        summary: 'Finance portal for the authenticated student',
+        description:
+          'Session-only. Returns charges, payments, refunds and a summary for the student resolved from `req.user.id`. Never accepts a client studentId. Omits academy/teacher split and settlements.',
+        operationId: 'getStudentMeFinance',
+        security: session,
+        responses: {
+          '200': {
+            description: 'Own finance snapshot',
+            ...jsonSchema('StudentFinanceResponse'),
+          },
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Student profile not found'),
+        },
+      },
+    },
+
+    '/students/me/finance/charges/{chargeId}/pay': {
+      post: {
+        tags: ['StudentHub'],
+        summary: 'Start checkout for an owned OPEN charge',
+        description:
+          'Session STUDENT only. Resolves Student from session, verifies Charge ownership and OPEN status, creates a PENDING Payment via the currency→provider stub (ARS→Mercado Pago, USD/EUR→Stripe). Never uses MANUAL. Idempotent: retries return the same PENDING Payment. Does not mark SUCCEEDED or create RevenueAllocation — that happens via provider webhook.',
+        operationId: 'payStudentMeFinanceCharge',
+        security: session,
+        parameters: [
+          {
+            name: 'chargeId',
+            in: 'path',
+            required: true,
+            schema: { type: 'string', format: 'uuid' },
+          },
+        ],
+        responses: {
+          '201': {
+            description: 'PENDING Payment (new or idempotent re-entry)',
+            ...jsonSchema('StudentFinanceCheckoutResponse'),
+          },
+          '400': error('Charge not OPEN or invalid chargeId'),
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Charge or student profile not found'),
+          '409': error('Charge already has a non-PENDING Payment'),
+        },
+      },
+    },
+
+    '/teachers/me': {
+      get: {
+        tags: ['TeacherHub'],
+        summary: 'Get authenticated teacher profile',
+        description:
+          'Session-only. TEACHER role required. Resolves the Teacher profile for `req.user.id` — never accepts a client teacherId.',
+        operationId: 'getTeacherMe',
+        security: session,
+        responses: {
+          '200': { description: 'Own profile', ...jsonSchema('TeacherResponse') },
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Teacher profile not found'),
+        },
+      },
+    },
+
+    '/teachers/me/students': {
+      get: {
+        tags: ['TeacherHub'],
+        summary: 'List students related to the authenticated teacher',
+        description:
+          'Union of TeacherAssignment and active enrollments in groups taught by the session teacher. Session identity only.',
+        operationId: 'listTeacherMeStudents',
+        security: session,
+        responses: {
+          '200': {
+            description: 'Related students',
+            ...jsonSchema('TeacherHubStudentListResponse'),
+          },
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Teacher profile not found'),
+        },
+      },
+    },
+
+    '/teachers/me/materials': {
+      get: {
+        tags: ['TeacherHub'],
+        summary: 'List materials owned by the authenticated teacher',
+        description:
+          'Materials on courses/class sessions where Group.teacherId matches the session teacher. Session identity only.',
+        operationId: 'listTeacherMeMaterials',
+        security: session,
+        responses: {
+          '200': { description: 'List', ...jsonSchema('MaterialListResponse') },
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Teacher profile not found'),
+        },
+      },
+    },
+
+    '/teachers/me/attendance': {
+      get: {
+        tags: ['TeacherHub'],
+        summary: 'List attendance for own ClassSessions in a civil date range',
+        description:
+          'Read-only aggregate. Session identity only. Query `from`/`to` civil dates (academy timezone).',
+        operationId: 'listTeacherMeAttendance',
+        security: session,
+        parameters: [
+          {
+            name: 'from',
+            in: 'query',
+            required: true,
+            schema: { type: 'string', format: 'date' },
+          },
+          {
+            name: 'to',
+            in: 'query',
+            required: true,
+            schema: { type: 'string', format: 'date' },
+          },
+        ],
+        responses: {
+          '200': {
+            description: 'Attendance on owned sessions',
+            ...jsonSchema('TeacherAttendanceListResponse'),
+          },
+          '400': error('Invalid range'),
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Teacher profile not found'),
+        },
+      },
+    },
+
     '/students/{id}': {
       get: {
         tags: ['Students'],
@@ -1288,6 +1496,1424 @@ export function buildOpenApiPaths(): Record<string, Record<string, Operation>> {
           '200': {
             description: 'Download descriptor',
             ...jsonSchema('MaterialDownloadResponse'),
+          },
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Not found'),
+        },
+      },
+    },
+
+    '/finance/settings': {
+      get: {
+        tags: ['Finance'],
+        summary: 'Get finance settings',
+        description:
+          '`requirePermission(finance, read)`. SUPER_ADMIN/DIRECTOR bypass. ' +
+          'Returns current `academyPercentage` (creates defaults if absent).',
+        operationId: 'getFinanceSettings',
+        security: session,
+        responses: {
+          '200': {
+            description: 'Settings',
+            ...jsonSchema('FinanceSettingsResponse'),
+          },
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+        },
+      },
+      patch: {
+        tags: ['Finance'],
+        summary: 'Update finance settings',
+        description:
+          'SUPER_ADMIN/DIRECTOR role gate only (not `finance.update`). ' +
+          '`academyPercentage` ∈ {40, 50, 60, 70, 80, 90}. Does not rewrite frozen allocations.',
+        operationId: 'updateFinanceSettings',
+        security: session,
+        requestBody: {
+          required: true,
+          ...jsonSchema('UpdateFinanceSettingsRequest'),
+        },
+        responses: {
+          '200': {
+            description: 'Updated',
+            ...jsonSchema('FinanceSettingsResponse'),
+          },
+          '400': error('Invalid academyPercentage'),
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+        },
+      },
+    },
+
+    '/finance/charges': {
+      get: {
+        tags: ['Finance'],
+        summary: 'List charges',
+        description:
+          'Auth required. `finance.read` (admin) → all; STUDENT/TEACHER → ownership scope. ' +
+          'Optional filters: studentId, teacherId, courseId, classSessionId, status, currency.',
+        operationId: 'listCharges',
+        security: session,
+        parameters: [
+          {
+            name: 'studentId',
+            in: 'query',
+            required: false,
+            schema: { type: 'string', format: 'uuid' },
+            description: 'Filter by student',
+          },
+          {
+            name: 'teacherId',
+            in: 'query',
+            required: false,
+            schema: { type: 'string', format: 'uuid' },
+            description: 'Filter by teacher (resolved from charge association)',
+          },
+          {
+            name: 'courseId',
+            in: 'query',
+            required: false,
+            schema: { type: 'string', format: 'uuid' },
+            description: 'Filter by course',
+          },
+          {
+            name: 'classSessionId',
+            in: 'query',
+            required: false,
+            schema: { type: 'string', format: 'uuid' },
+            description: 'Filter by class session',
+          },
+          {
+            name: 'status',
+            in: 'query',
+            required: false,
+            schema: { type: 'string', enum: ['OPEN', 'PAID', 'CANCELLED'] },
+            description: 'Charge status',
+          },
+          {
+            name: 'currency',
+            in: 'query',
+            required: false,
+            schema: { type: 'string', enum: ['ARS', 'USD', 'EUR'] },
+            description: 'Currency',
+          },
+        ],
+        responses: {
+          '200': { description: 'List', ...jsonSchema('ChargeListResponse') },
+          '400': error('Invalid query'),
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+        },
+      },
+      post: {
+        tags: ['Finance'],
+        summary: 'Create charge',
+        description:
+          '`requirePermission(finance, create)`. Kind CLASS_SESSION or ENROLLMENT_PERIOD.',
+        operationId: 'createCharge',
+        security: session,
+        requestBody: { required: true, ...jsonSchema('CreateChargeRequest') },
+        responses: {
+          '201': { description: 'Created', ...jsonSchema('ChargeResponse') },
+          '400': error('Invalid body'),
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Related entity not found'),
+          '409': error('Conflict'),
+        },
+      },
+    },
+
+    '/finance/charges/{id}': {
+      get: {
+        tags: ['Finance'],
+        summary: 'Get charge',
+        description:
+          'Ownership or `finance.read`. Out-of-scope id → 403 (IDOR-safe).',
+        operationId: 'getCharge',
+        security: session,
+        parameters: [idParam('id', 'Charge id')],
+        responses: {
+          '200': { description: 'Charge', ...jsonSchema('ChargeResponse') },
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Not found'),
+        },
+      },
+    },
+
+    '/finance/payments': {
+      get: {
+        tags: ['Finance'],
+        summary: 'List payments',
+        description:
+          'Auth required. `finance.read` (admin) → all; STUDENT/TEACHER → ownership scope. ' +
+          'Optional filters: studentId, teacherId, chargeId, status, currency, provider.',
+        operationId: 'listPayments',
+        security: session,
+        parameters: [
+          {
+            name: 'studentId',
+            in: 'query',
+            required: false,
+            schema: { type: 'string', format: 'uuid' },
+            description: 'Filter by student',
+          },
+          {
+            name: 'teacherId',
+            in: 'query',
+            required: false,
+            schema: { type: 'string', format: 'uuid' },
+            description: 'Filter by teacher (via charge association)',
+          },
+          {
+            name: 'chargeId',
+            in: 'query',
+            required: false,
+            schema: { type: 'string', format: 'uuid' },
+            description: 'Filter by charge',
+          },
+          {
+            name: 'status',
+            in: 'query',
+            required: false,
+            schema: {
+              type: 'string',
+              enum: ['PENDING', 'SUCCEEDED', 'FAILED', 'CANCELLED', 'REFUNDED'],
+            },
+            description: 'Payment status',
+          },
+          {
+            name: 'currency',
+            in: 'query',
+            required: false,
+            schema: { type: 'string', enum: ['ARS', 'USD', 'EUR'] },
+            description: 'Currency',
+          },
+          {
+            name: 'provider',
+            in: 'query',
+            required: false,
+            schema: {
+              type: 'string',
+              enum: ['MERCADOPAGO', 'STRIPE', 'MANUAL'],
+            },
+            description: 'Payment provider',
+          },
+        ],
+        responses: {
+          '200': { description: 'List', ...jsonSchema('PaymentListResponse') },
+          '400': error('Invalid query'),
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+        },
+      },
+      post: {
+        tags: ['Finance'],
+        summary: 'Create payment',
+        description:
+          '`requirePermission(finance, create)`. Requires chargeId, provider, idempotencyKey. ' +
+          'Optional providerPaymentId; otherwise stub provider creates a reference.',
+        operationId: 'createPayment',
+        security: session,
+        requestBody: { required: true, ...jsonSchema('CreatePaymentRequest') },
+        responses: {
+          '201': { description: 'Created', ...jsonSchema('PaymentResponse') },
+          '400': error('Invalid body'),
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Charge not found'),
+          '409': error('Conflict / idempotency'),
+        },
+      },
+    },
+
+    '/finance/payments/{id}': {
+      get: {
+        tags: ['Finance'],
+        summary: 'Get payment',
+        description:
+          'Ownership or `finance.read`. Out-of-scope id → 403 (IDOR-safe).',
+        operationId: 'getPayment',
+        security: session,
+        parameters: [idParam('id', 'Payment id')],
+        responses: {
+          '200': { description: 'Payment', ...jsonSchema('PaymentResponse') },
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Not found'),
+        },
+      },
+    },
+
+    '/finance/payments/{id}/succeed': {
+      post: {
+        tags: ['Finance'],
+        summary: 'Mark MANUAL payment SUCCEEDED',
+        description:
+          '`requirePermission(finance, update)`. Only `provider=MANUAL`. ' +
+          'Triggers Freeze: immutable RevenueAllocation with frozen academyPercentage. ' +
+          'MERCADOPAGO/STRIPE must use webhooks.',
+        operationId: 'succeedManualPayment',
+        security: session,
+        parameters: [idParam('id', 'Payment id')],
+        responses: {
+          '200': { description: 'Succeeded', ...jsonSchema('PaymentResponse') },
+          '400': error('Not MANUAL / invalid transition'),
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Not found'),
+          '409': error('Invalid transition / conflict'),
+        },
+      },
+    },
+
+    '/finance/payments/{id}/refunds': {
+      post: {
+        tags: ['Finance'],
+        summary: 'Confirm total refund',
+        description:
+          '`requirePermission(finance, update)`. Total refund only (MVP). ' +
+          'Creates REVERSAL allocation with negative minors.',
+        operationId: 'createPaymentRefund',
+        security: session,
+        parameters: [idParam('id', 'Payment id')],
+        requestBody: { required: true, ...jsonSchema('CreateRefundRequest') },
+        responses: {
+          '201': { description: 'Refunded', ...jsonSchema('RefundResponse') },
+          '400': error('Invalid body / not refundable'),
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Not found'),
+          '409': error('Conflict / already refunded'),
+        },
+      },
+    },
+
+    '/finance/allocations': {
+      get: {
+        tags: ['Finance'],
+        summary: 'List revenue allocations',
+        description:
+          'Read-only immutable allocations. Ownership or `finance.read`. ' +
+          'Optional filters: studentId, teacherId, paymentId, chargeId, kind, currency.',
+        operationId: 'listRevenueAllocations',
+        security: session,
+        parameters: [
+          {
+            name: 'studentId',
+            in: 'query',
+            required: false,
+            schema: { type: 'string', format: 'uuid' },
+            description: 'Filter by student',
+          },
+          {
+            name: 'teacherId',
+            in: 'query',
+            required: false,
+            schema: { type: 'string', format: 'uuid' },
+            description: 'Filter by teacher',
+          },
+          {
+            name: 'paymentId',
+            in: 'query',
+            required: false,
+            schema: { type: 'string', format: 'uuid' },
+            description: 'Filter by payment',
+          },
+          {
+            name: 'chargeId',
+            in: 'query',
+            required: false,
+            schema: { type: 'string', format: 'uuid' },
+            description: 'Filter by charge',
+          },
+          {
+            name: 'kind',
+            in: 'query',
+            required: false,
+            schema: { type: 'string', enum: ['ORIGINAL', 'REVERSAL'] },
+            description: 'Allocation kind',
+          },
+          {
+            name: 'currency',
+            in: 'query',
+            required: false,
+            schema: { type: 'string', enum: ['ARS', 'USD', 'EUR'] },
+            description: 'Currency',
+          },
+        ],
+        responses: {
+          '200': {
+            description: 'List',
+            ...jsonSchema('RevenueAllocationListResponse'),
+          },
+          '400': error('Invalid query'),
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+        },
+      },
+    },
+
+    '/finance/allocations/{id}': {
+      get: {
+        tags: ['Finance'],
+        summary: 'Get revenue allocation',
+        description:
+          'Read-only. Ownership or `finance.read`. Out-of-scope → 403.',
+        operationId: 'getRevenueAllocation',
+        security: session,
+        parameters: [idParam('id', 'RevenueAllocation id')],
+        responses: {
+          '200': {
+            description: 'Allocation',
+            ...jsonSchema('RevenueAllocationResponse'),
+          },
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Not found'),
+        },
+      },
+    },
+
+    '/finance/settlements': {
+      get: {
+        tags: ['Finance'],
+        summary: 'List teacher settlements',
+        description:
+          'Auth required. `finance.read` (admin) → all; TEACHER → own only; STUDENT → 403. ' +
+          'Status is OPEN | MARKED_PAID (no OWED). Optional: teacherId, status, currency.',
+        operationId: 'listTeacherSettlements',
+        security: session,
+        parameters: [
+          {
+            name: 'teacherId',
+            in: 'query',
+            required: false,
+            schema: { type: 'string', format: 'uuid' },
+            description: 'Filter by teacher',
+          },
+          {
+            name: 'status',
+            in: 'query',
+            required: false,
+            schema: { type: 'string', enum: ['OPEN', 'MARKED_PAID'] },
+            description: 'Settlement status (OPEN, not OWED)',
+          },
+          {
+            name: 'currency',
+            in: 'query',
+            required: false,
+            schema: { type: 'string', enum: ['ARS', 'USD', 'EUR'] },
+            description: 'Currency',
+          },
+        ],
+        responses: {
+          '200': {
+            description: 'List',
+            ...jsonSchema('TeacherSettlementListResponse'),
+          },
+          '400': error('Invalid query'),
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+        },
+      },
+      post: {
+        tags: ['Finance'],
+        summary: 'Create teacher settlement',
+        description:
+          '`requirePermission(finance, create)`. Creates settlement in status OPEN.',
+        operationId: 'createTeacherSettlement',
+        security: session,
+        requestBody: {
+          required: true,
+          ...jsonSchema('CreateTeacherSettlementRequest'),
+        },
+        responses: {
+          '201': {
+            description: 'Created',
+            ...jsonSchema('TeacherSettlementResponse'),
+          },
+          '400': error('Invalid body'),
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Teacher not found'),
+          '409': error('Conflict'),
+        },
+      },
+    },
+
+    '/finance/settlements/{id}': {
+      get: {
+        tags: ['Finance'],
+        summary: 'Get teacher settlement',
+        description:
+          '`finance.read` or owning TEACHER. STUDENT → 403. Status OPEN | MARKED_PAID.',
+        operationId: 'getTeacherSettlement',
+        security: session,
+        parameters: [idParam('id', 'TeacherSettlement id')],
+        responses: {
+          '200': {
+            description: 'Settlement',
+            ...jsonSchema('TeacherSettlementResponse'),
+          },
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Not found'),
+        },
+      },
+    },
+
+    '/finance/settlements/{id}/mark-paid': {
+      post: {
+        tags: ['Finance'],
+        summary: 'Mark settlement paid',
+        description:
+          '`requirePermission(finance, update)`. Transition OPEN → MARKED_PAID only.',
+        operationId: 'markTeacherSettlementPaid',
+        security: session,
+        parameters: [idParam('id', 'TeacherSettlement id')],
+        requestBody: {
+          required: true,
+          ...jsonSchema('MarkTeacherSettlementPaidRequest'),
+        },
+        responses: {
+          '200': {
+            description: 'Marked paid',
+            ...jsonSchema('TeacherSettlementResponse'),
+          },
+          '400': error('Invalid body'),
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Not found'),
+          '409': error('Invalid transition / conflict'),
+        },
+      },
+    },
+
+    '/finance/webhooks/mercado-pago': {
+      post: {
+        tags: ['Finance'],
+        summary: 'Mercado Pago webhook',
+        description:
+          'No session auth. Idempotent inbox via providerEventId. ' +
+          'Signature verified when Mercado Pago webhook secret is set; otherwise accepted for stub/dev.',
+        operationId: 'mercadoPagoWebhook',
+        requestBody: {
+          required: true,
+          ...jsonSchema('FinanceWebhookRequest'),
+        },
+        responses: {
+          '200': {
+            description: 'Received',
+            ...jsonSchema('FinanceWebhookResponse'),
+          },
+          '400': error('Invalid body'),
+          '409': error('Conflict'),
+        },
+      },
+    },
+
+    '/finance/webhooks/stripe': {
+      post: {
+        tags: ['Finance'],
+        summary: 'Stripe webhook',
+        description:
+          'No session auth. Prefers native Stripe Events (checkout.session.*) with Session re-fetch and amount/currency validation. ' +
+          'Legacy inbox { providerEventId, type, paymentId } only when STRIPE_SECRET_KEY is empty / stubs. ' +
+          'stripe-signature verified when STRIPE_WEBHOOK_SECRET is set.',
+        operationId: 'stripeWebhook',
+        requestBody: {
+          required: true,
+          ...jsonSchema('FinanceWebhookRequest'),
+        },
+        responses: {
+          '200': {
+            description: 'Received',
+            ...jsonSchema('FinanceWebhookResponse'),
+          },
+          '400': error('Invalid body'),
+          '409': error('Conflict'),
+        },
+      },
+    },
+
+    '/public/online-courses': {
+      get: {
+        tags: ['OnlineCourses'],
+        summary: 'Public online course catalogue',
+        description:
+          'No auth. Returns PUBLISHED + isActive courses only (card shape; no private asset URLs).',
+        operationId: 'listPublicOnlineCourses',
+        responses: {
+          '200': {
+            description: 'Catalogue',
+            ...jsonSchema('PublicOnlineCourseListResponse'),
+          },
+        },
+      },
+    },
+
+    '/public/online-courses/{slug}': {
+      get: {
+        tags: ['OnlineCourses'],
+        summary: 'Public online course landing',
+        description:
+          'No auth. Outline with titles + asset kinds only. Optional hasAccess when session present.',
+        operationId: 'getPublicOnlineCourse',
+        parameters: [idParam('slug', 'Course slug', 'string')],
+        responses: {
+          '200': {
+            description: 'Course landing',
+            ...jsonSchema('PublicOnlineCourseResponse'),
+          },
+          '404': error('Not found or not published'),
+        },
+      },
+    },
+
+    '/online-courses': {
+      get: {
+        tags: ['OnlineCourses'],
+        summary: 'List online courses (admin)',
+        description: '`requirePermission(online_courses, read)`.',
+        operationId: 'listOnlineCourses',
+        security: session,
+        responses: {
+          '200': {
+            description: 'List',
+            ...jsonSchema('OnlineCourseListResponse'),
+          },
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+        },
+      },
+      post: {
+        tags: ['OnlineCourses'],
+        summary: 'Create online course',
+        description: '`requirePermission(online_courses, create)`. Starts as DRAFT.',
+        operationId: 'createOnlineCourse',
+        security: session,
+        requestBody: {
+          required: true,
+          ...jsonSchema('CreateOnlineCourseRequest'),
+        },
+        responses: {
+          '201': {
+            description: 'Created',
+            ...jsonSchema('OnlineCourseResponse'),
+          },
+          '400': error('Invalid body'),
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '409': error('Slug conflict'),
+        },
+      },
+    },
+
+    '/online-courses/{id}': {
+      get: {
+        tags: ['OnlineCourses'],
+        summary: 'Get online course',
+        description: '`requirePermission(online_courses, read)`.',
+        operationId: 'getOnlineCourse',
+        security: session,
+        parameters: [idParam('id', 'OnlineCourse id')],
+        responses: {
+          '200': {
+            description: 'Course',
+            ...jsonSchema('OnlineCourseResponse'),
+          },
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Not found'),
+        },
+      },
+      patch: {
+        tags: ['OnlineCourses'],
+        summary: 'Update online course',
+        description: '`requirePermission(online_courses, update)`.',
+        operationId: 'updateOnlineCourse',
+        security: session,
+        parameters: [idParam('id', 'OnlineCourse id')],
+        requestBody: {
+          required: true,
+          ...jsonSchema('UpdateOnlineCourseRequest'),
+        },
+        responses: {
+          '200': {
+            description: 'Updated',
+            ...jsonSchema('OnlineCourseResponse'),
+          },
+          '400': error('Invalid body'),
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Not found'),
+          '409': error('Slug conflict'),
+        },
+      },
+      delete: {
+        tags: ['OnlineCourses'],
+        summary: 'Soft-delete online course',
+        description:
+          '`requirePermission(online_courses, delete)`. Sets isActive=false.',
+        operationId: 'deleteOnlineCourse',
+        security: session,
+        parameters: [idParam('id', 'OnlineCourse id')],
+        responses: {
+          '200': {
+            description: 'Soft-deleted',
+            ...jsonSchema('OnlineCourseResponse'),
+          },
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Not found'),
+        },
+      },
+    },
+
+    '/online-courses/{id}/publish': {
+      post: {
+        tags: ['OnlineCourses'],
+        summary: 'Publish online course',
+        description: '`requirePermission(online_courses, update)`. status → PUBLISHED.',
+        operationId: 'publishOnlineCourse',
+        security: session,
+        parameters: [idParam('id', 'OnlineCourse id')],
+        responses: {
+          '200': {
+            description: 'Published',
+            ...jsonSchema('OnlineCourseResponse'),
+          },
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Not found'),
+        },
+      },
+    },
+
+    '/online-courses/{id}/unpublish': {
+      post: {
+        tags: ['OnlineCourses'],
+        summary: 'Unpublish online course',
+        description: '`requirePermission(online_courses, update)`. status → DRAFT.',
+        operationId: 'unpublishOnlineCourse',
+        security: session,
+        parameters: [idParam('id', 'OnlineCourse id')],
+        responses: {
+          '200': {
+            description: 'Unpublished',
+            ...jsonSchema('OnlineCourseResponse'),
+          },
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Not found'),
+        },
+      },
+    },
+
+    '/online-courses/{id}/archive': {
+      post: {
+        tags: ['OnlineCourses'],
+        summary: 'Archive online course',
+        description: '`requirePermission(online_courses, update)`. status → ARCHIVED.',
+        operationId: 'archiveOnlineCourse',
+        security: session,
+        parameters: [idParam('id', 'OnlineCourse id')],
+        responses: {
+          '200': {
+            description: 'Archived',
+            ...jsonSchema('OnlineCourseResponse'),
+          },
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Not found'),
+        },
+      },
+    },
+
+    '/online-courses/{id}/preview': {
+      get: {
+        tags: ['OnlineCourses'],
+        summary: 'Preview student outline',
+        description:
+          '`requirePermission(online_courses, read)`. Student-like outline without granting access.',
+        operationId: 'previewOnlineCourse',
+        security: session,
+        parameters: [idParam('id', 'OnlineCourse id')],
+        responses: {
+          '200': {
+            description: 'Outline',
+            ...jsonSchema('StudentOnlineCourseOutline'),
+          },
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Not found'),
+        },
+      },
+    },
+
+    '/online-courses/{id}/modules': {
+      get: {
+        tags: ['OnlineCourses'],
+        summary: 'List modules',
+        description: '`requirePermission(online_courses, read)`.',
+        operationId: 'listOnlineCourseModules',
+        security: session,
+        parameters: [idParam('id', 'OnlineCourse id')],
+        responses: {
+          '200': {
+            description: 'Modules',
+            ...jsonSchema('OnlineCourseModuleListResponse'),
+          },
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Not found'),
+        },
+      },
+      post: {
+        tags: ['OnlineCourses'],
+        summary: 'Create module',
+        description: '`requirePermission(online_courses, update)`.',
+        operationId: 'createOnlineCourseModule',
+        security: session,
+        parameters: [idParam('id', 'OnlineCourse id')],
+        requestBody: {
+          required: true,
+          ...jsonSchema('CreateOnlineCourseModuleRequest'),
+        },
+        responses: {
+          '201': {
+            description: 'Created',
+            ...jsonSchema('OnlineCourseModuleResponse'),
+          },
+          '400': error('Invalid body'),
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Not found'),
+        },
+      },
+    },
+
+    '/online-courses/{id}/modules/reorder': {
+      post: {
+        tags: ['OnlineCourses'],
+        summary: 'Reorder modules',
+        description: '`requirePermission(online_courses, update)`.',
+        operationId: 'reorderOnlineCourseModules',
+        security: session,
+        parameters: [idParam('id', 'OnlineCourse id')],
+        requestBody: {
+          required: true,
+          ...jsonSchema('ReorderOnlineCourseModulesRequest'),
+        },
+        responses: {
+          '200': {
+            description: 'Reordered',
+            ...jsonSchema('OnlineCourseModuleListResponse'),
+          },
+          '400': error('Invalid body'),
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Not found'),
+        },
+      },
+    },
+
+    '/online-courses/{courseId}/modules/{moduleId}': {
+      patch: {
+        tags: ['OnlineCourses'],
+        summary: 'Update module',
+        description: '`requirePermission(online_courses, update)`.',
+        operationId: 'updateOnlineCourseModule',
+        security: session,
+        parameters: [
+          idParam('courseId', 'OnlineCourse id'),
+          idParam('moduleId', 'Module id'),
+        ],
+        requestBody: {
+          required: true,
+          ...jsonSchema('UpdateOnlineCourseModuleRequest'),
+        },
+        responses: {
+          '200': {
+            description: 'Updated',
+            ...jsonSchema('OnlineCourseModuleResponse'),
+          },
+          '400': error('Invalid body'),
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Not found'),
+        },
+      },
+    },
+
+    '/online-courses/{courseId}/modules/{moduleId}/lessons': {
+      get: {
+        tags: ['OnlineCourses'],
+        summary: 'List lessons',
+        description: '`requirePermission(online_courses, read)`.',
+        operationId: 'listOnlineLessons',
+        security: session,
+        parameters: [
+          idParam('courseId', 'OnlineCourse id'),
+          idParam('moduleId', 'Module id'),
+        ],
+        responses: {
+          '200': {
+            description: 'Lessons',
+            ...jsonSchema('OnlineLessonListResponse'),
+          },
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Not found'),
+        },
+      },
+      post: {
+        tags: ['OnlineCourses'],
+        summary: 'Create lesson',
+        description: '`requirePermission(online_courses, update)`.',
+        operationId: 'createOnlineLesson',
+        security: session,
+        parameters: [
+          idParam('courseId', 'OnlineCourse id'),
+          idParam('moduleId', 'Module id'),
+        ],
+        requestBody: {
+          required: true,
+          ...jsonSchema('CreateOnlineLessonRequest'),
+        },
+        responses: {
+          '201': {
+            description: 'Created',
+            ...jsonSchema('OnlineLessonResponse'),
+          },
+          '400': error('Invalid body'),
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Not found'),
+        },
+      },
+    },
+
+    '/online-courses/{courseId}/modules/{moduleId}/lessons/reorder': {
+      post: {
+        tags: ['OnlineCourses'],
+        summary: 'Reorder lessons',
+        description: '`requirePermission(online_courses, update)`.',
+        operationId: 'reorderOnlineLessons',
+        security: session,
+        parameters: [
+          idParam('courseId', 'OnlineCourse id'),
+          idParam('moduleId', 'Module id'),
+        ],
+        requestBody: {
+          required: true,
+          ...jsonSchema('ReorderOnlineLessonsRequest'),
+        },
+        responses: {
+          '200': {
+            description: 'Reordered',
+            ...jsonSchema('OnlineLessonListResponse'),
+          },
+          '400': error('Invalid body'),
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Not found'),
+        },
+      },
+    },
+
+    '/online-courses/{courseId}/modules/{moduleId}/lessons/{lessonId}': {
+      patch: {
+        tags: ['OnlineCourses'],
+        summary: 'Update lesson',
+        description: '`requirePermission(online_courses, update)`.',
+        operationId: 'updateOnlineLesson',
+        security: session,
+        parameters: [
+          idParam('courseId', 'OnlineCourse id'),
+          idParam('moduleId', 'Module id'),
+          idParam('lessonId', 'Lesson id'),
+        ],
+        requestBody: {
+          required: true,
+          ...jsonSchema('UpdateOnlineLessonRequest'),
+        },
+        responses: {
+          '200': {
+            description: 'Updated',
+            ...jsonSchema('OnlineLessonResponse'),
+          },
+          '400': error('Invalid body'),
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Not found'),
+        },
+      },
+    },
+
+    '/online-courses/lessons/{lessonId}/assets': {
+      get: {
+        tags: ['OnlineCourses'],
+        summary: 'List lesson assets',
+        description: '`requirePermission(online_courses, read)`.',
+        operationId: 'listOnlineLessonAssets',
+        security: session,
+        parameters: [idParam('lessonId', 'Lesson id')],
+        responses: {
+          '200': {
+            description: 'Assets',
+            ...jsonSchema('OnlineLessonAssetListResponse'),
+          },
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Not found'),
+        },
+      },
+      post: {
+        tags: ['OnlineCourses'],
+        summary: 'Create TEXT/LINK/VIDEO asset',
+        description: '`requirePermission(online_courses, update)`.',
+        operationId: 'createOnlineLessonAsset',
+        security: session,
+        parameters: [idParam('lessonId', 'Lesson id')],
+        requestBody: {
+          required: true,
+          ...jsonSchema('CreateOnlineLessonAssetRequest'),
+        },
+        responses: {
+          '201': {
+            description: 'Created',
+            ...jsonSchema('OnlineLessonAssetResponse'),
+          },
+          '400': error('Invalid body'),
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Not found'),
+        },
+      },
+    },
+
+    '/online-courses/lessons/{lessonId}/assets/uploads': {
+      post: {
+        tags: ['OnlineCourses'],
+        summary: 'DOCUMENT upload intent',
+        description:
+          '`requirePermission(online_courses, update)`. Returns PENDING asset + presigned PUT.',
+        operationId: 'createOnlineLessonAssetUpload',
+        security: session,
+        parameters: [idParam('lessonId', 'Lesson id')],
+        requestBody: {
+          required: true,
+          ...jsonSchema('CreateOnlineLessonAssetUploadRequest'),
+        },
+        responses: {
+          '201': {
+            description: 'Upload intent',
+            ...jsonSchema('OnlineLessonAssetUploadResponse'),
+          },
+          '400': error('Invalid body'),
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Not found'),
+        },
+      },
+    },
+
+    '/online-courses/assets/{assetId}/complete': {
+      post: {
+        tags: ['OnlineCourses'],
+        summary: 'Complete DOCUMENT upload',
+        description: '`requirePermission(online_courses, update)`. Verify object → READY.',
+        operationId: 'completeOnlineLessonAssetUpload',
+        security: session,
+        parameters: [idParam('assetId', 'Asset id')],
+        responses: {
+          '200': {
+            description: 'Ready',
+            ...jsonSchema('OnlineLessonAssetResponse'),
+          },
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Not found'),
+          '409': error('Invalid state'),
+        },
+      },
+    },
+
+    '/online-courses/assets/{assetId}': {
+      patch: {
+        tags: ['OnlineCourses'],
+        summary: 'Update asset metadata',
+        description: '`requirePermission(online_courses, update)`.',
+        operationId: 'updateOnlineLessonAsset',
+        security: session,
+        parameters: [idParam('assetId', 'Asset id')],
+        requestBody: {
+          required: true,
+          ...jsonSchema('UpdateOnlineLessonAssetRequest'),
+        },
+        responses: {
+          '200': {
+            description: 'Updated',
+            ...jsonSchema('OnlineLessonAssetResponse'),
+          },
+          '400': error('Invalid body'),
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Not found'),
+        },
+      },
+      delete: {
+        tags: ['OnlineCourses'],
+        summary: 'Soft-delete asset',
+        description: '`requirePermission(online_courses, update)`.',
+        operationId: 'deleteOnlineLessonAsset',
+        security: session,
+        parameters: [idParam('assetId', 'Asset id')],
+        responses: {
+          '204': { description: 'Soft-deleted' },
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Not found'),
+        },
+      },
+    },
+
+    '/online-courses/assets/{assetId}/download': {
+      get: {
+        tags: ['OnlineCourses'],
+        summary: 'Admin asset download',
+        description: '`requirePermission(online_courses, read)`. Signed GET or externalUrl.',
+        operationId: 'downloadOnlineLessonAssetAdmin',
+        security: session,
+        parameters: [idParam('assetId', 'Asset id')],
+        responses: {
+          '200': {
+            description: 'Download ref',
+            ...jsonSchema('OnlineLessonAssetDownloadResponse'),
+          },
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Not found'),
+        },
+      },
+    },
+
+    '/online-courses/lessons/{lessonId}/quiz': {
+      get: {
+        tags: ['OnlineCourses'],
+        summary: 'Get quiz (admin)',
+        description: '`requirePermission(online_courses, read)`. Includes correct answers.',
+        operationId: 'getOnlineLessonQuizAdmin',
+        security: session,
+        parameters: [idParam('lessonId', 'Lesson id')],
+        responses: {
+          '200': {
+            description: 'Quiz',
+            ...jsonSchema('OnlineQuizAdminResponse'),
+          },
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Not found'),
+        },
+      },
+      put: {
+        tags: ['OnlineCourses'],
+        summary: 'Upsert quiz (admin)',
+        description: '`requirePermission(online_courses, update)`.',
+        operationId: 'upsertOnlineLessonQuiz',
+        security: session,
+        parameters: [idParam('lessonId', 'Lesson id')],
+        requestBody: {
+          required: true,
+          ...jsonSchema('UpsertOnlineQuizRequest'),
+        },
+        responses: {
+          '200': {
+            description: 'Upserted',
+            ...jsonSchema('OnlineQuizAdminResponse'),
+          },
+          '400': error('Invalid body'),
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Not found'),
+        },
+      },
+    },
+
+    '/online-courses/{id}/access': {
+      post: {
+        tags: ['OnlineCourses'],
+        summary: 'Grant student access',
+        description: '`requirePermission(online_courses, update)`.',
+        operationId: 'grantOnlineCourseAccess',
+        security: session,
+        parameters: [idParam('id', 'OnlineCourse id')],
+        requestBody: {
+          required: true,
+          ...jsonSchema('GrantOnlineCourseAccessRequest'),
+        },
+        responses: {
+          '201': {
+            description: 'Granted',
+            ...jsonSchema('OnlineCourseAccessResponse'),
+          },
+          '400': error('Invalid body'),
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Not found'),
+        },
+      },
+    },
+
+    '/online-courses/{id}/access/{studentId}': {
+      delete: {
+        tags: ['OnlineCourses'],
+        summary: 'Revoke student access',
+        description: '`requirePermission(online_courses, update)`. Soft-revokes access.',
+        operationId: 'revokeOnlineCourseAccess',
+        security: session,
+        parameters: [
+          idParam('id', 'OnlineCourse id'),
+          idParam('studentId', 'Student id'),
+        ],
+        responses: {
+          '200': {
+            description: 'Revoked',
+            ...jsonSchema('OnlineCourseAccessResponse'),
+          },
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Not found'),
+        },
+      },
+    },
+
+    '/students/me/online-courses': {
+      get: {
+        tags: ['OnlineCourses', 'StudentHub'],
+        summary: 'My enrolled online courses',
+        description: 'Session STUDENT. Published courses with active access.',
+        operationId: 'listMyOnlineCourses',
+        security: session,
+        responses: {
+          '200': {
+            description: 'List',
+            ...jsonSchema('OnlineCourseListResponse'),
+          },
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+        },
+      },
+    },
+
+    '/students/me/online-courses/{slug}': {
+      get: {
+        tags: ['OnlineCourses', 'StudentHub'],
+        summary: 'My course outline + progress',
+        description: 'Session STUDENT with active access. Includes LINEAR locks.',
+        operationId: 'getMyOnlineCourseOutline',
+        security: session,
+        parameters: [idParam('slug', 'Course slug', 'string')],
+        responses: {
+          '200': {
+            description: 'Outline',
+            ...jsonSchema('StudentOnlineCourseOutline'),
+          },
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden / no access'),
+          '404': error('Not found'),
+        },
+      },
+    },
+
+    '/students/me/online-courses/{slug}/enroll-free': {
+      post: {
+        tags: ['OnlineCourses', 'StudentHub'],
+        summary: 'Free enroll',
+        description:
+          'Session STUDENT. Only free published courses (no Charge/Payment).',
+        operationId: 'enrollFreeOnlineCourse',
+        security: session,
+        parameters: [idParam('slug', 'Course slug', 'string')],
+        responses: {
+          '201': {
+            description: 'Enrolled',
+            ...jsonSchema('OnlineCourseAccessResponse'),
+          },
+          '400': error('Not free / not published'),
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Not found'),
+        },
+      },
+    },
+
+    '/students/me/online-courses/{slug}/lessons/{lessonId}': {
+      get: {
+        tags: ['OnlineCourses', 'StudentHub'],
+        summary: 'Lesson content',
+        description: 'Session STUDENT with access. 403 if LINEAR-locked.',
+        operationId: 'getMyOnlineLesson',
+        security: session,
+        parameters: [
+          idParam('slug', 'Course slug', 'string'),
+          idParam('lessonId', 'Lesson id'),
+        ],
+        responses: {
+          '200': {
+            description: 'Lesson detail',
+            ...jsonSchema('StudentOnlineLessonDetail'),
+          },
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden / locked'),
+          '404': error('Not found'),
+        },
+      },
+    },
+
+    '/students/me/online-courses/{slug}/lessons/{lessonId}/progress': {
+      post: {
+        tags: ['OnlineCourses', 'StudentHub'],
+        summary: 'Update lesson progress',
+        description: 'Session STUDENT. status IN_PROGRESS | COMPLETED.',
+        operationId: 'updateMyOnlineLessonProgress',
+        security: session,
+        parameters: [
+          idParam('slug', 'Course slug', 'string'),
+          idParam('lessonId', 'Lesson id'),
+        ],
+        requestBody: {
+          required: true,
+          ...jsonSchema('UpdateOnlineLessonProgressRequest'),
+        },
+        responses: {
+          '200': {
+            description: 'Progress',
+            ...jsonSchema('OnlineLessonProgressResponse'),
+          },
+          '400': error('Invalid body'),
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Not found'),
+        },
+      },
+    },
+
+    '/students/me/online-courses/{slug}/lessons/{lessonId}/quiz': {
+      get: {
+        tags: ['OnlineCourses', 'StudentHub'],
+        summary: 'Get quiz (student)',
+        description: 'Session STUDENT. Public quiz (no correct answers).',
+        operationId: 'getMyOnlineLessonQuiz',
+        security: session,
+        parameters: [
+          idParam('slug', 'Course slug', 'string'),
+          idParam('lessonId', 'Lesson id'),
+        ],
+        responses: {
+          '200': {
+            description: 'Quiz',
+            ...jsonSchema('OnlineQuizPublicResponse'),
+          },
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Not found'),
+        },
+      },
+    },
+
+    '/students/me/online-courses/{slug}/lessons/{lessonId}/quiz/submit': {
+      post: {
+        tags: ['OnlineCourses', 'StudentHub'],
+        summary: 'Submit quiz attempt',
+        description: 'Session STUDENT.',
+        operationId: 'submitMyOnlineLessonQuiz',
+        security: session,
+        parameters: [
+          idParam('slug', 'Course slug', 'string'),
+          idParam('lessonId', 'Lesson id'),
+        ],
+        requestBody: {
+          required: true,
+          ...jsonSchema('SubmitOnlineQuizRequest'),
+        },
+        responses: {
+          '200': {
+            description: 'Result',
+            ...jsonSchema('OnlineQuizAttemptResult'),
+          },
+          '400': error('Invalid body'),
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Not found'),
+        },
+      },
+    },
+
+    '/students/me/online-courses/{slug}/lessons/{lessonId}/submissions': {
+      get: {
+        tags: ['OnlineCourses', 'StudentHub'],
+        summary: 'List my submissions',
+        description: 'Session STUDENT. Own text submissions only.',
+        operationId: 'listMyOnlineLessonSubmissions',
+        security: session,
+        parameters: [
+          idParam('slug', 'Course slug', 'string'),
+          idParam('lessonId', 'Lesson id'),
+        ],
+        responses: {
+          '200': {
+            description: 'Submissions',
+            ...jsonSchema('OnlineLessonSubmissionListResponse'),
+          },
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Not found'),
+        },
+      },
+      post: {
+        tags: ['OnlineCourses', 'StudentHub'],
+        summary: 'Create submission',
+        description: 'Session STUDENT.',
+        operationId: 'createMyOnlineLessonSubmission',
+        security: session,
+        parameters: [
+          idParam('slug', 'Course slug', 'string'),
+          idParam('lessonId', 'Lesson id'),
+        ],
+        requestBody: {
+          required: true,
+          ...jsonSchema('CreateOnlineLessonSubmissionRequest'),
+        },
+        responses: {
+          '201': {
+            description: 'Created',
+            ...jsonSchema('OnlineLessonSubmissionResponse'),
+          },
+          '400': error('Invalid body'),
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Not found'),
+        },
+      },
+    },
+
+    '/students/me/online-courses/assets/{assetId}/download': {
+      get: {
+        tags: ['OnlineCourses', 'StudentHub'],
+        summary: 'Student asset download',
+        description: 'Session STUDENT with entitled access. Signed GET or externalUrl.',
+        operationId: 'downloadMyOnlineLessonAsset',
+        security: session,
+        parameters: [idParam('assetId', 'Asset id')],
+        responses: {
+          '200': {
+            description: 'Download ref',
+            ...jsonSchema('OnlineLessonAssetDownloadResponse'),
           },
           '401': error('Unauthenticated'),
           '403': error('Forbidden'),

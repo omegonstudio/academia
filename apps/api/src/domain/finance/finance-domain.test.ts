@@ -72,7 +72,7 @@ describe('finance domain', () => {
       expect(initial.academyPercentage).toBe(40);
       expect(initial.teacherPercentage).toBe(60);
 
-      for (const pct of [20, 30, 40, 50] as const) {
+      for (const pct of [40, 50, 60, 70, 80, 90] as const) {
         const updated = await updateFinanceSettings(store, {
           academyPercentage: pct,
           updatedByUserId: actorUserId,
@@ -81,7 +81,7 @@ describe('finance domain', () => {
         expect(updated.teacherPercentage).toBe(100 - pct);
       }
 
-      for (const bad of [19, 25, 51, 0, 100]) {
+      for (const bad of [19, 20, 30, 25, 35, 0, 100]) {
         await expect(
           updateFinanceSettings(store, {
             academyPercentage: bad,
@@ -132,7 +132,7 @@ describe('finance domain', () => {
       expect(canTransitionPayment('CANCELLED', 'SUCCEEDED')).toBe(false);
     });
 
-    it('rejects invalid transitions in domain', async () => {
+    it('rejects FAILED→CANCELLED but allows late SUCCEEDED recovery (#53)', async () => {
       const charge = await createChargeForClassSession(store, {
         classSessionId,
         studentId,
@@ -144,12 +144,12 @@ describe('finance domain', () => {
         idempotencyKey: 'pay-1',
       });
       await markPaymentFailed(store, payment.id);
-      await expect(succeedPayment(store, payment.id)).rejects.toBeInstanceOf(
-        FinanceInvalidTransitionError,
-      );
       await expect(markPaymentCancelled(store, payment.id)).rejects.toBeInstanceOf(
         FinanceInvalidTransitionError,
       );
+      const recovered = await succeedPayment(store, payment.id);
+      expect(recovered.payment.status).toBe('SUCCEEDED');
+      expect(recovered.charge.status).toBe('PAID');
     });
   });
 
@@ -301,8 +301,9 @@ describe('finance domain', () => {
         idempotencyKey: 'dup-alloc',
       });
       await succeedPayment(store, payment.id);
+      // Charge is PAID — second succeed is blocked before transition check.
       await expect(succeedPayment(store, payment.id)).rejects.toBeInstanceOf(
-        FinanceInvalidTransitionError,
+        FinanceValidationError,
       );
     });
   });

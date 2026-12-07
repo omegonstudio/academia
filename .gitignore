@@ -42,3 +42,6 @@ Thumbs.db
 *.pem
 *.key
 !**/*.example.key
+.vercel
+.env*
+apps/api/vercel-bundle.cjs

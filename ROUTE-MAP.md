@@ -15,37 +15,45 @@ Legend:
 
 | Status | Route       | Notes                                                              |
 | ------ | ----------- | ------------------------------------------------------------------ |
-| `[x]`  | `/`         | Landing one-page (academia-front Phase 1). Anchors `#cursos`, `#metodo`, `#academia`, `#contacto`. |
-| `[ ]`  | `/about`    | Removed in Phase 1 UI swap — content folded into `/#academia`. Restore or keep anchors: TBD. |
-| `[ ]`  | `/courses`  | Removed in Phase 1 UI swap — content folded into `/#cursos`. |
-| `[ ]`  | `/teachers` | Removed in Phase 1 UI swap — content folded into landing. |
-| `[ ]`  | `/contact`  | Removed in Phase 1 UI swap — content folded into `/#contacto`. |
+| `[x]`  | `/`         | Home pública Spanish2Go: propuesta de valor + secciones oferta + cursos destacados (`GET /public/online-courses`) + CTA asesoría. |
+| `[x]`  | `/profesores-no-nativos` | Página pública formación/comunidad para profes no nativos (copy documentado). En sitemap. |
+| `[x]`  | `/cursos` | Catálogo público de cursos online (`GET /public/online-courses`). Solo PUBLISHED + isActive. En sitemap. |
+| `[x]`  | `/cursos/[slug]` | Landing pública de curso online (`GET /public/online-courses/:slug`). No está en `privateRoutePrefixes`. Slugs PUBLISHED+isActive enumerados en `sitemap.xml`. |
+| `[x]`  | `/pildoras-educativas` | Recursos cortos / ebooks documentados (el término “píldoras” no aparece en el sitio original; sin descargas inventadas). En sitemap. |
+| `[x]`  | `/mentorias` | Mentorías / 1:1 documentadas + CTA a `/asesoria`. Sin disponibilidad ficticia. En sitemap. |
+| `[x]`  | `/blabla2go` | Club de encuentros Blabla2Go (formato documentado). En sitemap. |
+| `[x]`  | `/asesoria` | CTA asesoría gratuita 30 min vía mailto/tel público; sin booking automático. En sitemap. |
+| `[x]`  | —           | **Decisión:** no se restauran rutas legacy EN `/about|/courses|/teachers|/contact`. Catálogo LMS vive en `/cursos` (no en `/courses`). |
 
-Phase 1 note: private dashboard routes below still exist but render **demo data**
-(`lib/academy-data.ts`) until Phase 2+ wires the real API. Auth shell still allows
-DEV localStorage bypass from academia-front (to be removed in Phase 2).
+Auth & shell: HttpOnly session (`GET /auth/me`). Módulos operativos del dashboard
+cableados a API real (Fase 3). Sin DEV bypass. `lib/academy-data.ts` eliminado (Fase 4).
 
 ### Private web routes (never indexed)
 
 | Status | Route        | Access                                                                 |
 | ------ | ------------ | ---------------------------------------------------------------------- |
-| `[x]`  | `/login`     | Public UI. Demo still includes DEV bypass (Phase 2 removes it). Real `POST /api/auth/login` form present. |
-| `[~]`  | `/dashboard` | Hub UI (demo session / localStorage DEV). Not yet gated by `/auth/me`. |
-| `[~]`  | `/dashboard/students` | UI + demo data. API wiring → Phase 3. |
-| `[~]`  | `/dashboard/students/[id]` | UI + demo data. |
-| `[~]`  | `/dashboard/teachers` | UI + demo data. |
-| `[~]`  | `/dashboard/teachers/[id]` | UI + demo data. |
-| `[~]`  | `/dashboard/assignments` | UI + demo data. |
-| `[~]`  | `/dashboard/courses` | UI + demo data (shape ≠ API `courseType`/`serviceType`). |
-| `[~]`  | `/dashboard/courses/[id]` | UI + demo data. |
-| `[~]`  | `/dashboard/groups` | UI + demo data. |
-| `[~]`  | `/dashboard/groups/[id]` | UI + demo data. |
-| `[~]`  | `/dashboard/calendar` | UI + demo data (not yet `GET /classes/calendar`). |
-| `[~]`  | `/dashboard/classes` | UI + demo data. |
-| `[~]`  | `/dashboard/classes/[id]` | UI + demo data. |
-| `[~]`  | `/dashboard/administratives` | UI create form (fake success until Phase 3). |
-| `[~]`  | `/dashboard/permissions` | UI matrix (fake save until Phase 3). |
-| `[~]`  | `/dashboard/settings` | UI hardcode session until Phase 2. |
+| `[x]`  | `/login`     | Real `POST /api/auth/login` (credentials include). No DEV bypass. `noindex`. Redirects to `/dashboard` if session exists. |
+| `[x]`  | `/dashboard` | Gated by server `getSession()` → `/login`. Shell identity from `/auth/me`. Hub operativo vía módulos Fase 3. |
+| `[x]`  | `/dashboard/membership` | UI planes Nivel Plata (mensual/trimestral/anual). Selección local; sin pagos ni API de suscripción. |
+| `[x]`  | `/dashboard/students` | API real `GET/POST /students`. Session gate via layout. |
+| `[x]`  | `/dashboard/students/[id]` | API real `GET/PATCH/DELETE`; teacher via `/students/:id/teacher`. |
+| `[x]`  | `/dashboard/teachers` | API real `GET/POST /teachers` (+ level, availability). |
+| `[x]`  | `/dashboard/teachers/[id]` | API real `GET/PATCH/DELETE`. |
+| `[x]`  | `/dashboard/assignments` | API real assign via `POST /students/:id/teacher`. |
+| `[x]`  | `/dashboard/courses` | API real `GET/POST /courses` (`courseType`/`serviceType`). Session gate via layout. |
+| `[x]`  | `/dashboard/courses/[id]` | API real `GET/PATCH/DELETE` (soft-delete) + sección Materiales (LINK + FILE 3-step). Session gate via layout. |
+| `[x]`  | `/dashboard/online-courses` | Backoffice cursos online: listado + crear (`GET/POST /online-courses`). |
+| `[x]`  | `/dashboard/online-courses/[id]` | Editor: datos, publish/unpublish/archive (LMS-03: requisitos de publicación), módulos/lecciones/assets (LMS-02: form lección). |
+| `[x]`  | `/dashboard/student/courses` | Estudiante: cursos online inscritos + progreso %. |
+| `[x]`  | `/dashboard/student/courses/[slug]` | Viewer: temario, lección, progreso, quiz, prev/next. |
+| `[x]`  | `/dashboard/groups` | API real `GET/POST /groups` (+ teacher/schedule opcionales al crear). Session gate via layout. |
+| `[x]`  | `/dashboard/groups/[id]` | API real detail: PATCH/DELETE; teacher; scheduleOptionId; enrollment máx. 15. Session gate via layout. |
+| `[x]`  | `/dashboard/calendar` | API real `GET /classes/calendar?from&to` (mes civil). Session gate via layout. |
+| `[x]`  | `/dashboard/classes` | API real `GET/POST /classes` + generate `POST /groups/:id/classes/generate`. Session gate via layout. |
+| `[x]`  | `/dashboard/classes/[id]` | API real detail: PATCH/DELETE; attendance + notes + materials panels. Session gate via layout. |
+| `[x]`  | `/dashboard/administratives` | API real `POST /users/administratives` (create-only; no list). Nav: SUPER_ADMIN/DIRECTOR only. |
+| `[x]`  | `/dashboard/permissions` | API real catalog + grant/revoke ADMINISTRATIVE. Nav: SUPER_ADMIN/DIRECTOR only. |
+| `[x]`  | `/dashboard/settings` | Session from `/auth/me`; logout `POST /api/auth/logout`. Theme still local. |
 | `[x]`  | `/design-system` | Internal UI kit page from academia-front (`noindex` via robots disallow). |
 
 ### API routes
@@ -99,10 +107,11 @@ DEV localStorage bypass from academia-front (to be removed in Phase 2).
 | `[x]`  | `POST /groups/:id/students` | `requirePermission(groups, update)`. Enroll Student activo; máx. 15; sin auto-assignment Teacher. |
 | `[x]`  | `DELETE /groups/:id/students/:studentId` | `requirePermission(groups, update)`. Baja lógica del enrollment. |
 | `[x]`  | `GET /classes` | Auth. `classes.read` → todas; TEACHER → Groups propios; STUDENT → Groups con Enrollment activo. `?groupId=` opcional. |
-| `[x]`  | `POST /classes` | Auth. `classes.create` (admin) o TEACHER del Group. `groupId` + `startAt` + `meetingUrl?`; duración de Course.serviceType. Overlap → 409. |
-| `[x]`  | `GET /classes/:id` | Auth. Misma regla ownership que list; IDOR → 403. Incluye meetingUrl. |
-| `[x]`  | `PATCH /classes/:id` | Auth. `classes.update` (admin) o TEACHER del Group. `startAt` / `isActive` / `meetingUrl`. Overlap → 409 al reschedule. |
-| `[x]`  | `DELETE /classes/:id` | Auth. `classes.delete` (admin) o TEACHER del Group. Baja lógica (`isActive=false`). |
+| `[x]`  | `POST /classes` | Auth. `classes.create` (admin) o TEACHER del Group. `groupId` + `startAt` + `meetingUrl?` + `meetingDescription?` + `createGoogleMeet?` + `createZoom?` (XOR entre sí y con `meetingUrl`); duración de Course.serviceType. Overlap → 409. Fallo Meet/Zoom post-insert → 201 + `meetCreationFailed` / `zoomCreationFailed`. Zoom ok + Calendar link fail → 201 + `calendarSyncFailed` (Zoom conservado). |
+| `[x]`  | `GET /classes/:id` | Auth. Misma regla ownership que list; IDOR → 403. Incluye meetingUrl, googleCalendarEventId, zoomMeetingId, meetingDescription. |
+| `[x]`  | `PATCH /classes/:id` | Auth. `classes.update` (admin) o TEACHER del Group. `startAt` / `isActive` / `meetingUrl` / `meetingDescription` / `createGoogleMeet` / `removeGoogleMeet` / `createZoom` / `removeZoom`. Overlap → 409 al reschedule. Sync Meet/Zoom best-effort. |
+| `[x]`  | `DELETE /classes/:id` | Auth. `classes.delete` (admin) o TEACHER del Group. Baja lógica (`isActive=false`); limpia Meet/Zoom gestionados best-effort. |
+| `[x]`  | `GET /zoom/status` | Auth (cualquier sesión). `{ configured }` vía `ZoomMeetingService.isConfigured()`; sin secretos ni account id. |
 | `[x]`  | `POST /groups/:id/classes/generate` | `requirePermission(classes, create)` solamente (sin bypass por ownership de Teacher). `{ from, to }`; ScheduleOption + academy timezone; `generatedCount` / `skippedCount` / `conflictCount`; `meetingUrl=null`; `UNIQUE(groupId, startAt)`. |
 | `[x]`  | `GET /classes/calendar` | Auth. Mismo ownership que list; `?from&to` civil (academy timezone); active by `startAt`; nested group/course/teacher + meetingUrl; máx. 93 días. |
 | `[x]`  | `GET /classes/:id/attendance` | Auth. Misma ownership de ClassSession; admin/Teacher → todos; STUDENT → solo su fila. Student: `{id,firstName,lastName}`. |
@@ -117,8 +126,16 @@ DEV localStorage bypass from academia-front (to be removed in Phase 2).
 
 The browser reaches these as `/api/*`, proxied at request time by the Next.js
 route `app/api/[...path]` using `API_INTERNAL_URL`. In production Compose the
-API publishes no host port; on Vercel Services the `api` service stays internal
-and is bound into `web` as `API_INTERNAL_URL`.
+API publishes no host port. On hosted DEV, Vercel Services run `web` + `api`;
+`API_INTERNAL_URL` is injected by a service binding to the internal Express
+service (Neon for PostgreSQL DEV).
+
+| Status | Route | Notes |
+| --- | --- | --- |
+| `[x]` | `GET /notifications` | Session-scoped in-app list + unreadCount |
+| `[x]` | `PATCH /notifications/:id/read` | Mark one read |
+| `[x]` | `POST /notifications/read-all` | Mark all read |
+| `[x]` | UI campana dashboard | Email via Resend when enabled |
 
 ### Infrastructure surfaces
 
@@ -196,19 +213,19 @@ TODO:
 - [x] `/dashboard/calendar`
 
 Done:
-- ClassSession CRUD API (`/classes`; duration from serviceType; optional https `meetingUrl`; ScheduleOption required on Group).
-- Weekly generation `POST /groups/:id/classes/generate` (idempotent; conflictCount; `classes.create` only; UI deferred).
+- ClassSession CRUD API (`/classes`; duration from serviceType; optional https `meetingUrl`; Google Meet create/update/delete + `meetingDescription` when configured; ScheduleOption required on Group).
+- Weekly generation `POST /groups/:id/classes/generate` (idempotent; conflictCount; `classes.create` only; UI `ClassGenerationDialog` on `/dashboard/classes`).
 - Calendar API `GET /classes/calendar` + Calendar UI `/dashboard/calendar`.
 - Class Sessions UI: list + detail create/edit/soft-delete; Attendance + Notes panels on detail (API ownership).
 - Read + write ownership (Teacher of Group / active Enrollment; generate stays permission-gated).
 - Attendance + Class notes APIs + UI on `/dashboard/classes/[id]`.
 - Conflict detection; academy business timezone; `UNIQUE(groupId, startAt)`.
 
-TODO / deferred:
+TODO / deferred (post-MVP):
 - Broader RRULE / advanced recurrence.
 - Advanced timezones (per user/group).
 - GiST/EXCLUDE (see #33).
-- Automated meeting provisioning (Future backlog; manual URL only for MVP).
+- Automated Zoom provisioning (Future backlog; Google Meet CRUD shipped).
 
 ## Stage 5 — Materials
 
@@ -239,91 +256,186 @@ Out of scope for Stage 5:
 
 Storage: private S3-compatible bucket (MinIO dev / Spaces prod); short-lived signed URLs; no public permanent file URLs.
 
+## Online courses (async)
+
+**API routes: DONE** (domain + HTTP + OpenAPI). **Web UI: DONE** (admin + public + student viewer). **Sitemap:** `/cursos` + published `/cursos/[slug]`. **Paid checkout:** post-MVP.
+
+### Public
+
+| Status | Method | Path | Notes |
+| ------ | ------ | ---- | ----- |
+| `[x]` | GET | `/public/online-courses` | PUBLISHED + isActive only; card shape (no modules detail URLs) |
+| `[x]` | GET | `/public/online-courses/:slug` | Outline titles + asset kinds only; no private URLs |
+
+### Admin (`online_courses.*` permissions; SUPER_ADMIN/DIRECTOR bypass)
+
+| Status | Method | Path | Notes |
+| ------ | ------ | ---- | ----- |
+| `[x]` | GET/POST | `/online-courses` | List / create |
+| `[x]` | GET/PATCH/DELETE | `/online-courses/:id` | Read / update / soft-delete |
+| `[x]` | POST | `/online-courses/:id/publish` \| `/unpublish` \| `/archive` | Status transitions (publish: readiness gate LMS-03; same gate on PATCH `status=PUBLISHED`) |
+| `[x]` | GET/POST | `/online-courses/:id/modules` | Modules CRUD list/create |
+| `[x]` | PATCH | `/online-courses/:courseId/modules/:moduleId` | Update module (LMS-04: soft-delete/restore via `isActive`; inactive patchable) |
+| `[x]` | POST | `/online-courses/:id/modules/reorder` | Reorder modules |
+| `[x]` | GET/POST | `/online-courses/:courseId/modules/:moduleId/lessons` | Lessons |
+| `[x]` | PATCH | `…/lessons/:lessonId` | Update lesson |
+| `[x]` | POST | `…/lessons/reorder` | Reorder lessons |
+| `[x]` | GET/POST | `/online-courses/lessons/:lessonId/assets` | TEXT/LINK/VIDEO assets |
+| `[x]` | POST | `/online-courses/lessons/:lessonId/assets/uploads` | DOCUMENT upload intent |
+| `[x]` | POST | `/online-courses/assets/:assetId/complete` | Verify object → READY |
+| `[x]` | PATCH/DELETE | `/online-courses/assets/:assetId` | Update / soft-delete |
+| `[x]` | GET | `/online-courses/assets/:assetId/download` | Signed GET / externalUrl |
+| `[x]` | PUT/GET | `/online-courses/lessons/:lessonId/quiz` | Admin quiz (LMS-05: multi-question upsert; preserve IDs if attempts; `attemptCount`) |
+| `[x]` | POST/DELETE | `/online-courses/:id/access` | Grant / revoke student access |
+| `[x]` | GET | `/online-courses/:id/preview` | Student-like outline without access grant |
+
+### Student (role STUDENT + active access)
+
+| Status | Method | Path | Notes |
+| ------ | ------ | ---- | ----- |
+| `[x]` | GET | `/students/me/online-courses` | Entitled published courses |
+| `[x]` | GET | `/students/me/online-courses/:slug` | Outline + progress + LINEAR locks |
+| `[x]` | GET | `/students/me/online-courses/:slug/lessons/:lessonId` | Content; 403 if locked/no access |
+| `[x]` | POST | `…/lessons/:lessonId/progress` | `IN_PROGRESS` \| `COMPLETED` |
+| `[x]` | POST | `…/enroll-free` | Free courses only |
+| `[x]` | GET/POST | `…/lessons/:lessonId/quiz` (+ `/submit`) | Public quiz (no answers) / submit |
+| `[x]` | GET/POST | `…/lessons/:lessonId/submissions` | Own text submissions |
+| `[x]` | GET | `/students/me/online-courses/assets/:assetId/download` | Entitled download |
+
 ## Stage 6 — Finance & Settlements
 
 **Stage 6A design: DONE** (`docs/DECISIONS.md` #41 + #44).  
-**Stage 6B API + domain: NOT IMPLEMENTED.**  
-**Stage 6C UI: NOT IMPLEMENTED.**
+**Stage 6B-1 domain: DONE.**  
+**Stage 6B-2 Finance API: DONE** (HTTP + OpenAPI + webhooks stub + MANUAL).  
+**Stage 6C Finance UI: DONE** (integrated with API; no mocks).  
+**Stage 6D Auto-charge: DONE** (ONE_TO_ONE on ClassSession create/generate;
+GROUP_120 on enroll for current academy-timezone month; unique DB constraints;
+Payment MANUAL still explicit).
 
-### UI surfaces — PLANNED / NOT IMPLEMENTED
+### UI surfaces
 
-- [ ] `/dashboard/finance` — Director/admin overview (charges, payments, allocations)
-- [ ] `/dashboard/finance/students/[id]` — student finance detail
-- [ ] `/dashboard/finance/teachers/[id]` — teacher earnings / settlement detail
-- [ ] Academy revenue-split settings (`academyPercentage` ∈ {20,30,40,50}; default 40) —
-      Director/SuperAdmin write only (exact route TBD; may live under `/dashboard/settings`
-      or `/dashboard/finance`)
-- [ ] Student-facing charges/payments (exact route TBD; Stage 7 hub may host later)
-- [ ] Teacher-facing earnings (exact route TBD; Stage 8 `/dashboard/teacher/earnings` may host)
+- [x] `/dashboard/finance` — settings + charges + payments + allocations + settlements
+- [x] `/dashboard/finance/students/[id]` — student charges/payments (API ownership)
+- [x] `/dashboard/finance/teachers/[id]` — teacher allocations/settlements
+- [x] Academy revenue-split settings on `/dashboard/finance` (SUPER_ADMIN/DIRECTOR PATCH)
+- [x] Auto-generated Charges appear on refresh (no frontend create button)
+- [x] Student-facing finance hub (Stage 7) — `/dashboard/student/finance`
+- [x] Teacher-facing earnings hub (Stage 8) — `/dashboard/teacher/earnings`
 
-### Planned API themes (6B — not mounted yet)
+### API (mounted)
 
-Do **not** treat these as live endpoints until Stage 6B lands them:
-
-- Finance settings (GET/PATCH `academyPercentage`)
-- Charges / Payments / RevenueAllocations / TeacherSettlements
-- Webhooks Mercado Pago / Stripe (when providers are wired)
-- Manual payment recording for authorized admins
+| Status | Route | Notes |
+| ------ | ----- | ----- |
+| `[x]` | `GET/PATCH /finance/settings` | PATCH: SUPER_ADMIN/DIRECTOR only |
+| `[x]` | `GET/POST /finance/charges`, `GET /finance/charges/:id` | ownership + finance.*; POST admin backfill (idempotent) |
+| `[x]` | `GET/POST /finance/payments`, succeed MANUAL, refunds | Freeze on SUCCEEDED |
+| `[x]` | `GET /finance/allocations` (+ `:id`) | read-only immutable |
+| `[x]` | `GET/POST /finance/settlements`, mark-paid | OPEN → MARKED_PAID |
+| `[x]` | `POST\|GET /finance/webhooks/mercado-pago` | Native MP notification → fetch Payment → validate amount/currency/`external_reference`; `x-signature` required when secret set (always in production); idempotent WebhookEvent |
+| `[x]` | `POST /finance/webhooks/stripe` | Native Stripe Event (`checkout.session.*`) → fetch Session → validate amount/currency/`client_reference_id`; `stripe-signature` when secret set; legacy inbox only without live `STRIPE_SECRET_KEY`; idempotent WebhookEvent |
+| `[x]` | `POST /classes` + generate | side-effect: auto Charge ONE_TO_ONE when priced + enrolled |
+| `[x]` | `POST /groups/:id/students` | side-effect: auto monthly Charge GROUP_120 |
 
 ### Product rules (reference)
 
 - Freeze on Payment SUCCEEDED → RevenueAllocation (#44).
 - ONE_TO_ONE → Charge per ClassSession; GROUP_120 → Charge per Enrollment + month.
-- ARS → MP; USD → Stripe; MANUAL admin; 1 Payment → 1 Charge.
+- ARS → MP; USD/EUR → Stripe; MANUAL admin; 1 Payment → 1 Charge.
 - Automated payouts, FX, partial refunds, chargebacks, ledger/invoices/taxes = future.
 
 ## Stage 7 — Student Experience
 
-- [ ] `/dashboard/student`
-- [ ] `/dashboard/student/classes`
-- [ ] `/dashboard/student/materials`
-- [ ] `/dashboard/student/progress`
+**Stage 7A Student Hub MVP: DONE** (self-scoped session APIs + UI).
 
-TODO:
-- Next class.
-- Meeting link.
-- Materials.
-- Attendance history.
-- Basic progress.
-- Empty/loading/error states.
+### UI
+
+- [x] `/dashboard/student` — próxima clase (calendar scoped)
+- [x] `/dashboard/student/classes` — próximas / pasadas
+- [x] `/dashboard/student/materials` — materiales entitled (READY)
+- [x] `/dashboard/student/attendance` — historial read-only
+- [x] `/dashboard/student/finance` — charges/payments + Pagar (OPEN)
+- [ ] `/dashboard/student/progress` — futuro
+
+### API (mounted)
+
+| Status | Route | Notes |
+| ------ | ----- | ----- |
+| `[x]` | `GET /students/me` | Session STUDENT → own profile |
+| `[x]` | `GET /students/me/materials` | Entitlement via enrollment |
+| `[x]` | `GET /students/me/attendance?from&to` | Own rows + class context |
+| `[x]` | `GET /students/me/finance` | Curated charges/payments/refunds + summary; no split |
+| `[x]` | `POST /students/me/finance/charges/:chargeId/pay` | Owned OPEN → Payment PENDING (currency→provider stub) |
+| `[x]` | `GET /students/me/finance/submissions` | Own PaymentSubmission history (T3) |
+| `[x]` | `POST /students/me/finance/submissions` | Report transfer receipt metadata; no ledger mutation (T3) |
+| `[x]` | `POST /students/me/finance/submissions/:id/receipt/upload` | Presigned PUT intent (`receipts/…`) (T4) |
+| `[x]` | `POST /students/me/finance/submissions/:id/receipt/complete` | Head + magic-byte complete (T4) |
+| `[x]` | `GET /students/me/finance/submissions/:id/receipt` | Short-lived signed GET for owner (T4) |
+| `[x]` | `GET /finance/submissions` | Admin tray list + filters/pagination (`finance.read`) (T5) |
+| `[x]` | `GET /finance/submissions/:id` | Admin submission detail (T5) |
+| `[x]` | `GET /finance/submissions/:id/events` | Append-only review audit (T5) |
+| `[x]` | `GET /finance/submissions/:id/receipt` | Staff signed receipt GET (T5) |
+| `[x]` | `POST /finance/submissions/:id/review` | take_under_review / request_correction / reject (`finance.update`) (T5) |
+| `[x]` | `POST /finance/submissions/:id/approve` | Ledger approve: MANUAL SUCCEEDED + PAID + allocation (T6) |
+| `[x]` | `/dashboard/finance/submissions` | Admin bandeja UI (T5–T6) |
+| `[x]` | `GET /classes/calendar` | Reused; student scope by session |
+| `[x]` | `/students/me/online-courses*` | See **Online courses (async)** |
+
+### Product rules
+
+- Never trust client `studentId` for hub reads or checkout.
+- STUDENT cannot write attendance / materials / classes.
+- Student Finance omits academy/teacher split + settlements.
+- Checkout creates PENDING only; SUCCEEDED via webhook stub (no student “mark paid”).
 
 ## Stage 8 — Teacher Experience
 
-- [ ] `/dashboard/teacher`
-- [ ] `/dashboard/teacher/students`
-- [ ] `/dashboard/teacher/classes`
-- [ ] `/dashboard/teacher/materials`
-- [ ] `/dashboard/teacher/earnings`
+**Stage 8 Teacher Hub MVP: DONE** (self-scoped session APIs + UI).
 
-TODO:
-- Assigned students.
-- Upcoming classes.
-- Class notes.
-- Attendance.
-- Material management.
-- Earnings visibility driven by academy revenue-split config (derived teacher %).
-- Prevent access to other teachers' students.
+### UI
+
+- [x] `/dashboard/teacher` — próxima clase + resumen del día
+- [x] `/dashboard/teacher/classes` — próximas / pasadas
+- [x] `/dashboard/teacher/students` — Assignment ∪ grupos propios
+- [x] `/dashboard/teacher/attendance` — historial read-only
+- [x] `/dashboard/teacher/materials` — materiales owned
+- [x] `/dashboard/teacher/earnings` — allocations + settlements RO
+
+### API (mounted)
+
+| Status | Route | Notes |
+| ------ | ----- | ----- |
+| `[x]` | `GET /teachers/me` | Session TEACHER → own profile |
+| `[x]` | `GET /teachers/me/students` | Assignment ∪ Enrollment |
+| `[x]` | `GET /teachers/me/materials` | Group.teacherId ownership |
+| `[x]` | `GET /teachers/me/attendance?from&to` | Own ClassSessions |
+| `[x]` | `GET /classes/calendar` | Reused; teacher scope by session |
+| `[x]` | `GET /finance/allocations` / `settlements` | Forced teacherId from session |
+| `[x]` | Group read / roster | Teacher ownership bypass for own groups |
+
+### Product rules
+
+- Never trust client `teacherId` for hub reads.
+- TEACHER cannot read other teachers' classes/students/earnings.
+- Earnings are read-only (no mark-paid / settings).
 
 ## Stage 9 — Production Hardening
 
-- [ ] Public SEO pages finalized
-- [ ] Sitemap
-- [ ] Robots
-- [ ] Structured data where justified
-- [ ] Accessibility audit
-- [ ] Security audit
-- [ ] Error monitoring
-- [ ] Backup/recovery
-- [ ] Observability
-- [ ] Production deployment
+**Baseline (Stage 0 + go-live slice): DONE** — `robots.txt`, `sitemap.xml` (incl. `/cursos` + published slugs), healthchecks, structured logging, CI/CD, Sentry optional, notifications, live MP/Stripe when credentials set, `docs/DEPLOY-CHECKLIST.md`.
+
+### Still open (post go-live / ops host)
+
+- [ ] Public SEO pages finalized (real content + structured data where justified)
+- [ ] Full accessibility audit (WCAG 2.2 AA / screen readers)
+- [ ] Full security / authorization-matrix review across all modules
+- [ ] Observability beyond Sentry (metrics, tracing, alerting)
+- [ ] Shared login-throttle store (multi-replica API)
+- [ ] Production host: scheduled backups, restore drill, TLS reverse proxy
+- [ ] First real SSH production deploy rehearsal (known Stage 0 limit)
 
 TODO:
-- Core Web Vitals.
-- WCAG 2.2 AA review.
-- Auth/session security review.
-- Authorization matrix review.
-- Privacy review.
-- Production environment checklist.
+- Core Web Vitals budgets.
+- Privacy/security documentation (data inventory, retention).
+- Automated axe checks in CI.
 
 ## Future — Explicitly Not MVP
 
@@ -336,5 +448,5 @@ TODO:
 - [ ] Automated teacher payouts
 - [ ] Advanced CRM
 - [ ] Advanced certification
-- [ ] Automated Zoom/Google Meet provisioning
+- [ ] Automated Zoom provisioning (Google Meet create/update/delete + description shipped)
 - [ ] Advanced analytics

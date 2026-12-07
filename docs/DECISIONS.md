@@ -127,21 +127,21 @@ lookup per request.
 
 **Decision.** `/api/:path*` is handled by `apps/web/src/app/api/[...path]/route.ts`,
 which forwards to `API_INTERNAL_URL` at request time. In production Compose the
-API publishes no host port. On Vercel Services the `api` service stays internal
-and is bound into `web` as `API_INTERNAL_URL`.
+API publishes no host port. On hosted DEV, Vercel runs **only** `apps/web` and
+`API_INTERNAL_URL` is set manually to the separate API DEV base URL.
 
 **Why.** Requests become same-origin, so the session cookie needs no
 `SameSite=None`, no CORS configuration, and the API is not directly addressable
-from the internet. A Route Handler (not `next.config` rewrites) is required so
-Vercel service bindings — which exist only at runtime — can supply the upstream
-URL. This mirrors LaQQ's Nginx-proxies-`/api` topology using the server we
-already run.
+from the internet in the Compose topology. A Route Handler (not `next.config`
+rewrites) is required so runtime-only environment variables can supply the
+upstream URL. This mirrors LaQQ's Nginx-proxies-`/api` topology using the server
+we already run.
 
 **Consequence.** `CORS_ALLOWED_ORIGINS` exists and is wired into the Express
 app, but is empty by default for the same-origin proxy topology. Unit coverage
 for the CORS middleware itself is deferred until a deployment exposes the API on
-its own hostname. Do not set `API_INTERNAL_URL` manually on Vercel; the binding
-injects it.
+its own hostname. On Vercel DEV, set `API_INTERNAL_URL` (server-only) to the
+API DEV host; never put secrets or DB URLs on the web project.
 
 ---
 
@@ -769,9 +769,12 @@ default, without allowing inconsistent independent percentages. Finance
 **Decision.**
 
 - Store a single **current** academy setting: `academyPercentage`.
-- Allowed values only: `20 | 30 | 40 | 50`. Default: `40`.
+- Allowed values only: `40 | 50 | 60 | 70 | 80 | 90` (extended 2026-10;
+  previously `20 | 30 | 40 | 50`). Default: `40`.
 - Teacher share is always derived: `teacherPercentage = 100 - academyPercentage`
-  (pairs 20/80, 30/70, 40/60, 50/50). Never two independent writable percentages.
+  (pairs 40/60 … 90/10). Never two independent writable percentages.
+- Frozen `RevenueAllocation.academyPercentage` may still hold legacy `20|30`
+  from older payments; those rows are never rewritten.
 - Who may **mutate** the setting: **SUPER_ADMIN** and **DIRECTOR** only.
   ADMINISTRATIVE, TEACHER and STUDENT cannot change it (role gate, not an
   Administrative grant).
@@ -793,7 +796,7 @@ exist.
 
 **Still out of scope.** Payment records; settlements; finance UI; money
 calculations; percentage history tables beyond the freeze-on-record principle;
-Administrative grants for this setting; options other than 20/30/40/50;
+Administrative grants for this setting; options outside 40–90 (except frozen legacy);
 exact freeze trigger timing.
 
 ---
@@ -888,19 +891,28 @@ decision closes that timing and the commercial model without changing #41.
 - `ONE_TO_ONE_60` / `ONE_TO_ONE_90` → one Charge per **ClassSession**.
 - `GROUP_120` → one Charge per **Enrollment** for a **calendar month** period.
   Group ClassSessions do **not** each create a Charge.
-- Automatic Charge generation is out of Stage 6B scope; only the rule is fixed.
+- Automatic Charge generation (Stage 6D): ONE_TO_ONE on ClassSession
+  create/generate; GROUP_120 on enroll for the current academy-timezone month.
+  Idempotent via partial unique indexes on `charges`.
+- **Consistency (ClassSession/Enrollment stores vs Finance store):** academic
+  write and Charge are **not** a single DB transaction today (separate domain
+  stores). Strategy: post-commit best-effort `ensureAutoCharge*` after the
+  authorized HTTP write; uniqueness in PostgreSQL makes retries safe; missing
+  Charge (unpriced course / wrong service type / no enrollment) is a silent
+  no-op so the academic operation still succeeds; admin `POST /finance/charges`
+  remains as idempotent backfill.
 - Creating a Charge copies the Course’s current list price into the Charge
   snapshot. Later Course price changes do not rewrite existing Charges.
 
 ### Course price
-- One current price per Course: `amountMinor` + `currency` ∈ {`ARS`, `USD`}.
+- One current price per Course: `amountMinor` + `currency` ∈ {`ARS`, `USD`, `EUR`}.
 - No simultaneous multi-currency list prices; no FX; no separate price-history
   entity (the Charge snapshot is enough).
 
 ### Provider routing
-- `ARS` → Mercado Pago; `USD` → Stripe; `MANUAL` for authorized administrative
-  operations.
-- `ARS`→Stripe and `USD`→Mercado Pago are **invalid** in MVP (no conversion).
+- `ARS` → Mercado Pago; `USD` / `EUR` → Stripe; `MANUAL` for authorized
+  administrative operations.
+- `ARS`→Stripe and `USD`/`EUR`→Mercado Pago are **invalid** in MVP (no conversion).
 
 ### Cardinality
 - MVP: **1 Payment → 1 Charge**. A Charge is `PAID` only when its Payment is
@@ -938,3 +950,294 @@ full accounting ledger; advanced reconciliation; N:M Payment↔Charge.
 **Still out of scope for this decision.** Prisma shapes, migrations, HTTP
 paths, provider SDKs, and Finance UI (Stage 6B API + domain; Stage 6C UI).
 
+
+## 45. Student Finance Portal is session-scoped (curated DTOs)
+
+**Decision:** Expose `GET /students/me/finance` as a curated aggregate for the
+authenticated STUDENT. Identity is always `session → Student profile → Finance
+rows`. Never accept a client `studentId` for authorization.
+
+**Why:** Admin `GET /finance/charges|payments` already scopes STUDENT reads, but
+also expose fields and related resources (e.g. allocations with
+`academyPercentage`) that must not appear in the learner portal. A dedicated
+hub endpoint returns only charges, payments, refunds (minimal), and a summary —
+without split, settlements, or admin metadata (`createdByUserId`,
+`idempotencyKey`).
+
+**Checkout (same decision family):** `POST /students/me/finance/charges/:chargeId/pay`
+starts a Payment PENDING for an owned OPEN Charge. Provider is
+`providerForCurrency` (ARS→MP, USD/EUR→Stripe stubs). MANUAL remains admin-only.
+Idempotency uses `student-checkout:{studentId}:{chargeId}` plus re-entry on
+existing PENDING. SUCCEEDED + RevenueAllocation only via existing webhook stubs.
+
+**Still out of scope (at #45; see #48 for live adapters):** student refunds,
+student “mark as paid” UX.
+
+---
+
+## 46. Hosted DEV is Vercel Services (web + API) + Neon; PROD is DigitalOcean
+
+**Decision.** Branch `dev` deploys a single Vercel project with **Services**:
+`web` (`apps/web` / Next.js) and `api` (`apps/api` / Express on Fluid). Public
+traffic goes only to `web`; `API_INTERNAL_URL` is injected via a **service
+binding** so the existing same-origin `/api` proxy reaches the API without
+exposing Express on the public internet. PostgreSQL DEV is **Neon** (Vercel
+Marketplace). Object storage (`S3_*`) is optional on hosted DEV — when unset,
+the API uses in-memory stubs (materials are non-functional until Spaces/S3 is
+wired). Branch `main` remains the sole production path; production
+infrastructure is DigitalOcean (Compose today; provision later). Local Docker
+Compose (`academia-dev` / `academia-prod`) is unchanged.
+
+**Why.** Enables a shareable hosted DEV without a separate API VPS, keeps cookie
+sessions same-origin via the Next proxy, and still isolates DEV DB/secrets from
+PROD. Matches `feature → PR → dev → validate → PR → main`.
+
+**Consequence.** Root [`vercel.json`](../vercel.json) defines Services + the
+binding. Operators set `NEXT_PUBLIC_APP_URL`, Neon `DATABASE_URL` /
+`DATABASE_URL_UNPOOLED`, `AUTH_SECRET`, and bootstrap passwords on the Vercel
+project; they do **not** hand-set `API_INTERNAL_URL` when the binding is active.
+Prisma on Vercel uses `pg.Pool` + `attachDatabasePool`. Migrations use the
+unpooled URL via `prisma7.config.ts`. DigitalOcean production deploy remains
+documented and gated in `.github/workflows/production.yml`.
+
+---
+
+## 47. Notifications via Resend + in-app rows
+
+**Decision.** Persist `notifications` rows for the recipient and best-effort email
+through Resend. Triggers: user created, teacher assigned, class `meetingUrl` set.
+Email failures never fail the originating HTTP mutation.
+
+**Why.** Ops need both durable in-app history and email reach without coupling
+domain rules to a mail vendor. Resend keeps credentials out of Git.
+
+---
+
+## 48. Live Mercado Pago / Stripe behind the existing provider port
+
+**Decision.** When `MERCADOPAGO_*` / `STRIPE_*` are set, adapters call Preference /
+Checkout Session APIs and verify webhooks when secrets are present. Empty
+credentials keep stubs for local/CI. Production rejects sandbox-looking keys via
+`evaluateConfiguration`.
+
+**Mercado Pago (refined).** Checkout Pro Preferences store `external_reference =
+chargeId` and optional `notification_url` from `API_PUBLIC_URL` (ngrok / public
+API origin — not the web app URL). Webhook path
+`POST|GET /finance/webhooks/mercado-pago` accepts native MP notifications,
+validates `x-signature` when `MERCADOPAGO_WEBHOOK_SECRET` is set (required in
+production if the access token is set), fetches `GET /v1/payments/{id}`, and only
+then updates the ledger (amount, currency, reference). Body status alone is never
+trusted. Idempotency: `WebhookEvent (provider, providerEventId)` + in-process lock
++ Payment transition guards. Test tokens prefer `sandbox_init_point`. Localhost
+`back_urls` omit `auto_return` (MP rejects `auto_return` without a public success URL).
+
+**Stripe (refined).** Checkout Sessions store `client_reference_id` /
+`metadata.chargeId` = Charge id. Webhook path `POST /finance/webhooks/stripe`
+accepts native Events (`checkout.session.completed` /
+`async_payment_succeeded` / `expired` / `async_payment_failed`), validates
+`stripe-signature` when `STRIPE_WEBHOOK_SECRET` is set, re-fetches
+`GET /v1/checkout/sessions/{id}`, and only then updates the ledger (amount,
+currency, reference). Body status alone is never trusted. Legacy inbox
+`{ providerEventId, type, paymentId }` remains for CI/stubs and is blocked when
+a live `STRIPE_SECRET_KEY` is configured. Local TEST: Stripe CLI
+`stripe listen --forward-to http://localhost:4000/finance/webhooks/stripe`
+(or ngrok → same path). Publishable key is optional (hosted Checkout redirect).
+
+**Why.** Preserves the Payment Domain boundary while enabling go-live without
+rewriting finance flows. MANUAL remains admin-only.
+
+---
+
+## 49. Meeting links: Google Meet + Zoom + optional Calendar link event
+
+**Decision.** `ClassSession.meetingUrl` may be a manual https URL, Google Meet
+(via Calendar conference), or Zoom (S2S OAuth). Meet and Zoom are XOR.
+
+Google Meet lifecycle (when `GOOGLE_MEET_*` is set):
+- **Create** — `createGoogleMeet: true` on POST/PATCH `/classes` creates a
+  Calendar event with Meet, stores `meetingUrl` + `googleCalendarEventId`, and
+  uses optional `meetingDescription` as the event description. Preflight rejects
+  unconfigured Meet / past `startAt` **before** insert. If Calendar create fails
+  **after** insert, POST returns **201** with `meetCreationFailed: true`; retry
+  via PATCH `createGoogleMeet` (do not POST another class for the same slot).
+- **Update** — PATCH `startAt` / `meetingDescription` with an existing
+  `googleCalendarEventId` syncs Calendar (best-effort).
+- **Delete** — `removeGoogleMeet` clears local Meet fields; Calendar DELETE is
+  best-effort when an event id exists. Soft-delete / `isActive: false` same.
+
+**Zoom** (when all `ZOOM_*` are set):
+- Flags `createZoom` / `removeZoom`; persist `zoomMeetingId` + `meetingUrl`.
+- POST Zoom failure after insert → **201** + `zoomCreationFailed: true`; retry PATCH.
+- When Zoom succeeds and `GOOGLE_MEET_*` is also set, Academia creates a
+  **Calendar link event** (no Hangouts Meet) via `createLinkEvent`, stores
+  `googleCalendarEventId`, and puts the Zoom URL in description/location.
+  Failure → **201** + `calendarSyncFailed: true` (Zoom kept). Retry Calendar
+  via PATCH `createZoom` (does not mint a second Zoom meeting).
+- Update/delete remote Zoom + Calendar are best-effort; local mutation wins.
+- `removeZoom` clears Zoom fields and the linked Calendar event when present.
+- Status: `GET /zoom/status` → `{ configured }` (no secrets).
+
+**UI.** Create/edit class forms expose Meet / Zoom / manual / none; options
+disabled when the matching status endpoint reports not configured. Students
+cannot create classes or meetings.
+
+---
+
+## 47. Public Spanish2Go offer pages (beyond one-page landing)
+
+**Context.** Fase 4 kept a one-page landing and folded legacy EN routes into
+anchors. Recovering the Spanish2Go commercial offer requires crawlable sections
+(profes no nativos, píldoras, mentorías, Blabla2Go, asesoría) with SEO metadata.
+
+**Decision.** Add dedicated public routes under Spanish paths; keep `/cursos` as
+the only LMS catalog (`GET /public/online-courses`, PUBLISHED only). Do not
+restore `/about|/courses|/teachers|/contact`. Do not invent unavailable copy,
+fake bookings, or auto-publish DRAFT Spanish2Go courses. Document recovered
+offer text in `_research_out/spanish2go_migration/OFERTA_COMERCIAL_PUBLICA.md`.
+
+**Consequence.** `publicRoutes` / sitemap expand; home links to section pages;
+asesoría CTA uses public mailto/tel until booking is integrated.
+
+---
+
+## 50. Online course publish readiness (LMS-03)
+
+**Context.** `publishOnlineCourse` previously set `status=PUBLISHED` with no
+structural checks, so empty courses could appear in the public catalog. PATCH
+`status=PUBLISHED` was an equivalent bypass.
+
+**Decision.** Domain gate `assertOnlineCourseReadyToPublish` runs before any
+transition to `PUBLISHED` (POST `/publish` and PATCH). Minimum rules without
+schema changes:
+
+- non-empty title and description;
+- ≥1 active module;
+- ≥1 active `PUBLISHED` lesson;
+- every active `PUBLISHED` lesson must be teachable via valid asset content,
+  active quiz with ≥1 question, or `acceptsSubmission`;
+- every active asset on those lessons must be valid for its kind
+  (TEXT body, LINK/VIDEO URL, DOCUMENT `READY`+storageKey).
+
+OPEN and LINEAR share the same rules. Failed publish does not write status and
+does not touch enrollments/progress. Messages are Spanish for admin UI.
+
+**Consequence.** Existing PUBLISHED rows are untouched until republish; drafts
+without description/structure cannot go live. Helpers/tests must seed
+description + teachable published lessons.
+
+---
+
+## 51. Online module/lesson soft-delete integrity (LMS-04)
+
+**Context.** Soft-deleting a module (`PATCH isActive: false`) did not cascade to
+lessons. Student GET lesson / assets / quiz / submissions on OPEN courses only
+checked `lesson.isActive`, so content under an inactive module remained
+reachable by UUID. Admin PATCH required an active module, so restore was
+impossible after soft-delete. Prisma uses `onDelete: Restrict`; hard-delete is
+not the product path.
+
+**Decision.** No schema change. Policy:
+
+- Soft-delete only (`isActive`); never hard-delete modules/lessons/content/
+  progress/submissions/quiz attempts.
+- Do **not** cascade-write lesson `isActive` when deactivating a module (avoids
+  losing the distinction between module hide vs individual lesson hide without
+  new columns).
+- Student-facing access requires **both** active module and active lesson
+  (`requireActiveLessonInActiveModule`); inactive → NotFound.
+- `listLessonOrderRefs` already excludes inactive modules (outline / LINEAR /
+  progress).
+- Restore = PATCH `isActive: true`. Admin PATCH allows inactive modules/lessons
+  so restore works. Restoring a module re-exposes lessons that stayed active;
+  individually deactivated lessons stay inactive.
+
+**Consequence.** OPEN and LINEAR students cannot reach soft-deleted module
+content. Historical academic rows remain. Cascade soft-delete of lessons (or
+`deactivatedByModuleId`) would need a migration — deferred unless product
+requires admin lesson lists under inactive modules to look empty.
+
+---
+
+## 52. Quiz admin upsert preserves attempts without versioning (LMS-05)
+
+**Context.** Admin UI only edited one SINGLE_CHOICE question and called
+`PUT …/quiz` which `deleteMany`’d all questions — destroying rich quizzes.
+Student answers live in `OnlineQuizAttempt.answersJson` (FK to quiz, not
+questions); scores survive question deletes but structure IDs in JSON become
+orphans and accidental wipe is unacceptable.
+
+**Decision.** No quiz versioning migration. Additive contract: optional
+question/option `id` on upsert; `attemptCount` on admin DTO.
+
+- `attemptCount === 0` → `mode: 'replace'` (full recreate, previous behavior).
+- `attemptCount > 0` → `mode: 'preserve'`: update/create by id; **reject**
+  deleting existing questions/options or changing question type. Title,
+  prompts, points, correctness, reorder, and new questions remain allowed.
+- Attempts rows are never deleted by upsert.
+
+**Consequence.** Admins can maintain live quizzes safely; structural shrink
+after first student attempt requires a future versioned-quiz design (new
+migration) if product demands it.
+
+---
+
+## 53. Payment retries after FAILED/CANCELLED (history-preserving)
+
+**Context.** `Payment.chargeId @unique` blocked a second attempt after a
+FAILED/CANCELLED checkout, leaving OPEN charges without a Pay CTA. Product
+requires retry while keeping every prior attempt, preventing double SUCCEEDED
+ledger rows, and handling late PSP webhooks when a newer retry is already
+PENDING. Partials remain out of scope.
+
+**Decision.**
+
+1. Drop the absolute unique on `payments.charge_id`. Add partial unique index
+   `payments_one_live_per_charge_uidx` on `charge_id` WHERE
+   `status IN ('PENDING','SUCCEEDED')` (migration
+   `20261116190000_payment_retry_history`).
+2. Domain still forbids partial amounts: one Charge → full-amount Payments only;
+   at most one live attempt.
+3. Checkout:
+   - PENDING → resume same Payment + same idempotency key (T1).
+   - FAILED/CANCELLED → new Payment with
+     `student-checkout:{studentId}:{chargeId}:retry:{priorPaymentId}`
+     (concurrent retries collapse on that key).
+4. `succeedPayment` recovery: a late SUCCEEDED webhook for a FAILED/CANCELLED
+   Payment may transition to SUCCEEDED only while Charge is OPEN and no sibling
+   SUCCEEDED exists; any newer PENDING sibling is CANCELLED in the same
+   transaction. Mercado Pago resolves Payment by `preference_id` when present.
+5. UI: OPEN+FAILED → «Reintentar pago»; OPEN+CANCELLED → same CTA family.
+
+**Consequence.** Attempt history is preserved; double ORIGINAL allocations are
+blocked by Charge PAID + unique live index + succeed guards. Partials and
+multi-SUCCEEDED remain forbidden. Operator risk if PSP captures money on an
+orphaned preference without a recoverable webhook is documented for ops, not
+solved by inventing a second Charge.
+
+---
+
+## 54. Three tiers: local Dev, Vercel QA, Vercel Prod (Neon); DO deferred
+
+**Decision.** Replace the earlier “hosted DEV on `dev` + DigitalOcean Prod”
+topology (#46) with:
+
+| Tier | Branch | Host | Database | `ACADEMIA_ENV` |
+| --- | --- | --- | --- | --- |
+| Dev | `dev` | Local Compose | Postgres local | `local` |
+| QA | `qa` | Vercel project `academia` | Neon QA | `qa` |
+| Prod | `main` | Vercel project `academia-prod` | Neon PROD | `production` |
+
+Git flow: `feature/* → dev → qa → main`. Both Vercel projects use Services
+(`web` + `api`) and `NODE_ENV=production` for Secure cookies. Live Stripe /
+Mercado Pago key rules apply only when `ACADEMIA_ENV=production` so QA can use
+sandbox credentials. DigitalOcean Compose + `production.yml` remain documented
+as a **future** migration when free-tier limits require it — not the current
+Prod host.
+
+**Why.** Director validation needs a stable hosted QA without blocking local
+development; Prod needs a custom domain and live providers on Vercel/Neon to
+defer DO cost until necessary.
+
+**Consequence.** Operators maintain two Neon databases and two Vercel projects.
+Never cross QA/Prod URLs or secrets. Promote user-facing work only after QA
+smoke. Fluid API continues to ship via CJS `server.cjs` bundle.
