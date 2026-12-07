@@ -7,21 +7,26 @@ network, student assignment, classes, tracking and settlements.
 `/dashboard/student/finance`). Stages 0–8 remain operable. See
 [`TODO.md`](TODO.md) and [`ROUTE-MAP.md`](ROUTE-MAP.md).
 Branching: [`docs/BRANCHING.md`](docs/BRANCHING.md)
-(`feature/*` → `dev` → `main`).
+(`feature/*` → `dev` → `qa` → `main`).
 
 ## Environments
 
-| Entorno | Rama   | Frontend     | API      | DB              |
-| ------- | ------ | ------------ | -------- | --------------- |
-| DEV     | `dev`  | Vercel Services `web` | Vercel Services `api` | Neon DEV |
-| PROD    | `main` | DigitalOcean | API PROD | PostgreSQL PROD |
+| Entorno | Rama | Host | DB | `ACADEMIA_ENV` |
+| --- | --- | --- | --- | --- |
+| Dev | `dev` | Local Compose | Postgres local | `local` |
+| QA | `qa` | Vercel `academia` | Neon QA | `qa` |
+| Prod | `main` | Vercel `academia-prod` | Neon PROD | `production` |
 
 ```text
-feature/* → PR → dev → CI + Vercel DEV → validación → PR → main → CI → DigitalOcean PROD
+feature/* → PR → dev → CI + local
+                 ↓
+            PR → qa → Vercel QA + Neon QA (director)
+                 ↓
+            PR → main → Vercel Prod + Neon PROD (custom domain)
 ```
 
-DEV never uses the PROD database; PROD never uses the DEV database. Local Docker
-Compose remains the developer loop. Details: [`docs/INFRASTRUCTURE.md`](docs/INFRASTRUCTURE.md).
+Databases and secrets never cross tiers. DigitalOcean is deferred. Details:
+[`docs/INFRASTRUCTURE.md`](docs/INFRASTRUCTURE.md).
 
 ## Stack
 
@@ -32,7 +37,7 @@ Compose remains the developer loop. Details: [`docs/INFRASTRUCTURE.md`](docs/INF
 | Database | PostgreSQL 17, Prisma 7 (versioned migrations)       |
 | Objects  | S3-compatible (MinIO development / Spaces production)|
 | Runtime  | Docker + Docker Compose, separate dev and prod       |
-| CI/CD    | GitHub Actions; Vercel Services + Neon for hosted DEV |
+| CI/CD    | GitHub Actions; Vercel Services + Neon for QA and Prod |
 | Email    | Resend (optional; in-app notifications always)       |
 | Payments | Mercado Pago (ARS) + Stripe (USD/EUR); MANUAL admin  |
 

@@ -163,7 +163,24 @@ describe('describeDatabaseUrlProblem', () => {
 
 describe('evaluateConfiguration', () => {
   const productionEnv = (overrides: Partial<Env> = {}): Env => ({
-    ...parseEnv({ ...baseEnv(), NODE_ENV: 'production' }),
+    ...parseEnv({
+      ...baseEnv(),
+      NODE_ENV: 'production',
+      ACADEMIA_ENV: 'production',
+    }),
+    ...overrides,
+  });
+
+  const qaHostedEnv = (overrides: Partial<Env> = {}): Env => ({
+    ...parseEnv({
+      ...baseEnv(),
+      NODE_ENV: 'production',
+      ACADEMIA_ENV: 'qa',
+      S3_ENDPOINT: '',
+      S3_BUCKET: '',
+      S3_ACCESS_KEY: '',
+      S3_SECRET_KEY: '',
+    }),
     ...overrides,
   });
 
@@ -211,11 +228,50 @@ describe('evaluateConfiguration', () => {
   it('allows production without S3 (materials omitted)', () => {
     const env = parseEnv({
       NODE_ENV: 'production',
+      ACADEMIA_ENV: 'production',
       DATABASE_URL: 'postgresql://user:pw@db:5432/academia_test?schema=public',
       AUTH_SECRET: VALID_SECRET,
     });
     expect(evaluateConfiguration(env)).toEqual([]);
     expect(isObjectStorageConfigured(env)).toBe(false);
+  });
+
+  it('allows Stripe test keys on hosted QA (NODE_ENV=production, ACADEMIA_ENV=qa)', () => {
+    const issues = evaluateConfiguration(
+      qaHostedEnv({
+        STRIPE_SECRET_KEY: 'sk_test_qa-example-key',
+        STRIPE_WEBHOOK_SECRET: 'whsec_qa-example',
+      }),
+    );
+    expect(issues.some((issue) => /STRIPE_SECRET_KEY must be a live/.test(issue))).toBe(
+      false,
+    );
+  });
+
+  it('allows Mercado Pago sandbox tokens on hosted QA', () => {
+    const issues = evaluateConfiguration(
+      qaHostedEnv({
+        MERCADOPAGO_ACCESS_TOKEN: 'TEST-qa-sandbox-token',
+        MERCADOPAGO_WEBHOOK_SECRET: 'mp-qa-webhook',
+      }),
+    );
+    expect(
+      issues.some((issue) => /MERCADOPAGO_ACCESS_TOKEN looks like a sandbox/.test(issue)),
+    ).toBe(false);
+  });
+
+  it('rejects Stripe test keys when ACADEMIA_ENV=production', () => {
+    const issues = evaluateConfiguration(
+      productionEnv({
+        S3_ACCESS_KEY: 'prod-spaces-access-key',
+        S3_SECRET_KEY: 'prod-spaces-secret-key-value',
+        STRIPE_SECRET_KEY: 'sk_test_should-fail',
+        STRIPE_WEBHOOK_SECRET: 'whsec_example',
+      }),
+    );
+    expect(issues.some((issue) => /STRIPE_SECRET_KEY must be a live/.test(issue))).toBe(
+      true,
+    );
   });
 
   it('flags incomplete S3 configuration', () => {

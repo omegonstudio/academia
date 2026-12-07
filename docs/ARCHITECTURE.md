@@ -33,14 +33,15 @@ Three npm workspaces: `@academia/api`, `@academia/web`, `@academia/shared`.
 
 ## Environments
 
-| Entorno | Rama   | Frontend     | API      | DB              |
-| ------- | ------ | ------------ | -------- | --------------- |
-| DEV     | `dev`  | Vercel Services `web` | Vercel Services `api` | Neon DEV |
-| PROD    | `main` | DigitalOcean | API PROD | PostgreSQL PROD |
+| Entorno | Rama | Frontend / API | DB | `ACADEMIA_ENV` |
+| --- | --- | --- | --- | --- |
+| Dev | `dev` | Local Compose | Postgres local | `local` |
+| QA | `qa` | Vercel `academia` | Neon QA | `qa` |
+| Prod | `main` | Vercel `academia-prod` | Neon PROD | `production` |
 
-Local Docker Compose (`academia-dev`) remains the developer loop. DEV never uses
-the PROD database; PROD never uses the DEV database. Details:
-`docs/INFRASTRUCTURE.md`.
+Local Docker Compose remains the developer loop. Hosted QA and Prod never share
+Neon databases or secrets. DigitalOcean is a future migration. Details:
+`docs/INFRASTRUCTURE.md`, `docs/BRANCHING.md`.
 
 ## Request flow
 
@@ -63,8 +64,8 @@ at request time, so:
 - requests are same-origin, and the session cookie needs no cross-site relaxation;
 - CORS is unnecessary in the default topology (leave `CORS_ALLOWED_ORIGINS` empty);
 - in production Compose the API publishes no host port at all;
-- on Vercel DEV, Services run `web` + `api`; `API_INTERNAL_URL` is a service
-  binding to the internal Express service (Neon is the DEV database).
+- on Vercel QA/Prod, Services run `web` + `api`; `API_INTERNAL_URL` is a service
+  binding to the internal Express service (Neon QA or Neon PROD).
 
 `CORS_ALLOWED_ORIGINS` exists for a deployment that gives the API its own
 hostname to browsers. It is empty by default. Never use `*`.

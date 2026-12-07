@@ -1213,3 +1213,31 @@ blocked by Charge PAID + unique live index + succeed guards. Partials and
 multi-SUCCEEDED remain forbidden. Operator risk if PSP captures money on an
 orphaned preference without a recoverable webhook is documented for ops, not
 solved by inventing a second Charge.
+
+---
+
+## 54. Three tiers: local Dev, Vercel QA, Vercel Prod (Neon); DO deferred
+
+**Decision.** Replace the earlier “hosted DEV on `dev` + DigitalOcean Prod”
+topology (#46) with:
+
+| Tier | Branch | Host | Database | `ACADEMIA_ENV` |
+| --- | --- | --- | --- | --- |
+| Dev | `dev` | Local Compose | Postgres local | `local` |
+| QA | `qa` | Vercel project `academia` | Neon QA | `qa` |
+| Prod | `main` | Vercel project `academia-prod` | Neon PROD | `production` |
+
+Git flow: `feature/* → dev → qa → main`. Both Vercel projects use Services
+(`web` + `api`) and `NODE_ENV=production` for Secure cookies. Live Stripe /
+Mercado Pago key rules apply only when `ACADEMIA_ENV=production` so QA can use
+sandbox credentials. DigitalOcean Compose + `production.yml` remain documented
+as a **future** migration when free-tier limits require it — not the current
+Prod host.
+
+**Why.** Director validation needs a stable hosted QA without blocking local
+development; Prod needs a custom domain and live providers on Vercel/Neon to
+defer DO cost until necessary.
+
+**Consequence.** Operators maintain two Neon databases and two Vercel projects.
+Never cross QA/Prod URLs or secrets. Promote user-facing work only after QA
+smoke. Fluid API continues to ship via CJS `server.cjs` bundle.

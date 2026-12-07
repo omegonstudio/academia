@@ -62,9 +62,12 @@ See `docs/DECISIONS.md` (1) and `docs/LAQQ-REFERENCE.md`.
 - [x] No duplicate infrastructure introduced (there was none to duplicate).
 
 ### Known limits carried forward
-- **The production *deploy* job has not been executed.** The production Compose stack itself was built and verified locally, but the SSH deployment path in `.github/workflows/production.yml` cannot be validated without a provisioned DigitalOcean (or other) server, GitHub Secrets and a DNS name. First real deploy must be treated as a rehearsal: confirm the server prerequisites in `docs/INFRASTRUCTURE.md`, then watch the health gate.
-- [x] Hosted DEV: Vercel Services (`web` + `api`) + Neon; `vercel.json` binding for `API_INTERNAL_URL`; S3 optional on hosted DEV. Operator checklist in `docs/DEPLOY-CHECKLIST.md`.
-- [x] Hosted DEV smoke (2026-12-07): Neon migrate deploy; Production env (AUTH/DB/bootstrap); Fluid API via CJS `server.cjs` bundle (`apps/api/scripts/build-vercel-bundle.mjs`); `/api/health` ok; Director login + session cookie on `https://academia-sigma-virid.vercel.app`. SSO protection disabled for shareable demo.
+- [x] Three-tier hosting: local Dev (`dev`) / Vercel QA (`qa` + Neon QA) / Vercel Prod (`main` + Neon PROD). DigitalOcean Compose deferred (`docs/DECISIONS.md` #54).
+- [x] `ACADEMIA_ENV` (`local` | `qa` | `production`) — live payment-key rules only when `production`.
+- [x] Fluid API CJS entry (`server.cjs` + `build-vercel-bundle.mjs`); `.vercelignore` excludes stale `apps/api/dist`.
+- [x] Hosted smoke (2026-12-07): QA URL `https://academia-sigma-virid.vercel.app` — health + Director/SuperAdmin login.
+- [ ] Vercel Prod project `academia-prod` + Neon PROD + custom domain + live Resend/MP/Stripe (operator secrets).
+- [ ] DigitalOcean Prod migration when free-tier limits require it (workflow `production.yml` retained).
 - Login throttle is per-process; needs a shared store before multiple API replicas (Stage 9).
 - Design tokens remain provisional; brand lockup uses Spanish2Go spiral + wordmark (`apps/web/public/brand/`, `BrandMark`).
 - TLS termination is expected from a reverse proxy in front of the stack; not in the Compose file.
@@ -588,7 +591,7 @@ Backups, recovery procedure, healthchecks, structured logging, CI/CD and the
 SEO/accessibility baselines already exist. This stage deepens them.
 
 ### Done (go-live slice)
-- [x] Hosted DEV/PROD env separation documented (Vercel Services + Neon DEV; DigitalOcean PROD).
+- [x] Hosted Dev/QA/Prod env separation documented (local Compose; Vercel QA+Neon QA; Vercel Prod+Neon PROD; DO deferred).
 - [x] Notifications: in-app + Resend email on user create, teacher assignment, class meeting link.
 - [x] Live payment providers (Mercado Pago Preference + Stripe Checkout Session) when credentials set; stubs otherwise.
 - [x] Mercado Pago native webhooks: signature + GET `/v1/payments/{id}` before ledger update; production requires `MERCADOPAGO_WEBHOOK_SECRET` when token is set.
@@ -681,11 +684,10 @@ Plan de ejecución: ramas cortas → PR → `dev` solo con CI/tests verdes
 - [ ] **[FINANZAS][P2]** Checkout pago LMS online courses + grant on `succeedPayment`
       (ya en Post-MVP / known limits arriba).
 
-- [ ] **[SEC][P1]** Hosted DEV Vercel: env sin prefijo `academia_dev_`; no importar `.env`
-      local; `API_INTERNAL_URL` solo via binding; rotar secretos expuestos en chats.
-  - Tipo: Seguridad / Ops (out of band).
+- [x] **[SEC][P1]** Hosted Vercel: `API_INTERNAL_URL` solo via binding; `.vercelignore` excluye `.env` y `apps/api/dist`; Neon vars sin depender del prefijo `academia_dev_*` en Production (mapear a `DATABASE_URL`).
+  - Tipo: Seguridad / Ops.
 
-- [ ] **[DOCS][P3]** Promote estable `dev` → `main` tras merge de split 40–90 + smoke.
+- [ ] **[DOCS][P3]** Promote estable `qa` → `main` tras validación director en QA.
   - Tipo: Proceso.
 
 ### Criterio de merge por rama

@@ -2,20 +2,28 @@
 
 ## Environments
 
-Two **hosted** environments, plus a local Compose loop. Never mix them.
+Three tiers: local Dev, hosted QA, hosted Prod. Never mix databases or secrets.
 
-| Entorno | Rama   | Frontend     | API                    | DB              | Storage              |
-| ------- | ------ | ------------ | ---------------------- | --------------- | -------------------- |
-| DEV     | `dev`  | Vercel Services `web` | Vercel Services `api` (Fluid) | Neon DEV        | optional / omit for demos; else bucket DEV |
-| PROD    | `main` | DigitalOcean | API PROD (Compose)     | PostgreSQL PROD | bucket/prefix PROD   |
+| Entorno | Rama | Frontend / API | DB | `ACADEMIA_ENV` | Integrations |
+| --- | --- | --- | --- | --- | --- |
+| Dev | `dev` + `feature/*` | Local Compose | Postgres local | `local` | stubs / local sandbox |
+| QA | `qa` | Vercel project `academia` (Services web+api) | Neon **QA** | `qa` | Resend/MP/Stripe **test**, Meet/Zoom test |
+| Prod | `main` | Vercel project `academia-prod` + custom domain | Neon **PROD** | `production` | Resend/MP/Stripe/Meet/Zoom **live** |
 
 ```text
-DEV never uses DB PROD
-PROD never uses DB DEV
+Local ≠ Neon QA ≠ Neon PROD
+feature/* → dev → qa → main
 ```
 
+`NODE_ENV=production` on both Vercel projects (Secure cookies). Tier is
+`ACADEMIA_ENV` (`local` | `qa` | `production`). Live payment-key rules apply
+only when `ACADEMIA_ENV=production`.
+
+DigitalOcean Compose remains a **future** migration when free-tier Vercel/Neon
+is no longer enough — not the current Prod host.
+
 Secrets, payment credentials, JWT/session secrets, storage keys, and internal
-URLs are likewise environment-specific. Do not promote a DEV value into PROD.
+URLs are environment-specific. Do not promote a QA value into Prod.
 
 ### Local Compose (developer machine)
 
@@ -182,9 +190,9 @@ into the client bundle, so canonicals, Open Graph URLs, `robots.txt` and
 `API_INTERNAL_URL` as a build arg for image parity; only the runtime value is
 required for the proxy).
 
-### Vercel DEV (Services: web + API + Neon)
+### Vercel QA + Prod (Services: web + API + Neon)
 
-Architecture for branch `dev` (see decision #46):
+Architecture (see decisions #46 / #54):
 
 ```text
 Browser → Vercel service `web` (Next)
@@ -193,43 +201,46 @@ Browser → Vercel service `web` (Next)
           API_INTERNAL_URL (service binding) → service `api` (Express / Fluid)
                                                   │
                                                   ▼
-                                               Neon Postgres DEV
+                                               Neon (QA or PROD project)
 ```
 
 Root [`vercel.json`](../vercel.json) defines both services. Public rewrites
 send all browser traffic to `web` only; `api` stays internal via the binding.
-Production remains Compose on DigitalOcean from `main` (provision later).
+The API Fluid entry is the CJS bundle written to `apps/api/server.cjs` by
+`apps/api/scripts/build-vercel-bundle.mjs` (ESM sources cannot be the Fluid
+entrypoint as-is).
 
 #### Vercel project settings (monorepo)
 
-| Setting            | Value |
-| ------------------ | ----- |
-| Root Directory     | *(empty — repo root)* |
-| Config             | `vercel.json` Services (`web` + `api`) |
-| Production Branch  | `dev` |
-| Node.js            | 22 (matches `engines` / `.nvmrc`) |
+| Setting | QA (`academia`) | Prod (`academia-prod`) |
+| --- | --- | --- |
+| Root Directory | *(empty)* | *(empty)* |
+| Config | `vercel.json` Services | same |
+| Production Branch | `qa` | `main` |
+| Node.js | 22 | 22 |
+| Neon | QA database | **separate** PROD database |
 
-Do **not** point this Vercel project at `main` as the production DigitalOcean
-path. Do **not** set Root Directory to `apps/web` when using Services.
+Do **not** set Root Directory to `apps/web` when using Services.
 
-#### Environment variables on Vercel (hosted DEV)
+#### Environment variables (both projects)
 
 | Variable | Service | Notes |
 | --- | --- | --- |
-| `NEXT_PUBLIC_APP_URL` | web | Canonical DEV URL. Rebuild after change. |
+| `NEXT_PUBLIC_APP_URL` | web | Canonical URL for that tier. Rebuild after change. |
 | `API_INTERNAL_URL` | web | **Injected by binding** — do not set manually. |
-| `DATABASE_URL` | api | Neon **pooled** (`-pooler`). |
-| `DATABASE_URL_UNPOOLED` | api | Neon **direct** (migrations / `prisma migrate deploy`). |
-| `AUTH_SECRET` | api | `openssl rand -base64 48` (not the `.env.example` sample). |
-| `NODE_ENV` | api | `production` for `Secure` session cookies behind HTTPS. |
-| `SUPERADMIN_*` / `DIRECTOR_*` | api | Bootstrap passwords (≥12 chars) when you want accounts provisioned on cold start. |
-| `LOAD_SEED_DATA` | api | Must be `false` when `NODE_ENV=production`. |
+| `DATABASE_URL` | api | Neon **pooled** (`-pooler`) for that tier only. |
+| `DATABASE_URL_UNPOOLED` | api | Neon **direct** (`prisma migrate deploy`). |
+| `AUTH_SECRET` | api | Per-tier `openssl rand -base64 48`. |
+| `NODE_ENV` | api | `production` (Secure cookies). |
+| `ACADEMIA_ENV` | api | `qa` or `production`. |
+| `SUPERADMIN_*` / `DIRECTOR_*` | api | Bootstrap when set (≥12 chars). |
+| `LOAD_SEED_DATA` | api | `false`. |
 | `APP_PUBLIC_URL` | api | Same origin as `NEXT_PUBLIC_APP_URL`. |
 | `ACADEMY_TIMEZONE` | api | Default `America/Argentina/Buenos_Aires`. |
-| `S3_*` | api | **Omit** for demos without materials; set together when Spaces/S3 DEV is ready. |
+| `S3_*` | api | Omit until materials bucket for that tier exists. |
+| Payments / Resend / Meet / Zoom | api | **Test** on QA; **live** on Prod. |
 
-Operator checklist: [`docs/DEPLOY-CHECKLIST.md`](DEPLOY-CHECKLIST.md) (Vercel DEV
-section). Production DigitalOcean gate remains in the same file.
+Operator checklist: [`docs/DEPLOY-CHECKLIST.md`](DEPLOY-CHECKLIST.md).
 
 ### Notifications + payments env (API host)
 

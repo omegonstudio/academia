@@ -67,8 +67,19 @@ export function describeDatabaseUrlProblem(raw: string): string | null {
   return null;
 }
 
+/**
+ * Deployment tier (independent of NODE_ENV).
+ *
+ * Vercel QA and Prod both use NODE_ENV=production for Secure cookies. Payment
+ * live-key rules apply only when ACADEMIA_ENV=production so QA can use sandbox
+ * Stripe / Mercado Pago credentials.
+ */
+export const ACADEMIA_ENVS = ['local', 'qa', 'production'] as const;
+export type AcademiaEnv = (typeof ACADEMIA_ENVS)[number];
+
 export const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  ACADEMIA_ENV: z.enum(ACADEMIA_ENVS).default('local'),
   LOG_LEVEL: z
     .enum(['trace', 'debug', 'info', 'warn', 'error', 'fatal'])
     .default('info'),
@@ -294,6 +305,7 @@ export function evaluateConfiguration(env: Env): string[] {
     );
   }
 
+  // Hardening for any hosted HTTPS runtime (QA + Prod use NODE_ENV=production).
   if (env.NODE_ENV === 'production') {
     if (REJECTED_PRODUCTION_SECRETS.has(env.AUTH_SECRET)) {
       issues.push('AUTH_SECRET still holds the development sample value');
@@ -309,21 +321,6 @@ export function evaluateConfiguration(env: Env): string[] {
       issues.push('S3 credentials still hold development sample values');
     }
     if (
-      env.STRIPE_SECRET_KEY.length > 0 &&
-      (env.STRIPE_SECRET_KEY.startsWith('sk_test_') ||
-        env.STRIPE_SECRET_KEY.includes('stub'))
-    ) {
-      issues.push('STRIPE_SECRET_KEY must be a live key in production');
-    }
-    if (
-      env.MERCADOPAGO_ACCESS_TOKEN.length > 0 &&
-      /TEST|sandbox|stub/i.test(env.MERCADOPAGO_ACCESS_TOKEN)
-    ) {
-      issues.push(
-        'MERCADOPAGO_ACCESS_TOKEN looks like a sandbox/test token in production',
-      );
-    }
-    if (
       env.MERCADOPAGO_ACCESS_TOKEN.length > 0 &&
       env.MERCADOPAGO_WEBHOOK_SECRET.length === 0
     ) {
@@ -337,6 +334,25 @@ export function evaluateConfiguration(env: Env): string[] {
     ) {
       issues.push(
         'STRIPE_WEBHOOK_SECRET is required when Stripe is enabled in production',
+      );
+    }
+  }
+
+  // Live payment credentials — Prod tier only (QA may use sandbox with NODE_ENV=production).
+  if (env.ACADEMIA_ENV === 'production') {
+    if (
+      env.STRIPE_SECRET_KEY.length > 0 &&
+      (env.STRIPE_SECRET_KEY.startsWith('sk_test_') ||
+        env.STRIPE_SECRET_KEY.includes('stub'))
+    ) {
+      issues.push('STRIPE_SECRET_KEY must be a live key in production');
+    }
+    if (
+      env.MERCADOPAGO_ACCESS_TOKEN.length > 0 &&
+      /TEST|sandbox|stub/i.test(env.MERCADOPAGO_ACCESS_TOKEN)
+    ) {
+      issues.push(
+        'MERCADOPAGO_ACCESS_TOKEN looks like a sandbox/test token in production',
       );
     }
   }

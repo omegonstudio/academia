@@ -6,25 +6,28 @@ Definitive Git workflow for this repository.
 
 | Branch | Role |
 | --- | --- |
-| `main` | Production-ready history only. **Never commit directly.** Updated only by PR from `dev` when a Stage (or an explicit slice) is ready to promote. Deploy target: DigitalOcean PROD (future). |
-| `dev` | Integration branch. All Stage work lands here first. Hosted DEV on Vercel Services (web + API) + Neon. Day-to-day base for feature branches. |
-| `feature/stage-N-<slug>` | Short-lived work branches cut from `dev`. Open PRs into `dev`, not into `main`. |
+| `main` | Production-ready history only. **Never commit directly.** Updated only by PR from `qa` when a validated slice is ready to promote. Deploy target: **Vercel Prod** (`academia-prod`) + Neon PROD. |
+| `qa` | Hosted QA. Director validation on Vercel (`academia`) + Neon QA. Updated by PR from `dev`. |
+| `dev` | Integration branch for day-to-day development. Local Compose loop. Base for `feature/*`. |
+| `feature/stage-N-<slug>` | Short-lived work branches cut from `dev`. Open PRs into `dev`, not into `qa`/`main`. |
 
 ```text
-feature/*  →  (PR)  →  dev  →  CI + Vercel DEV  →  validation
+feature/*  →  (PR)  →  dev  →  CI + local Compose
                               ↓
-                         (PR)  →  main  →  CI  →  DigitalOcean PROD
+                         (PR)  →  qa  →  CI + Vercel QA + Neon QA
+                              ↓
+                         (PR)  →  main  →  CI + Vercel Prod + Neon PROD
 ```
 
 ## Rules
 
-1. **Do not push product work to `main`.** Use a PR `dev` → `main`.
-2. **Do not open Stage PRs against `main`.** Target `dev`.
+1. **Do not push product work to `main` or `qa`.** Use PRs: `dev` → `qa` → `main`.
+2. **Do not open Stage PRs against `main` or `qa`.** Target `dev`.
 3. Cut every new Stage increment from the tip of `dev`.
 4. Keep `ROUTE-MAP.md`, `TODO.md`, and `docs/DECISIONS.md` in sync on every PR into `dev`.
-5. Prefer one Stage (or one Stage slice) per promotion `dev` → `main`.
-6. **DEV never uses the PROD database** (and the reverse). Hosted secrets are
-   environment-specific — see `docs/INFRASTRUCTURE.md`.
+5. Prefer one Stage (or one Stage slice) per promotion `qa` → `main`.
+6. **Environments never share databases or secrets.** Local ≠ Neon QA ≠ Neon PROD.
+7. Hosted tier is selected with `ACADEMIA_ENV` (`local` | `qa` | `production`) — independent of `NODE_ENV`.
 
 ## Merge gates (feature → `dev`)
 
@@ -38,8 +41,19 @@ Merge a PR into `dev` only when **all** of the following hold:
 
 Do **not** merge WIP. Prefer a follow-up branch over a half-feature on `dev`.
 
-Promote `dev` → `main` only when the integrated slice is stable (auth + finance
-API/UI or equivalent smoke), not after every micro-branch.
+## Merge gates (`dev` → `qa`)
+
+1. CI green on the PR.
+2. Slice is demoable for the director (no half-broken primary flows).
+3. Docs for any env/ops change are updated.
+4. After merge: Vercel QA redeploys; smoke `/api/health` + login on the QA URL.
+
+## Merge gates (`qa` → `main`)
+
+1. Director (or operator) validated the slice on QA when the change is user-facing.
+2. CI green.
+3. No QA-only secrets or Neon QA URLs in the diff.
+4. After merge: Vercel Prod redeploys; smoke health + login; payment/email providers only if intentionally enabled with **live** credentials.
 
 ## Historical branch (do not use)
 
@@ -49,8 +63,6 @@ Stage 2 before `dev` existed. It remains on the remote as history only.
 - Do **not** open new PRs from it.
 - Do **not** merge new work into it.
 - Do **not** continue Stage work on it.
-
-New work starts from `dev` (or from a `feature/stage-N-*` branch based on `dev`).
 
 ## Naming
 
