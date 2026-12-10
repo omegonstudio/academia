@@ -3,6 +3,7 @@ import {
   isCourseServiceType,
   teacherAttendanceListQuerySchema,
   zonedLocalDateTimeToUtc,
+  type AcademyPercentage,
   type MaterialListResponse,
   type TeacherAttendanceListResponse,
   type TeacherHubStudentListResponse,
@@ -37,6 +38,7 @@ export interface TeacherHubDependencies {
   materials: MaterialStore;
   attendances: AttendanceStore;
   academy: AcademyBusinessConfig;
+  getGlobalAcademyPercentage: () => Promise<AcademyPercentage>;
 }
 
 /**
@@ -50,6 +52,7 @@ export function createTeacherHubRouter({
   materials,
   attendances,
   academy,
+  getGlobalAcademyPercentage,
 }: TeacherHubDependencies): Router {
   const router = Router();
 
@@ -69,7 +72,10 @@ export function createTeacherHubRouter({
       try {
         const user = req.user!;
         const record = await requireTeacher(user.id, user.role);
-        const body: TeacherResponse = { teacher: toTeacherDto(record) };
+        const global = await getGlobalAcademyPercentage();
+        const body: TeacherResponse = {
+          teacher: toTeacherDto(record, global),
+        };
         res.status(200).json(body);
       } catch (error) {
         if (error instanceof TeacherNotFoundError) {

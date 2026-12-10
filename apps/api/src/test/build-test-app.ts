@@ -14,6 +14,8 @@ import type {
 } from '../domain/authorization/permission-change-audit.js';
 import { createInMemoryStudentStore } from '../domain/students/in-memory-student-store.js';
 import type { InMemoryStudentStore } from '../domain/students/in-memory-student-store.js';
+import { createInMemoryAdministrativeStore } from '../domain/administratives/in-memory-administrative-store.js';
+import type { InMemoryAdministrativeStore } from '../domain/administratives/in-memory-administrative-store.js';
 import { createInMemoryTeacherStore } from '../domain/teachers/in-memory-teacher-store.js';
 import type { InMemoryTeacherStore } from '../domain/teachers/in-memory-teacher-store.js';
 import { createInMemoryTeacherAssignmentStore } from '../domain/assignments/in-memory-assignment-store.js';
@@ -40,6 +42,7 @@ import { createInMemoryMaterialStore } from '../domain/materials/in-memory-mater
 import type { InMemoryMaterialStore } from '../domain/materials/in-memory-material-store.js';
 import { createInMemoryOnlineCourseStore } from '../domain/online-courses/in-memory-online-course-store.js';
 import type { InMemoryOnlineCourseStore } from '../domain/online-courses/in-memory-online-course-store.js';
+import { getOrCreateFinanceSettings } from '../domain/finance/finance-settings-service.js';
 import { createInMemoryFinanceStore } from '../domain/finance/in-memory-finance-store.js';
 import { createInMemoryPaymentSubmissionStore } from '../domain/finance/in-memory-payment-submission-store.js';
 import type { InMemoryFinanceStore } from '../domain/finance/in-memory-finance-store.js';
@@ -109,6 +112,7 @@ export interface TestApp {
   users: InMemoryUserRepository;
   directors: InMemoryRoleProvisionStore;
   administratives: InMemoryRoleProvisionStore;
+  administrativeProfiles: InMemoryAdministrativeStore;
   teachers: InMemoryRoleProvisionStore;
   students: InMemoryRoleProvisionStore;
   studentRegistry: InMemoryStudentStore;
@@ -296,6 +300,7 @@ export async function buildTestApp({
   const users = createInMemoryUserRepository();
   const directors = createInMemoryRoleProvisionStore(users, 'DIRECTOR');
   const administratives = createInMemoryRoleProvisionStore(users, 'ADMINISTRATIVE');
+  const administrativeProfiles = createInMemoryAdministrativeStore();
   const teachers = createInMemoryRoleProvisionStore(users, 'TEACHER');
   const students = createInMemoryRoleProvisionStore(users, 'STUDENT');
   const administrativePermissions = createInMemoryAdministrativePermissionStore();
@@ -573,6 +578,7 @@ export async function buildTestApp({
     administratives: {
       authenticate: authOptions,
       administratives,
+      administrativeProfiles,
       permissionGrants,
     },
     teachers: {
@@ -615,11 +621,15 @@ export async function buildTestApp({
       materials,
       attendances,
       academy: { businessTimezone: DEFAULT_ACADEMY_TIMEZONE },
+      getGlobalAcademyPercentage: async () =>
+        (await getOrCreateFinanceSettings(finance)).academyPercentage,
     },
     teacherRegistry: {
       authenticate: authOptions,
       teachers: teacherRegistry,
       permissionGrants,
+      getGlobalAcademyPercentage: async () =>
+        (await getOrCreateFinanceSettings(finance)).academyPercentage,
     },
     studentTeacherAssignment: {
       authenticate: authOptions,
@@ -714,6 +724,7 @@ export async function buildTestApp({
     users,
     directors,
     administratives,
+    administrativeProfiles,
     teachers,
     students,
     studentRegistry,

@@ -20,6 +20,7 @@ function createStore(overrides: Partial<TeacherStore> = {}): TeacherStore {
       lastName: input.lastName,
       level: input.level,
       availability: input.availability,
+      academyPercentageOverride: input.academyPercentageOverride,
       isActive: input.isActive,
       createdAt: new Date('2026-01-01T00:00:00.000Z'),
       updatedAt: new Date('2026-01-01T00:00:00.000Z'),
@@ -52,13 +53,37 @@ describe('createTeacher', () => {
         level: 'C1',
       },
       hashPassword,
+      40,
     );
 
     expect(hashPassword).toHaveBeenCalled();
     expect(store.createWithNewUser).toHaveBeenCalled();
     expect(teacher.email).toBe('eva@academia.test');
     expect(teacher.availability).toBe('AVAILABLE');
+    expect(teacher.academyPercentageOverride).toBeNull();
+    expect(teacher.effectiveAcademyPercentage).toBe(40);
+    expect(teacher.effectiveTeacherPercentage).toBe(60);
     expect(teacher).not.toHaveProperty('passwordHash');
+  });
+
+  it('applies academyPercentageOverride when creating', async () => {
+    const store = createStore();
+    const teacher = await createTeacher(
+      store,
+      {
+        email: 'eva@academia.test',
+        password: 'teacher-password-12',
+        firstName: 'Eva',
+        lastName: 'Ruiz',
+        level: 'C1',
+        academyPercentageOverride: 20,
+      },
+      vi.fn(async () => 'hashed'),
+      40,
+    );
+    expect(teacher.academyPercentageOverride).toBe(20);
+    expect(teacher.effectiveAcademyPercentage).toBe(20);
+    expect(teacher.effectiveTeacherPercentage).toBe(80);
   });
 
   it('requires password for a brand-new account', async () => {
@@ -74,6 +99,7 @@ describe('createTeacher', () => {
           level: 'C1',
         },
         vi.fn(async () => 'hashed'),
+        40,
       ),
     ).rejects.toBeInstanceOf(TeacherValidationError);
   });
@@ -99,6 +125,7 @@ describe('createTeacher', () => {
           level: 'C1',
         },
         vi.fn(async () => 'hashed'),
+        40,
       ),
     ).rejects.toBeInstanceOf(TeacherConflictError);
   });

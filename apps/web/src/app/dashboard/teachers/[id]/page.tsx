@@ -5,12 +5,14 @@ import { use, useCallback, useEffect, useState } from 'react'
 import { notFound } from 'next/navigation'
 import { ArrowLeft, Edit3 } from 'lucide-react'
 import type {
+  FrozenAcademyPercentage,
   Teacher,
   TeacherAvailability,
   TeacherLevel,
 } from '@academia/shared'
 import { TEACHER_AVAILABILITIES, TEACHER_LEVELS } from '@academia/shared'
 import { DashboardShell, PageHeader } from '@/components/dashboard-shell'
+import { useSessionUser } from '@/components/session-provider'
 import {
   Alert,
   Badge,
@@ -29,6 +31,13 @@ import {
   teacherAvailabilityLabels,
   updateTeacherBrowser,
 } from '@/lib/api-browser'
+import { canEditCompensationUi } from '@/lib/stage1-identity'
+import {
+  formatSplitPair,
+  overrideSelectValue,
+  parseOverrideSelectValue,
+  teacherOverridePercentageOptions,
+} from '@/lib/teacher-compensation'
 
 function availabilityTone(
   availability: TeacherAvailability,
@@ -44,6 +53,8 @@ export default function TeacherDetailPage({
   params: Promise<{ id: string }>
 }) {
   const { id } = use(params)
+  const user = useSessionUser()
+  const canEditCompensation = canEditCompensationUi(user.role)
   const [teacher, setTeacher] = useState<Teacher | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -55,6 +66,7 @@ export default function TeacherDetailPage({
     lastName: '',
     level: 'A1' as TeacherLevel,
     availability: 'AVAILABLE' as TeacherAvailability,
+    academyPercentageOverride: null as FrozenAcademyPercentage | null,
   })
 
   const load = useCallback(async () => {
@@ -76,6 +88,7 @@ export default function TeacherDetailPage({
       lastName: result.data.lastName,
       level: result.data.level,
       availability: result.data.availability,
+      academyPercentageOverride: result.data.academyPercentageOverride,
     })
   }, [id])
 
@@ -96,6 +109,9 @@ export default function TeacherDetailPage({
       lastName: editForm.lastName,
       level: editForm.level,
       availability: editForm.availability,
+      ...(canEditCompensation
+        ? { academyPercentageOverride: editForm.academyPercentageOverride }
+        : {}),
     })
     setSaving(false)
     if (!result.ok) {
@@ -201,6 +217,17 @@ export default function TeacherDetailPage({
                     </Badge>
                   </div>
                 </div>
+                <div className="sm:col-span-2">
+                  <p className="text-xs text-muted-foreground">
+                    Reparto efectivo
+                  </p>
+                  <p className="mt-2 text-sm font-medium">
+                    {formatSplitPair(teacher.effectiveAcademyPercentage)}
+                    {teacher.academyPercentageOverride == null
+                      ? ' (config. academia)'
+                      : ' (especial de este docente)'}
+                  </p>
+                </div>
               </div>
               <p className="mt-3 text-sm text-muted-foreground">
                 La disponibilidad se mantiene separada del estado activo del
@@ -291,6 +318,35 @@ export default function TeacherDetailPage({
                     ))}
                   </Select>
                 </Field>
+                {canEditCompensation ? (
+                  <Field
+                    label="Reparto academia / profesor"
+                    htmlFor="teacher-edit-split"
+                    hint="Vacío = % global de la academia. Los cobros ya congelados no cambian."
+                  >
+                    <Select
+                      id="teacher-edit-split"
+                      value={overrideSelectValue(
+                        editForm.academyPercentageOverride,
+                      )}
+                      onChange={(event) =>
+                        setEditForm((current) => ({
+                          ...current,
+                          academyPercentageOverride: parseOverrideSelectValue(
+                            event.target.value,
+                          ),
+                        }))
+                      }
+                    >
+                      <option value="">Usar % de la academia</option>
+                      {teacherOverridePercentageOptions().map((pct) => (
+                        <option key={pct} value={pct}>
+                          {formatSplitPair(pct)}
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
+                ) : null}
               </div>
               <Button
                 className="mt-5"

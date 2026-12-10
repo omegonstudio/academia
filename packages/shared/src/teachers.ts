@@ -1,4 +1,8 @@
 import { z } from 'zod';
+import {
+  frozenAcademyPercentageSchema,
+  type FrozenAcademyPercentage,
+} from './finance.js';
 import { STUDENT_LEVELS, studentLevelSchema } from './students.js';
 
 /** Teaching level uses the same CEFR scale as student placement. */
@@ -26,6 +30,7 @@ const emailSchema = z
 
 /**
  * Public teacher record. Never includes password hashes or other User secrets.
+ * effective* are derived server-side from override ?? academy global (#55).
  */
 export const teacherSchema = z.object({
   id: z.string().uuid(),
@@ -36,6 +41,10 @@ export const teacherSchema = z.object({
   level: teacherLevelSchema,
   availability: teacherAvailabilitySchema,
   isActive: z.boolean(),
+  /** null = use academy-wide finance settings. */
+  academyPercentageOverride: frozenAcademyPercentageSchema.nullable(),
+  effectiveAcademyPercentage: frozenAcademyPercentageSchema,
+  effectiveTeacherPercentage: z.number().int().positive(),
   createdAt: z.string().datetime(),
   updatedAt: z.string().datetime(),
 });
@@ -66,6 +75,7 @@ export const createTeacherRequestSchema = z.object({
   level: teacherLevelSchema,
   availability: teacherAvailabilitySchema.optional(),
   isActive: z.boolean().optional(),
+  academyPercentageOverride: frozenAcademyPercentageSchema.nullable().optional(),
 });
 
 export type CreateTeacherRequest = z.infer<typeof createTeacherRequestSchema>;
@@ -77,6 +87,8 @@ export const updateTeacherRequestSchema = z
     level: teacherLevelSchema.optional(),
     availability: teacherAvailabilitySchema.optional(),
     isActive: z.boolean().optional(),
+    /** Explicit null clears override (back to academy global). */
+    academyPercentageOverride: frozenAcademyPercentageSchema.nullable().optional(),
   })
   .refine(
     (value) =>
@@ -84,8 +96,11 @@ export const updateTeacherRequestSchema = z
       value.lastName !== undefined ||
       value.level !== undefined ||
       value.availability !== undefined ||
-      value.isActive !== undefined,
+      value.isActive !== undefined ||
+      value.academyPercentageOverride !== undefined,
     { message: 'At least one field is required.' },
   );
 
 export type UpdateTeacherRequest = z.infer<typeof updateTeacherRequestSchema>;
+
+export type TeacherAcademyPercentageOverride = FrozenAcademyPercentage | null;

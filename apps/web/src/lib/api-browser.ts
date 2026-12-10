@@ -78,7 +78,10 @@ import {
   approvePaymentSubmissionRequestSchema,
   reviewPaymentSubmissionRequestSchema,
   permissionMutationResponseSchema,
-  provisionAdministrativeRequestSchema,
+  administrativeListResponseSchema,
+  administrativeResponseSchema,
+  createAdministrativeRequestSchema,
+  updateAdministrativeRequestSchema,
   publicOnlineCourseListResponseSchema,
   publicOnlineCourseResponseSchema,
   refundResponseSchema,
@@ -181,7 +184,9 @@ import {
   type Payment,
   type PaymentListQuery,
   type PermissionRef,
-  type ProvisionAdministrativeRequest,
+  type Administrative,
+  type CreateAdministrativeRequest,
+  type UpdateAdministrativeRequest,
   type PublicOnlineCourse,
   type PublicOnlineCourseListResponse,
   type Refund,
@@ -3639,15 +3644,15 @@ export async function listFinanceSubmissionEventsBrowser(
 }
 
 export async function provisionAdministrativeBrowser(
-  body: ProvisionAdministrativeRequest,
-): Promise<BrowserApiResult<SessionUser>> {
-  const validated = provisionAdministrativeRequestSchema.safeParse(body);
+  body: CreateAdministrativeRequest,
+): Promise<BrowserApiResult<Administrative>> {
+  const validated = createAdministrativeRequestSchema.safeParse(body);
   if (!validated.success) {
     return {
       ok: false,
       status: 400,
       message:
-        'Revisá email, contraseña (mín. 12 caracteres) y nombre opcional.',
+        'Revisá email, contraseña (mín. 12 caracteres), nombre y salario opcional.',
     };
   }
   try {
@@ -3665,7 +3670,7 @@ export async function provisionAdministrativeBrowser(
         ),
       };
     }
-    const parsed = sessionResponseSchema.safeParse(await response.json());
+    const parsed = administrativeResponseSchema.safeParse(await response.json());
     if (!parsed.success) {
       return {
         ok: false,
@@ -3673,7 +3678,117 @@ export async function provisionAdministrativeBrowser(
         message: 'Respuesta inválida del servidor.',
       };
     }
-    return { ok: true, data: parsed.data.user };
+    return { ok: true, data: parsed.data.administrative };
+  } catch {
+    return {
+      ok: false,
+      status: 503,
+      message: 'No pudimos conectar con el servidor.',
+    };
+  }
+}
+
+export async function listAdministrativesBrowser(): Promise<
+  BrowserApiResult<Administrative[]>
+> {
+  try {
+    const response = await browserFetch('/administratives');
+    if (!response.ok) {
+      return {
+        ok: false,
+        status: response.status,
+        message: identityMutationErrorMessage(response.status, 'administrative'),
+      };
+    }
+    const parsed = administrativeListResponseSchema.safeParse(
+      await response.json(),
+    );
+    if (!parsed.success) {
+      return {
+        ok: false,
+        status: 500,
+        message: 'Respuesta inválida del servidor.',
+      };
+    }
+    return { ok: true, data: parsed.data.administratives };
+  } catch {
+    return {
+      ok: false,
+      status: 503,
+      message: 'No pudimos conectar con el servidor.',
+    };
+  }
+}
+
+export async function getAdministrativeBrowser(
+  id: string,
+): Promise<BrowserApiResult<Administrative>> {
+  try {
+    const response = await browserFetch(`/administratives/${id}`);
+    if (!response.ok) {
+      return {
+        ok: false,
+        status: response.status,
+        message:
+          response.status === 404
+            ? 'Administrativo no encontrado.'
+            : identityMutationErrorMessage(response.status, 'administrative'),
+      };
+    }
+    const parsed = administrativeResponseSchema.safeParse(await response.json());
+    if (!parsed.success) {
+      return {
+        ok: false,
+        status: 500,
+        message: 'Respuesta inválida del servidor.',
+      };
+    }
+    return { ok: true, data: parsed.data.administrative };
+  } catch {
+    return {
+      ok: false,
+      status: 503,
+      message: 'No pudimos conectar con el servidor.',
+    };
+  }
+}
+
+export async function updateAdministrativeBrowser(
+  id: string,
+  body: UpdateAdministrativeRequest,
+): Promise<BrowserApiResult<Administrative>> {
+  const validated = updateAdministrativeRequestSchema.safeParse(body);
+  if (!validated.success) {
+    return {
+      ok: false,
+      status: 400,
+      message: 'Revisá los datos del administrativo.',
+    };
+  }
+  try {
+    const response = await browserFetch(`/administratives/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(validated.data),
+    });
+    if (!response.ok) {
+      return {
+        ok: false,
+        status: response.status,
+        message: identityMutationErrorMessage(
+          response.status,
+          'administrative',
+        ),
+      };
+    }
+    const parsed = administrativeResponseSchema.safeParse(await response.json());
+    if (!parsed.success) {
+      return {
+        ok: false,
+        status: 500,
+        message: 'Respuesta inválida del servidor.',
+      };
+    }
+    return { ok: true, data: parsed.data.administrative };
   } catch {
     return {
       ok: false,

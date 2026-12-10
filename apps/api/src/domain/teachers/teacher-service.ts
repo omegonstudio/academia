@@ -1,9 +1,16 @@
 import type {
+  AcademyPercentage,
   CreateTeacherRequest,
+  FrozenAcademyPercentage,
   Teacher,
   TeacherAvailability,
   TeacherLevel,
   UpdateTeacherRequest,
+} from '@academia/shared';
+import {
+  isFrozenAcademyPercentage,
+  resolveEffectiveAcademyPercentage,
+  teacherPercentageFromAcademy,
 } from '@academia/shared';
 
 export class TeacherConflictError extends Error {
@@ -35,6 +42,7 @@ export interface TeacherRecord {
   lastName: string;
   level: TeacherLevel;
   availability: TeacherAvailability;
+  academyPercentageOverride: FrozenAcademyPercentage | null;
   isActive: boolean;
   createdAt: Date;
   updatedAt: Date;
@@ -57,6 +65,7 @@ export interface TeacherStore {
     lastName: string;
     level: TeacherLevel;
     availability: TeacherAvailability;
+    academyPercentageOverride?: FrozenAcademyPercentage | null;
     isActive: boolean;
   }): Promise<TeacherRecord>;
   createForExistingUser(input: {
@@ -65,6 +74,7 @@ export interface TeacherStore {
     lastName: string;
     level: TeacherLevel;
     availability: TeacherAvailability;
+    academyPercentageOverride?: FrozenAcademyPercentage | null;
     isActive: boolean;
   }): Promise<TeacherRecord>;
   update(
@@ -74,6 +84,7 @@ export interface TeacherStore {
       lastName?: string;
       level?: TeacherLevel;
       availability?: TeacherAvailability;
+      academyPercentageOverride?: FrozenAcademyPercentage | null;
       isActive?: boolean;
     },
   ): Promise<TeacherRecord>;
@@ -81,7 +92,26 @@ export interface TeacherStore {
   softDelete(id: string): Promise<TeacherRecord>;
 }
 
-export function toTeacherDto(record: TeacherRecord): Teacher {
+function normalizeOverride(
+  value: number | null | undefined,
+): FrozenAcademyPercentage | null {
+  if (value === undefined || value === null) return null;
+  if (!isFrozenAcademyPercentage(value)) {
+    throw new TeacherValidationError(
+      'academyPercentageOverride must be one of 20, 30, 40, 50, 60, 70, 80, 90 or null.',
+    );
+  }
+  return value;
+}
+
+export function toTeacherDto(
+  record: TeacherRecord,
+  globalAcademyPercentage: AcademyPercentage,
+): Teacher {
+  const effectiveAcademyPercentage = resolveEffectiveAcademyPercentage({
+    override: record.academyPercentageOverride,
+    global: globalAcademyPercentage,
+  });
   return {
     id: record.id,
     userId: record.userId,
@@ -91,30 +121,45 @@ export function toTeacherDto(record: TeacherRecord): Teacher {
     level: record.level,
     availability: record.availability,
     isActive: record.isActive,
+    academyPercentageOverride: record.academyPercentageOverride,
+    effectiveAcademyPercentage,
+    effectiveTeacherPercentage: teacherPercentageFromAcademy(
+      effectiveAcademyPercentage,
+    ),
     createdAt: record.createdAt.toISOString(),
     updatedAt: record.updatedAt.toISOString(),
   };
 }
 
-export async function listTeachers(store: TeacherStore): Promise<Teacher[]> {
+export async function listTeachers(
+  store: TeacherStore,
+  globalAcademyPercentage: AcademyPercentage,
+): Promise<Teacher[]> {
   const rows = await store.list();
-  return rows.map(toTeacherDto);
+  return rows.map((row) => toTeacherDto(row, globalAcademyPercentage));
 }
 
 export async function getTeacher(
   store: TeacherStore,
   id: string,
+  globalAcademyPercentage: AcademyPercentage,
 ): Promise<Teacher> {
   const row = await store.findById(id);
   if (!row) throw new TeacherNotFoundError();
-  return toTeacherDto(row);
+  return toTeacherDto(row, globalAcademyPercentage);
 }
 
 export async function createTeacher(
   store: TeacherStore,
   input: CreateTeacherRequest,
   hashPassword: (plain: string) => Promise<string>,
+  globalAcademyPercentage: AcademyPercentage,
 ): Promise<Teacher> {
+  const override = normalizeOverride(
+    input.academyPercentageOverride === undefined
+      ? null
+      : input.academyPercentageOverride,
+  );
   const existing = await store.findUserByEmail(input.email);
 
   if (existing) {
@@ -135,9 +180,10 @@ export async function createTeacher(
       lastName: input.lastName,
       level: input.level,
       availability: input.availability ?? 'AVAILABLE',
+      academyPercentageOverride: override,
       isActive: input.isActive ?? true,
     });
-    return toTeacherDto(record);
+    return toTeacherDto(record, globalAcademyPercentage);
   }
 
   if (!input.password) {
@@ -154,37 +200,54 @@ export async function createTeacher(
     lastName: input.lastName,
     level: input.level,
     availability: input.availability ?? 'AVAILABLE',
+    academyPercentageOverride: override,
     isActive: input.isActive ?? true,
   });
-  return toTeacherDto(record);
+  return toTeacherDto(record, globalAcademyPercentage);
 }
 
 export async function updateTeacher(
   store: TeacherStore,
   id: string,
   input: UpdateTeacherRequest,
+  globalAcademyPercentage: AcademyPercentage,
 ): Promise<Teacher> {
   const existing = await store.findById(id);
   if (!existing) throw new TeacherNotFoundError();
 
-  const record = await store.update(id, {
+  const patch: {
+    firstName?: string;
+    lastName?: string;
+    level?: TeacherLevel;
+    availability?: TeacherAvailability;
+    academyPercentageOverride?: FrozenAcademyPercentage | null;
+    isActive?: boolean;
+  } = {
     firstName: input.firstName,
     lastName: input.lastName,
     level: input.level,
     availability: input.availability,
     isActive: input.isActive,
-  });
-  return toTeacherDto(record);
+  };
+  if (input.academyPercentageOverride !== undefined) {
+    patch.academyPercentageOverride = normalizeOverride(
+      input.academyPercentageOverride,
+    );
+  }
+
+  const record = await store.update(id, patch);
+  return toTeacherDto(record, globalAcademyPercentage);
 }
 
 export async function deleteTeacher(
   store: TeacherStore,
   id: string,
+  globalAcademyPercentage: AcademyPercentage,
 ): Promise<Teacher> {
   const existing = await store.findById(id);
   if (!existing) throw new TeacherNotFoundError();
   const record = await store.softDelete(id);
-  return toTeacherDto(record);
+  return toTeacherDto(record, globalAcademyPercentage);
 }
 
 /** Whether a TEACHER session may read this profile (own record only). */

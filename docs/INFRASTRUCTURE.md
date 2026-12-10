@@ -7,8 +7,8 @@ Three tiers: local Dev, hosted QA, hosted Prod. Never mix databases or secrets.
 | Entorno | Rama | Frontend / API | DB | `ACADEMIA_ENV` | Integrations |
 | --- | --- | --- | --- | --- | --- |
 | Dev | `dev` + `feature/*` | Local Compose | Postgres local | `local` | stubs / local sandbox |
-| QA | `qa` | Vercel project `academia` (Services web+api) | Neon **QA** | `qa` | Resend/MP/Stripe **test**, Meet/Zoom test |
-| Prod | `main` | Vercel project `academia-prod` + custom domain | Neon **PROD** | `production` | Resend/MP/Stripe/Meet/Zoom **live** |
+| QA | `qa` | Vercel project `academia` — `https://spanish2go.omegon.com.ar` | Neon **QA** | `qa` | Resend/MP/Stripe **test**, Meet/Zoom test |
+| Prod | `main` | Vercel project `academia-prod` — `https://spanish2go.online` | Neon **PROD** | `production` | Resend/MP/Stripe/Meet/Zoom **live** |
 
 ```text
 Local ≠ Neon QA ≠ Neon PROD
@@ -218,6 +218,7 @@ entrypoint as-is).
 | Config | `vercel.json` Services | same |
 | Production Branch | `qa` | `main` |
 | Node.js | 22 | 22 |
+| Custom domain | `spanish2go.omegon.com.ar` | `spanish2go.online` |
 | Neon | QA database | **separate** PROD database |
 
 Do **not** set Root Directory to `apps/web` when using Services.

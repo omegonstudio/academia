@@ -771,6 +771,14 @@ function createFinanceStoreForDb(
         'Charge has no commercial context for teacher resolution.',
       );
     },
+
+    async findTeacherAcademyPercentageOverride(teacherId) {
+      const teacher = await db.teacher.findUnique({
+        where: { id: teacherId },
+        select: { academyPercentageOverride: true },
+      });
+      return teacher?.academyPercentageOverride ?? null;
+    },
   };
 
   return store;

@@ -7,6 +7,7 @@ import {
   type Env,
 } from './config/env.js';
 import { createAuthService } from './domain/identity/auth-service.js';
+import { createAdministrativeStore } from './domain/administratives/administrative-store.js';
 import { createAdministrativeProvisionStore } from './domain/identity/provision-administrative.js';
 import { createDirectorProvisionStore } from './domain/identity/provision-director.js';
 import { createStudentProvisionStore } from './domain/identity/provision-student.js';
@@ -28,6 +29,7 @@ import { createAttendanceStore } from './domain/attendance/attendance-store.js';
 import { createClassNoteStore } from './domain/class-notes/class-note-store.js';
 import { createMaterialStore } from './domain/materials/material-store.js';
 import { createOnlineCourseStore } from './domain/online-courses/online-course-store.js';
+import { getOrCreateFinanceSettings } from './domain/finance/finance-settings-service.js';
 import { createFinanceStore } from './domain/finance/prisma-finance-store.js';
 import { createPrismaPaymentSubmissionStore } from './domain/finance/prisma-payment-submission-store.js';
 import { createSessionCodec } from './domain/identity/session.js';
@@ -131,6 +133,7 @@ export async function createRuntimeApp(): Promise<RuntimeApp> {
   const sessionCodec = createSessionCodec(env.AUTH_SECRET, env.AUTH_SESSION_TTL);
   const directors = createDirectorProvisionStore(database);
   const administratives = createAdministrativeProvisionStore(database);
+  const administrativeProfiles = createAdministrativeStore(database);
   const teachers = createTeacherProvisionStore(database);
   const students = createStudentProvisionStore(database);
   const administrativePermissions =
@@ -213,6 +216,7 @@ export async function createRuntimeApp(): Promise<RuntimeApp> {
     administratives: {
       authenticate: authOptions,
       administratives,
+      administrativeProfiles,
       permissionGrants,
       notifications: notificationPublisher,
     },
@@ -280,12 +284,16 @@ export async function createRuntimeApp(): Promise<RuntimeApp> {
       materials,
       attendances,
       academy: getAcademyBusinessConfig(env),
+      getGlobalAcademyPercentage: async () =>
+        (await getOrCreateFinanceSettings(finance)).academyPercentage,
     },
     teacherRegistry: {
       authenticate: authOptions,
       teachers: teacherProfiles,
       permissionGrants,
       notifications: notificationPublisher,
+      getGlobalAcademyPercentage: async () =>
+        (await getOrCreateFinanceSettings(finance)).academyPercentage,
     },
     studentTeacherAssignment: {
       authenticate: authOptions,

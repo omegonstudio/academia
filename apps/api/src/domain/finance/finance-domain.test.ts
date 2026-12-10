@@ -192,6 +192,41 @@ describe('finance domain', () => {
       expect(allocation?.academyPercentage).toBe(40);
       expect(allocation?.teacherId).toBe(teacherA);
     });
+
+    it('uses teacher academyPercentageOverride when set (20) and freezes it', async () => {
+      await updateFinanceSettings(store, {
+        academyPercentage: 40,
+        updatedByUserId: actorUserId,
+      });
+      store.setTeacherAcademyPercentageOverride(teacherA, 20);
+
+      const charge = await createChargeForClassSession(store, {
+        classSessionId,
+        studentId,
+        createdByUserId: actorUserId,
+      });
+      const payment = await createPayment(store, {
+        chargeId: charge.id,
+        provider: 'MERCADOPAGO',
+        idempotencyKey: 'freeze-override-20',
+      });
+      const result = await succeedPayment(store, payment.id);
+
+      expect(result.allocation.academyPercentage).toBe(20);
+      expect(result.allocation.academyAmountMinor).toBe(2000n);
+      expect(result.allocation.teacherAmountMinor).toBe(8000n);
+
+      store.setTeacherAcademyPercentageOverride(teacherA, 90);
+      await updateFinanceSettings(store, {
+        academyPercentage: 50,
+        updatedByUserId: actorUserId,
+      });
+      const allocation = await store.findAllocationByPaymentAndKind(
+        payment.id,
+        'ORIGINAL',
+      );
+      expect(allocation?.academyPercentage).toBe(20);
+    });
   });
 
   describe('atomicity', () => {

@@ -151,6 +151,21 @@ export {
   type UpdateTeacherRequest,
 } from './teachers.js';
 export {
+  administrativeSchema,
+  administrativeListResponseSchema,
+  administrativeResponseSchema,
+  createAdministrativeRequestSchema,
+  updateAdministrativeRequestSchema,
+  splitDisplayName,
+  salaryMinorToDto,
+  parseOptionalSalaryMinor,
+  type Administrative,
+  type AdministrativeListResponse,
+  type AdministrativeResponse,
+  type CreateAdministrativeRequest,
+  type UpdateAdministrativeRequest,
+} from './administratives.js';
+export {
   teacherAssignmentSchema,
   teacherAssignmentResponseSchema,
   assignTeacherRequestSchema,
@@ -344,6 +359,7 @@ export {
   isAcademyPercentage,
   isFrozenAcademyPercentage,
   teacherPercentageFromAcademy,
+  resolveEffectiveAcademyPercentage,
   splitAmountMinor,
   FINANCE_CURRENCIES,
   financeCurrencySchema,

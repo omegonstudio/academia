@@ -3,9 +3,15 @@
 import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
 import { Plus, Search, Eye, UserPlus } from 'lucide-react'
-import type { Teacher, TeacherAvailability, TeacherLevel } from '@academia/shared'
+import type {
+  FrozenAcademyPercentage,
+  Teacher,
+  TeacherAvailability,
+  TeacherLevel,
+} from '@academia/shared'
 import { TEACHER_AVAILABILITIES, TEACHER_LEVELS } from '@academia/shared'
 import { DashboardShell, PageHeader } from '@/components/dashboard-shell'
+import { useSessionUser } from '@/components/session-provider'
 import {
   Alert,
   Badge,
@@ -23,6 +29,13 @@ import {
   personFullName,
   teacherAvailabilityLabels,
 } from '@/lib/api-browser'
+import { canEditCompensationUi } from '@/lib/stage1-identity'
+import {
+  formatSplitPair,
+  overrideSelectValue,
+  parseOverrideSelectValue,
+  teacherOverridePercentageOptions,
+} from '@/lib/teacher-compensation'
 
 function availabilityTone(
   availability: TeacherAvailability,
@@ -35,9 +48,11 @@ function availabilityTone(
 function TeacherForm({
   onClose,
   onCreated,
+  canEditCompensation,
 }: {
   onClose: () => void
   onCreated: (teacher: Teacher) => void
+  canEditCompensation: boolean
 }) {
   const [form, setForm] = useState({
     firstName: '',
@@ -46,6 +61,7 @@ function TeacherForm({
     password: '',
     level: 'A1' as TeacherLevel,
     availability: 'AVAILABLE' as TeacherAvailability,
+    academyPercentageOverride: null as FrozenAcademyPercentage | null,
   })
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
@@ -70,6 +86,9 @@ function TeacherForm({
       password: form.password,
       level: form.level,
       availability: form.availability,
+      ...(canEditCompensation
+        ? { academyPercentageOverride: form.academyPercentageOverride }
+        : {}),
     })
     setSaving(false)
     if (!result.ok) {
@@ -186,6 +205,31 @@ function TeacherForm({
               ))}
             </Select>
           </Field>
+          {canEditCompensation ? (
+            <Field
+              label="Reparto academia / profesor"
+              htmlFor="teacher-split-override"
+              hint="Por defecto usa el % global de la academia. Podés fijar un % especial para este docente."
+            >
+              <Select
+                id="teacher-split-override"
+                value={overrideSelectValue(form.academyPercentageOverride)}
+                onChange={(event) =>
+                  update(
+                    'academyPercentageOverride',
+                    parseOverrideSelectValue(event.target.value),
+                  )
+                }
+              >
+                <option value="">Usar % de la academia</option>
+                {teacherOverridePercentageOptions().map((pct) => (
+                  <option key={pct} value={pct}>
+                    {formatSplitPair(pct)}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          ) : null}
         </div>
         <div className="mt-6 flex justify-end gap-3">
           <Button type="button" variant="outline" onClick={onClose}>
@@ -201,6 +245,8 @@ function TeacherForm({
 }
 
 export default function TeachersPage() {
+  const user = useSessionUser()
+  const canEditCompensation = canEditCompensationUi(user.role)
   const [teachers, setTeachers] = useState<Teacher[]>([])
   const [query, setQuery] = useState('')
   const [showForm, setShowForm] = useState(false)
@@ -369,6 +415,7 @@ export default function TeachersPage() {
       )}
       {showForm ? (
         <TeacherForm
+          canEditCompensation={canEditCompensation}
           onClose={() => setShowForm(false)}
           onCreated={(teacher) =>
             setTeachers((current) => [teacher, ...current])

@@ -65,8 +65,11 @@ See `docs/DECISIONS.md` (1) and `docs/LAQQ-REFERENCE.md`.
 - [x] Three-tier hosting: local Dev (`dev`) / Vercel QA (`qa` + Neon QA) / Vercel Prod (`main` + Neon PROD). DigitalOcean Compose deferred (`docs/DECISIONS.md` #54).
 - [x] `ACADEMIA_ENV` (`local` | `qa` | `production`) — live payment-key rules only when `production`.
 - [x] Fluid API CJS entry (`server.cjs` + `build-vercel-bundle.mjs`); `.vercelignore` excludes stale `apps/api/dist`.
-- [x] Hosted smoke (2026-12-07): QA URL `https://academia-sigma-virid.vercel.app` — health + Director/SuperAdmin login.
-- [ ] Vercel Prod project `academia-prod` + Neon PROD + custom domain + live Resend/MP/Stripe (operator secrets).
+- [x] Hosted smoke (2026-12-07): QA `https://academia-sigma-virid.vercel.app` — `/api/health` + Director/SuperAdmin login.
+- [x] Vercel Prod project `academia-prod` (`main`, Node 22, `ACADEMIA_ENV=production` env skeleton).
+- [x] Canonical domains mapped: QA `spanish2go.omegon.com.ar` → `academia`; Prod `spanish2go.online` → `academia-prod` (env URLs + CORS updated; DNS/TXT verification operator).
+- [ ] Neon PROD Marketplace on `academia-prod` + `db:deploy` + first healthy deploy (operator).
+- [ ] DNS/TLS cutover smoke on custom hosts + live Resend/MP/Stripe/Meet/Zoom (operator secrets; no live keys in git/chat).
 - [ ] DigitalOcean Prod migration when free-tier limits require it (workflow `production.yml` retained).
 - Login throttle is per-process; needs a shared store before multiple API replicas (Stage 9).
 - Design tokens remain provisional; brand lockup uses Spanish2Go spiral + wordmark (`apps/web/public/brand/`, `BrandMark`).
@@ -103,7 +106,7 @@ Make access control real and manageable.
 
 ### TODO (remaining Stage 1)
 - [ ] Expand authorization-matrix coverage beyond Stage 1 routes → tracked under Stage 9.
-- [ ] List endpoint for ADMINISTRATIVE users (if product needs a directory; not in current API).
+- [x] List/detail/patch ADMINISTRATIVE profiles + optional HR salary (#55).
 
 ### Acceptance criteria
 - Unauthorized API requests fail. *(met for implemented routes)*
@@ -342,6 +345,8 @@ Track payments and settlements using the academy's **configurable** revenue spli
 - Invoices; taxes; full accounting ledger; advanced reconciliation.
 - Backfill / repair job for GROUP_120 months when price was missing at enroll.
 - Native Academia bank transfer / QR providers; Telegram payment alerts (no infra today).
+- Administrative salary liquidation / settlements (HR field only — #55).
+- Per-group / per-charge revenue-split overrides (teacher profile override only — #55).
 
 ### Acceptance criteria (product — met by design in 6A; implemented in 6B/6C)
 - Director (and SuperAdmin) can select exactly one of the four allowed splits;
@@ -671,10 +676,9 @@ Plan de ejecución: ramas cortas → PR → `dev` solo con CI/tests verdes
 - [x] **[FINANZAS][P1]** Ampliar `academyPercentage` a `{40,50,60,70,80,90}` (retirar 20/30).
   - Rama: `feature/finance-split-40-90` (DONE).
 
-- [ ] **[PERM][P2]** List endpoint para usuarios ADMINISTRATIVE (directorio).
-  - Tipo: Funcionalidad faltante.
-  - Estado: solo `POST /users/administratives`; UI create-only.
-  - Dependencias: ninguna bloqueante de Finance.
+- [x] **[PERM][P2]** List endpoint para usuarios ADMINISTRATIVE (directorio) + ficha HR salario (#55).
+  - Rutas: `GET/PATCH /administratives`, UI `/dashboard/administratives` + `[id]`.
+  - Liquidación de salario administrativo: deferred (no Finance).
 
 - [ ] **[FINANZAS][P2]** Backfill de Charge cuando el Course obtiene precio *después* del enroll
       (GROUP_120 hoy no-op silencioso sin list price).
@@ -693,6 +697,57 @@ Plan de ejecución: ramas cortas → PR → `dev` solo con CI/tests verdes
 ### Criterio de merge por rama
 Ver `docs/BRANCHING.md` § Merge gates. No mergear WIP.
 
+## Organizational scopes (multi-director tracks) — PLANNED (docs only)
+
+### Objective
+Support one General Director plus track directors who operate teachers/students
+(and groups/classes) inside a language-native scope, without splitting the
+academy, database, Finance, or auth. Design locked in `docs/DECISIONS.md` #56.
+**Do not start implementation until this slice is explicitly prioritized.**
+
+### Deliverables (when prioritized)
+- Scope model (track/ámbito) with membership on teachers, students, groups, and
+  class sessions; no cross-scope assignments.
+- General Director vs track-director visibility; backend scope checks on every
+  relevant endpoint (not UI-only).
+- Scope reassignment: General Director / SuperAdmin only.
+- Finance for track directors: status-only DTOs (paid / unsettled, etc.) with
+  **no amounts**; no ledger mutations; escalate inconsistencies to General
+  Director (process first; optional in-app later).
+- UI list/create/assign flows scoped; ROUTE-MAP statuses updated when shipped.
+- Authorization / IDOR tests per scope.
+
+### TODOs
+- [ ] Persist scopes + FKs / backfill strategy for existing rows (#56).
+- [ ] Director↔scope membership (General = all scopes).
+- [ ] Domain rules: reject cross-scope teacher↔student assignment and related ops.
+- [ ] HTTP: enforce scope on teachers, students, assignments, groups, classes
+      (list + get + mutate).
+- [ ] HTTP/UI: Finance status-only projection for track directors; block
+      amount fields and finance write APIs.
+- [ ] HTTP: scope reassignment endpoints gated to General Director / SuperAdmin.
+- [ ] UI: track selectors, scoped directories, finance status panel copy.
+- [ ] Tests: IDOR matrix across two tracks + General Director.
+- [ ] Optional later: in-app “report inconsistency” flag/inbox for Sara.
+- [ ] Update `ROUTE-MAP.md` route statuses from `[ ]` → `[x]` when validated.
+
+### Acceptance criteria (documentation phase — current)
+- [x] Product rules recorded in `docs/DECISIONS.md` #56.
+- [x] This TODO section + planned routes in `ROUTE-MAP.md`.
+- [ ] No production behavior change until implementation slice ships.
+
+### Dependencies
+- Existing Stage 1 bypass (#18) must be narrowed for track directors without
+  breaking General Director / SuperAdmin.
+- Single Finance model (#41 / #44) remains; only visibility is scoped/redacted.
+- Effort band (orientative, 1 familiar dev): ~3–4 weeks for MVP of this slice
+  (process-based escalation; no inconsistency inbox).
+
+### Explicitly out of this slice
+- Multi-academy / multi-tenant DB or auth.
+- Per-track Finance ledgers or academy split settings.
+- Track directors managing settlements, refunds, or seeing money amounts.
+
 ## Future backlog
 
 These must remain visible in the roadmap but are not MVP:
@@ -707,3 +762,4 @@ These must remain visible in the roadmap but are not MVP:
 - [ ] Advanced certification.
 - [x] Automated Zoom meeting provisioning (API lifecycle + `/zoom/status` + UI selector + Calendar sync).
 - [ ] Advanced analytics.
+- [ ] Organizational scopes / multi-director tracks (see dedicated section + #56).

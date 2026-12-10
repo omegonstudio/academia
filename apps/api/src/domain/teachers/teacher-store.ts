@@ -1,10 +1,20 @@
 import type {
+  FrozenAcademyPercentage,
   TeacherAvailability,
   TeacherLevel,
 } from '@academia/shared';
+import { isFrozenAcademyPercentage } from '@academia/shared';
 import { normalizeEmail } from '../identity/user-repository.js';
 import type { Database } from '../../lib/prisma.js';
 import type { TeacherRecord, TeacherStore } from './teacher-service.js';
+
+function mapOverride(value: number | null): FrozenAcademyPercentage | null {
+  if (value === null) return null;
+  if (!isFrozenAcademyPercentage(value)) {
+    throw new Error(`Invalid academy_percentage_override in DB: ${value}`);
+  }
+  return value;
+}
 
 function mapRow(row: {
   id: string;
@@ -13,6 +23,7 @@ function mapRow(row: {
   lastName: string;
   level: string;
   availability: string;
+  academyPercentageOverride: number | null;
   isActive: boolean;
   createdAt: Date;
   updatedAt: Date;
@@ -26,6 +37,7 @@ function mapRow(row: {
     lastName: row.lastName,
     level: row.level as TeacherLevel,
     availability: row.availability as TeacherAvailability,
+    academyPercentageOverride: mapOverride(row.academyPercentageOverride),
     isActive: row.isActive,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
@@ -101,6 +113,7 @@ export function createTeacherStore(database: Database): TeacherStore {
             lastName: input.lastName,
             level: input.level,
             availability: input.availability,
+            academyPercentageOverride: input.academyPercentageOverride ?? null,
             isActive: input.isActive,
           },
           include: teacherInclude,
@@ -126,6 +139,7 @@ export function createTeacherStore(database: Database): TeacherStore {
             lastName: input.lastName,
             level: input.level,
             availability: input.availability,
+            academyPercentageOverride: input.academyPercentageOverride ?? null,
             isActive: input.isActive,
           },
           include: teacherInclude,
@@ -140,6 +154,7 @@ export function createTeacherStore(database: Database): TeacherStore {
         lastName?: string;
         level?: string;
         availability?: string;
+        academyPercentageOverride?: number | null;
         isActive?: boolean;
       } = {};
       if (patch.firstName !== undefined) data.firstName = patch.firstName;
@@ -147,6 +162,9 @@ export function createTeacherStore(database: Database): TeacherStore {
       if (patch.level !== undefined) data.level = patch.level;
       if (patch.availability !== undefined) {
         data.availability = patch.availability;
+      }
+      if (patch.academyPercentageOverride !== undefined) {
+        data.academyPercentageOverride = patch.academyPercentageOverride;
       }
       if (patch.isActive !== undefined) data.isActive = patch.isActive;
 
