@@ -1339,3 +1339,21 @@ cross-track operations or amount leakage to track directors.
 - Exact persistence (`Track` table vs enum), whether `DIRECTOR` gains a
   membership flag vs a new role enum, and in-app inconsistency inbox are left
   to the implementation slice.
+
+---
+
+## 57. AdministrativeProfile migration uses mapped enum name `finance_currency`
+
+**Context.** Migration `20261208181000_administrative_profile` referenced
+`"FinanceCurrency"` in SQL. PostgreSQL only has the mapped type
+`"finance_currency"` (`@@map` on `FinanceCurrency` in Prisma). `migrate deploy`
+failed with `type "FinanceCurrency" does not exist` on Neon PROD (and would on
+any fresh DB).
+
+**Decision.** Correct the checked-in migration SQL to use `"finance_currency"`.
+PROD was repaired with equivalent hotfix DDL + `prisma migrate resolve
+--applied` before the repo fix landed; editing the migration file is safe
+because that migration never succeeded via `migrate deploy` anywhere.
+
+**Consequence.** Future `db:deploy` on QA/local empty DBs apply cleanly. Do not
+re-run the broken SQL against PROD.

@@ -113,9 +113,9 @@ Fallback: `https://academia-prod.vercel.app`
 
 ### 2. Neon PROD
 
-- [ ] **Separate** Neon project/branch from QA (operator: Vercel Marketplace → Neon on `academia-prod`).
-- [ ] Pooled + unpooled URLs on Vercel Production scope only (`DATABASE_URL`, `DATABASE_URL_UNPOOLED`).
-- [ ] `npm run db:deploy` against PROD unpooled URL before first traffic.
+- [x] **Separate** Neon project from QA (Marketplace on `academia-prod`; project `academia-prod` / `small-bread-02246414`, `sa-east-1`).
+- [x] Pooled + unpooled URLs on Vercel Production scope (`DATABASE_URL`, `DATABASE_URL_UNPOOLED`; plus Neon Marketplace aliases).
+- [x] `npm run db:deploy` against PROD unpooled (2026-12-11). `administrative_profile` initially failed (`"FinanceCurrency"` vs mapped `"finance_currency"`); PROD hotfixed + `migrate resolve --applied`; repo SQL corrected to `"finance_currency"` (#57).
 
 ### 3. Environment
 
@@ -133,8 +133,9 @@ Fallback: `https://academia-prod.vercel.app`
 ### 4. Smoke
 
 - [x] First `main` deploy Ready on `https://academia-prod.vercel.app` (2026-12-07); `/api/health` returns 500 until Neon PROD env is connected.
-- [ ] `/api/health` ok after Marketplace Neon + `DATABASE_URL` / `_UNPOOLED` + `npm run db:deploy` + redeploy
-- [ ] Login SuperAdmin / Director on `https://spanish2go.online`
+- [x] `/api/health` ok on `https://academia-prod.vercel.app` after Neon + migrate + redeploy (2026-12-11): `configuration: pass`, `database: pass`
+- [x] Login SuperAdmin / Director on `https://academia-prod.vercel.app` (session cookie) (2026-12-11)
+- [ ] Login / health on canonical `https://spanish2go.online` — TLS/SSL still failing from some clients (`UNEXPECTED_EOF` / unknown SSL protocol); Vercel aliases the host after redeploy — finish DNS/TLS in registrar/Vercel
 - [ ] (When providers live) one sandbox-free checkout rehearsal under supervision
 
 Webhook base:

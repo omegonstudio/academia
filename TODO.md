@@ -68,8 +68,8 @@ See `docs/DECISIONS.md` (1) and `docs/LAQQ-REFERENCE.md`.
 - [x] Hosted smoke (2026-12-07): QA `https://academia-sigma-virid.vercel.app` — `/api/health` + Director/SuperAdmin login.
 - [x] Vercel Prod project `academia-prod` (`main`, Node 22, `ACADEMIA_ENV=production` env skeleton).
 - [x] Canonical domains mapped: QA `spanish2go.omegon.com.ar` → `academia`; Prod `spanish2go.online` → `academia-prod` (env URLs + CORS updated; DNS/TXT verification operator).
-- [ ] Neon PROD Marketplace on `academia-prod` + `db:deploy` + first healthy deploy (operator).
-- [ ] DNS/TLS cutover smoke on custom hosts + live Resend/MP/Stripe/Meet/Zoom (operator secrets; no live keys in git/chat).
+- [x] Neon PROD Marketplace on `academia-prod` + `db:deploy` + healthy deploy on `academia-prod.vercel.app` (2026-12-11). Follow-up: fix migration SQL `FinanceCurrency` → `finance_currency` in repo (hotfix applied on PROD only).
+- [ ] DNS/TLS for `spanish2go.online`: remove Bluehost A `162.241.230.134`; keep only Vercel `76.76.21.21` (dual A causes SSL failures). Then smoke custom host. Live Resend/MP/Stripe/Meet/Zoom still pending.
 - [ ] DigitalOcean Prod migration when free-tier limits require it (workflow `production.yml` retained).
 - Login throttle is per-process; needs a shared store before multiple API replicas (Stage 9).
 - Design tokens remain provisional; brand lockup uses Spanish2Go spiral + wordmark (`apps/web/public/brand/`, `BrandMark`).

@@ -5,7 +5,7 @@ CREATE TABLE "administrative_profiles" (
     "first_name" VARCHAR(80) NOT NULL,
     "last_name" VARCHAR(80) NOT NULL,
     "salary_amount_minor" BIGINT,
-    "salary_currency" "FinanceCurrency",
+    "salary_currency" "finance_currency",
     "is_active" BOOLEAN NOT NULL DEFAULT true,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMP(3) NOT NULL,
