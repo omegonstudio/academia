@@ -53,3 +53,32 @@ export type ProvisionTeacherRequest = ProvisionUserRequest;
 
 export const provisionStudentRequestSchema = provisionUserRequestSchema;
 export type ProvisionStudentRequest = ProvisionUserRequest;
+
+/** Password recovery request (S10-AUTH-01). Always returns the same client shape. */
+export const passwordForgotRequestSchema = z.object({
+  email: z.string().trim().toLowerCase().pipe(z.email().max(254)),
+});
+
+export type PasswordForgotRequest = z.infer<typeof passwordForgotRequestSchema>;
+
+export const passwordForgotResponseSchema = z.object({
+  ok: z.literal(true),
+});
+
+export type PasswordForgotResponse = z.infer<
+  typeof passwordForgotResponseSchema
+>;
+
+/** Complete reset with the email token (single-use). */
+export const passwordResetRequestSchema = z.object({
+  token: z.string().trim().min(20).max(512),
+  password: z.string().min(12).max(256),
+});
+
+export type PasswordResetRequest = z.infer<typeof passwordResetRequestSchema>;
+
+export const passwordResetResponseSchema = z.object({
+  ok: z.literal(true),
+});
+
+export type PasswordResetResponse = z.infer<typeof passwordResetResponseSchema>;

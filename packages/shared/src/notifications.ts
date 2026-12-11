@@ -5,6 +5,7 @@ export const NOTIFICATION_TYPES = [
   'TEACHER_ASSIGNED',
   'CLASS_MEETING_LINK',
   'PAYMENT_SUBMISSION_RECEIVED',
+  'PASSWORD_RESET_REQUESTED',
 ] as const;
 
 export const notificationTypeSchema = z.enum(NOTIFICATION_TYPES);

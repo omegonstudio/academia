@@ -442,10 +442,10 @@ TODO:
 - Privacy/security documentation (data inventory, retention).
 - Automated axe checks in CI.
 
-## Stage 10 — MVP Functional Closure — PLANNED
+## Stage 10 — MVP Functional Closure — IN PROGRESS
 
-**Status:** roadmap only (`TODO.md` Stage 10). No AUTH/TZ routes implemented yet.
-**First ticket:** S10-AUTH-01 password recovery.
+**Status:** S10-AUTH-01 done; remaining AUTH/TZ/meet/mail tickets planned
+(`TODO.md` Stage 10).
 **Depends on:** Stage 1 session auth, notifications/Resend, Stage 4 calendar +
 Meet/Zoom (for later TZ/meet tickets).
 
@@ -453,9 +453,10 @@ Private / `noindex`. Do not expose tokens or account state via public metadata.
 
 | Status | Route / API surface | Access intent |
 | --- | --- | --- |
-| `[ ]` | `POST /auth/password/forgot` | Public; anti-enumeration; rate limited |
-| `[ ]` | `POST /auth/password/reset` | Public; single-use token |
-| `[ ]` | `/recuperar-contrasena` (+ confirm UI) | Public pages |
+| `[x]` | `POST /auth/password/forgot` | Public; anti-enumeration; rate limited |
+| `[x]` | `POST /auth/password/reset` | Public; single-use token |
+| `[x]` | `/recuperar-contrasena` | Public; request reset email |
+| `[x]` | `/restablecer-contrasena` | Public; set new password via token |
 | `[ ]` | `POST /auth/invitations/accept` | Public; activation set-password |
 | `[ ]` | Invite resend (admin) | Director / admin with users.* |
 | `[ ]` | `/activar-cuenta` | Public activation UI |

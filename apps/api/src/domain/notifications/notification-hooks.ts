@@ -101,6 +101,37 @@ export async function notifyPaymentSubmissionReceived(
   );
 }
 
+/** Password recovery link (S10-AUTH-01). */
+export async function notifyPasswordResetRequested(
+  publisher: NotificationPublisher | undefined,
+  input: {
+    userId: string;
+    email: string;
+    displayName: string;
+    resetUrl: string;
+    expiresAtIso: string;
+  },
+): Promise<void> {
+  if (!publisher) return;
+  const when = new Date(input.expiresAtIso).toLocaleString('es-AR', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  });
+  await publisher.notify({
+    userId: input.userId,
+    email: input.email,
+    type: 'PASSWORD_RESET_REQUESTED',
+    title: 'Restablecé tu contraseña',
+    body: `Hola ${input.displayName}: pediste restablecer tu contraseña. Usá este enlace antes del ${when}: ${input.resetUrl}`,
+    payload: { expiresAt: input.expiresAtIso },
+    templateVars: {
+      displayName: input.displayName,
+      resetUrl: input.resetUrl,
+      when,
+    },
+  });
+}
+
 /** Class session received a meeting link. */
 export async function notifyClassMeetingLink(
   publisher: NotificationPublisher | undefined,

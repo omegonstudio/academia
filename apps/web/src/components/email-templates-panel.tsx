@@ -13,6 +13,7 @@ const TYPE_LABELS: Record<NotificationType, string> = {
   TEACHER_ASSIGNED: 'Asignación de docente (alumno)',
   CLASS_MEETING_LINK: 'Link de clase / Google Meet',
   PAYMENT_SUBMISSION_RECEIVED: 'Comprobante de pago recibido (staff)',
+  PASSWORD_RESET_REQUESTED: 'Recuperación de contraseña',
 }
 
 export function EmailTemplatesPanel() {

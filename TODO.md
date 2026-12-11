@@ -719,13 +719,14 @@ coordination, trustworthy notifications, and a cross-module logic audit.
   security emails **missing or partial**.
 
 ### P0 — Accounts & access
-- [ ] **S10-AUTH-01** Password recovery — request + single-use token + expiry +
+- [x] **S10-AUTH-01** Password recovery — request + single-use token + expiry +
       reset + invalidate prior tokens + anti-enumeration + rate limit.
-      - Depends: Resend / notification publisher.
+      - Delivered: `PasswordResetToken` (SHA-256 hash, 60m TTL); domain service;
+        `POST /auth/password/forgot` + `POST /auth/password/reset`; Resend hook
+        `PASSWORD_RESET_REQUESTED`; public UI `/recuperar-contrasena` +
+        `/restablecer-contrasena`; OpenAPI + domain/HTTP tests.
       - Acceptance: same response for unknown email; expired token rejected;
         prior tokens invalid after success; throttle on request endpoint.
-      - Tests: domain + HTTP + throttle.
-      - **First implementation ticket (approved).**
 - [ ] **S10-AUTH-02** Account activation invites (student/teacher) — provision
       without emailing plaintext passwords; set-password link; expiry/resend.
       - Depends: S10-AUTH-01 token patterns.
@@ -755,9 +756,10 @@ coordination, trustworthy notifications, and a cross-module logic audit.
 - [ ] **S10-TEST-01** Regression: auth invites/recovery, TZ conversion,
       meetings, notifications, enrollments, payments, permissions.
 
-### Acceptance (documentation phase — current)
+### Acceptance (Stage 10 — incremental)
 - [x] Stage 10 recorded in `TODO.md` with ordered tickets; first = S10-AUTH-01.
 - [x] Planned routes in `ROUTE-MAP.md`.
+- [x] **S10-AUTH-01** implemented and validated (domain + HTTP tests).
 - [ ] No AUTH-01 implementation until that ticket is explicitly started.
 
 ## Organizational scopes (multi-director tracks) — PLANNED (docs only)

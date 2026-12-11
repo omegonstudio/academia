@@ -29,6 +29,10 @@ export {
   provisionAdministrativeRequestSchema,
   provisionTeacherRequestSchema,
   provisionStudentRequestSchema,
+  passwordForgotRequestSchema,
+  passwordForgotResponseSchema,
+  passwordResetRequestSchema,
+  passwordResetResponseSchema,
   type LoginRequest,
   type SessionUser,
   type SessionResponse,
@@ -37,6 +41,10 @@ export {
   type ProvisionAdministrativeRequest,
   type ProvisionTeacherRequest,
   type ProvisionStudentRequest,
+  type PasswordForgotRequest,
+  type PasswordForgotResponse,
+  type PasswordResetRequest,
+  type PasswordResetResponse,
 } from './auth.js';
 export {
   healthResponseSchema,
