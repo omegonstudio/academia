@@ -75,6 +75,7 @@ describe('provisionAdministrative', () => {
       name: 'Operaciones',
       role: 'ADMINISTRATIVE',
     timezone: null,
+    accessScope: 'FULL',
     });
 
     const hash = store.hashes.get('admin@academia.test');

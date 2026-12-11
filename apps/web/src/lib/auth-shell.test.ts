@@ -4,6 +4,9 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   dashboardNavSections,
+  isMembershipOnlyPathAllowed,
+  isMembershipOnlyStudent,
+  MEMBERSHIP_ONLY_HOME,
   loginErrorMessage,
   sessionDisplayName,
   sessionInitials,
@@ -44,6 +47,31 @@ describe('dashboardNavSections', () => {
     ).toBe('Mi membresía');
     expect(hrefs).not.toContain('/dashboard/finance');
     expect(hrefs).not.toContain('/dashboard/students');
+  });
+
+  it('limits MEMBERSHIP_ONLY students to Mi membresía + Configuración', () => {
+    const links = dashboardNavSections('STUDENT', 'MEMBERSHIP_ONLY').flatMap(
+      (section) => section.links,
+    );
+    expect(links.map((link) => link.href)).toEqual([
+      '/dashboard/membership',
+      '/dashboard/settings',
+    ]);
+    expect(links.map((link) => link.label)).toEqual([
+      'Mi membresía',
+      'Configuración',
+    ]);
+  });
+
+  it('keeps the full student hub for FULL scope and ignores scope for staff', () => {
+    expect(
+      dashboardNavSections('STUDENT', 'FULL').flatMap((s) => s.links),
+    ).toHaveLength(8);
+    expect(
+      dashboardNavSections('DIRECTOR', 'MEMBERSHIP_ONLY').flatMap(
+        (s) => s.links,
+      ).length,
+    ).toBe(dashboardNavSections('DIRECTOR').flatMap((s) => s.links).length);
   });
 
   it('gives TEACHER a self-scoped hub without admin finance or membership', () => {
@@ -105,6 +133,36 @@ describe('dashboardNavSections', () => {
       expect(hrefs).not.toContain('/dashboard/administratives');
       expect(hrefs).toContain('/dashboard/settings');
       expect(hrefs).toContain('/dashboard');
+    }
+  });
+});
+
+describe('MEMBERSHIP_ONLY shell guards', () => {
+  it('detects only MEMBERSHIP_ONLY students', () => {
+    expect(
+      isMembershipOnlyStudent({ role: 'STUDENT', accessScope: 'MEMBERSHIP_ONLY' }),
+    ).toBe(true);
+    expect(isMembershipOnlyStudent({ role: 'STUDENT', accessScope: 'FULL' })).toBe(
+      false,
+    );
+    expect(
+      isMembershipOnlyStudent({ role: 'DIRECTOR', accessScope: 'MEMBERSHIP_ONLY' }),
+    ).toBe(false);
+  });
+
+  it('allows membership + settings and redirects everything else', () => {
+    expect(MEMBERSHIP_ONLY_HOME).toBe('/dashboard/membership');
+    expect(isMembershipOnlyPathAllowed('/dashboard/membership')).toBe(true);
+    expect(isMembershipOnlyPathAllowed('/dashboard/settings')).toBe(true);
+    for (const path of [
+      '/dashboard',
+      '/dashboard/student',
+      '/dashboard/student/classes',
+      '/dashboard/student/materials',
+      '/dashboard/student/finance',
+      '/dashboard/membershipx',
+    ]) {
+      expect(isMembershipOnlyPathAllowed(path), path).toBe(false);
     }
   });
 });

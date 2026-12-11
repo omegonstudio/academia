@@ -488,8 +488,11 @@ Private / `noindex`. Catalog must not be a public marketing route.
 | `[x]` | `POST /membership/plans/:id/activate` · `/deactivate` | SUPER_ADMIN + DIRECTOR. Idempotent; last active plan cannot be deactivated (409). |
 | `[x]` | `PATCH /membership/plans/reorder` | SUPER_ADMIN + DIRECTOR. Body `{ orderedIds }` must list every plan once. |
 | `[x]` | Admin membership plans UI (`/dashboard/membership` panel) | SUPER_ADMIN + DIRECTOR edit; ADMINISTRATIVE read-only (S11-MEM-02) |
-| `[x]` | Student nav «Mi membresía» | STUDENT → `/dashboard/membership` (MEM-03); inactive limited shell still MEM-04 |
-| `[ ]` | Limited inactive-student shell (membership + checkout only) | `accessScope=MEMBERSHIP_ONLY` (#65); no classes/materials (MEM-04) |
+| `[x]` | Student nav «Mi membresía» | STUDENT → `/dashboard/membership` (MEM-03); MEMBERSHIP_ONLY students only see «Mi membresía» + «Configuración» (MEM-04) |
+| `[~]` | Limited inactive-student shell (membership + checkout only) | `Student.accessScope=MEMBERSHIP_ONLY` (#66). Web `AccessScopeGate` redirects every `/dashboard/**` except `/dashboard/membership` and `/dashboard/settings`. Scope is flipped manually until MEM-05 automates lapse/reactivation. |
+| `[x]` | API guard for `MEMBERSHIP_ONLY` students | `authenticate()` → 403 `ACADEMIC_ACCESS_PAUSED` outside allowlist: `/auth/*`, `GET /membership/catalog`, `/students/me/membership*` (stub for MEM-05), `/notifications*`. Staff always FULL. |
+| `[x]` | `PATCH /students/:id/access-scope` | SUPER_ADMIN + DIRECTOR only. Body `{ accessScope: 'FULL' \| 'MEMBERSHIP_ONLY' }`; does not touch `User.isActive`. QA/support until MEM-05. |
+| `[ ]` | `/students/me/membership*` (subscription + checkout) | STUDENT incl. MEMBERSHIP_ONLY; allowlisted in the guard already (MEM-05) |
 | `[ ]` | Membership checkout / subscribe | STUDENT; `Charge.subscriptionId` + Payment; no teacher Allocation (MEM-05) |
 | `[ ]` | Reactivation after payment succeeded | System; access unlock only on confirmed payment |
 | `[ ]` | Plan/price history (read) | SUPER_ADMIN + DIRECTOR |

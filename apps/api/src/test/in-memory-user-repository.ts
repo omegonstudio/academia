@@ -12,7 +12,12 @@ export interface InMemoryUserRepository extends UserRepository {
   upsert(user: AuthenticatableUser): void;
   patch(
     id: string,
-    data: Partial<Pick<AuthenticatableUser, 'name' | 'isActive' | 'passwordHash'>>,
+    data: Partial<
+      Pick<
+        AuthenticatableUser,
+        'name' | 'isActive' | 'passwordHash' | 'accessScope'
+      >
+    >,
   ): void;
 }
 

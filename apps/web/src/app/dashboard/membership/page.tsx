@@ -9,6 +9,11 @@ import { MembershipPauseInfo } from '@/components/membership/membership-pause-in
 import { MembershipPlans } from '@/components/membership/membership-plans'
 import { useSessionUser } from '@/components/session-provider'
 import { Alert } from '@/components/ui/primitives'
+import {
+  ACADEMIC_ACCESS_PAUSED_MESSAGE,
+  ACADEMIC_ACCESS_PAUSED_TITLE,
+  isMembershipOnlyStudent,
+} from '@/lib/auth-shell'
 import { getMembershipCatalogBrowser } from '@/lib/api-browser'
 import { apiPlanToUiPlan } from '@/lib/membership-catalog'
 import {
@@ -55,6 +60,7 @@ export default function MembershipPage() {
   const isStaffAdmin = user.role === 'SUPER_ADMIN' || user.role === 'DIRECTOR'
   const isStaffReader = isStaffAdmin || user.role === 'ADMINISTRATIVE'
   const isStudent = user.role === 'STUDENT'
+  const accessPaused = isMembershipOnlyStudent(user)
   const pageTitle = isStudent ? 'Mi membresía' : 'Membresía'
 
   if (user.role === 'TEACHER') {
@@ -70,6 +76,16 @@ export default function MembershipPage() {
 
   return (
     <DashboardShell title={pageTitle}>
+      {accessPaused ? (
+        <div className="mb-6" data-testid="academic-access-paused">
+          <Alert tone="info">
+            <strong className="font-semibold">
+              {ACADEMIC_ACCESS_PAUSED_TITLE}.
+            </strong>{' '}
+            {ACADEMIC_ACCESS_PAUSED_MESSAGE}
+          </Alert>
+        </div>
+      ) : null}
       {isStaffReader ? (
         <MembershipAdminPanel
           canEdit={isStaffAdmin}

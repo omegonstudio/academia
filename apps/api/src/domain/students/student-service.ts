@@ -1,4 +1,5 @@
 import type {
+  AccessScope,
   CreateStudentRequest,
   Student,
   StudentLevel,
@@ -35,6 +36,8 @@ export interface StudentRecord {
   lastName: string;
   level: StudentLevel;
   isActive: boolean;
+  /** Commercial access scope (#66); FULL unless flipped by MEM-05/admin. */
+  accessScope: AccessScope;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -75,6 +78,8 @@ export interface StudentStore {
       isActive?: boolean;
     },
   ): Promise<StudentRecord>;
+  /** Persists commercial access scope only; never touches User.isActive (#66). */
+  updateAccessScope(id: string, accessScope: AccessScope): Promise<StudentRecord>;
   /** Soft-deactivate student profile and linked User. */
   softDelete(id: string): Promise<StudentRecord>;
 }
@@ -88,6 +93,7 @@ export function toStudentDto(record: StudentRecord): Student {
     lastName: record.lastName,
     level: record.level,
     isActive: record.isActive,
+    accessScope: record.accessScope,
     createdAt: record.createdAt.toISOString(),
     updatedAt: record.updatedAt.toISOString(),
   };
@@ -180,6 +186,17 @@ export async function updateStudent(
     level: input.level,
     isActive: input.isActive,
   });
+  return toStudentDto(record);
+}
+
+export async function updateStudentAccessScope(
+  store: StudentStore,
+  id: string,
+  accessScope: AccessScope,
+): Promise<Student> {
+  const existing = await store.findById(id);
+  if (!existing) throw new StudentNotFoundError();
+  const record = await store.updateAccessScope(id, accessScope);
   return toStudentDto(record);
 }
 

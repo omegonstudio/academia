@@ -858,8 +858,8 @@ catalogs or rewriting historical contracts.
   teacher for `RevenueAllocation` — membership Charges must skip teacher
   allocation (#65).
 - **Auth gap:** `auth-service` rejects `!user.isActive` on login and session
-  reload — blocks limited inactive shell until S11-MEM-04 (`accessScope`
-  preference in #65).
+  reload — resolved by `Student.accessScope` (MEM-04, #66); commercial lapse
+  never uses `User.isActive=false`.
 - **Schema locked:** `docs/DECISIONS.md` #65 (`MembershipPlan`,
   `MembershipSubscription`, `Charge.subscriptionId`, academy-retained payments).
 
@@ -887,9 +887,18 @@ catalogs or rewriting historical contracts.
       **done 2026-12-12**. `STUDENT_LINKS` → «Mi membresía»; staff Academia →
       «Membresía»; TEACHER sin nav + mensaje en página; catálogo ya vía API
       (MEM-02).
-- [ ] **S11-MEM-04** Limited access for inactive students (authz + shell) — **P1**
-      (next). Prefer `accessScope` over reusing invite/ban `User.isActive=false`
-      (#65).
+- [~] **S11-MEM-04** Limited access for inactive students (authz + shell) — **P1**.
+      Implemented 2026-12-12 (#66): `Student.accessScope` (`FULL` default |
+      `MEMBERSHIP_ONLY`), migration `20261212120000_student_access_scope`,
+      `SessionUser.accessScope` (server-derived; staff always FULL; no
+      Subscription ≠ lapsed), central guard in `authenticate()` → 403
+      `ACADEMIC_ACCESS_PAUSED` with allowlist (`/auth/*`, `/membership/catalog`,
+      `/students/me/membership*`, `/notifications*`), staff-only
+      `PATCH /students/:id/access-scope` (SUPER_ADMIN + DIRECTOR), web
+      `AccessScopeGate` + limited nav + persistent alert. `User.isActive` unchanged.
+      **Pending to close:** apply migration on QA/Neon (unpooled) + manual QA;
+      MEM-05 must flip scope automatically (lapse → `MEMBERSHIP_ONLY`, Payment
+      `SUCCEEDED` → `FULL`) and add `/students/me/membership*` routes.
 - [ ] **S11-MEM-05** Checkout + reactivation only after payment success — **P1**.
       Wire `Charge.subscriptionId`; skip teacher `RevenueAllocation`.
 - [ ] **S11-MEM-06** Plan/price change history & frozen contracts — **P2**.
@@ -906,8 +915,8 @@ catalogs or rewriting historical contracts.
 - Stage 1 auth/session; Stage 6 Finance (Charge/Payment providers) for checkout.
 - Existing Nivel Plata UI components (reuse visual language; replace hardcoded
   data source).
-- Explicit auth policy change for inactive students (S11-MEM-04) before limited
-  shell can work.
+- Auto flip of `accessScope` on lapse / payment success belongs to S11-MEM-05
+  (#66); the guard + manual PATCH exist since MEM-04.
 
 ## Organizational scopes (multi-director tracks) — PLANNED (docs only)
 

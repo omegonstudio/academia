@@ -692,6 +692,29 @@ export function buildOpenApiPaths(): Record<string, Record<string, Operation>> {
       },
     },
 
+    '/students/{id}/access-scope': {
+      patch: {
+        tags: ['Students'],
+        summary: 'Set student commercial access scope',
+        description:
+          'SUPER_ADMIN + DIRECTOR only (S11-MEM-04, #66). `MEMBERSHIP_ONLY` lets the student log in but blocks every academic route with 403 `ACADEMIC_ACCESS_PAUSED`; never touches `User.isActive`.',
+        operationId: 'updateStudentAccessScope',
+        security: session,
+        parameters: [idParam('id', 'Student id')],
+        requestBody: {
+          required: true,
+          ...jsonSchema('UpdateStudentAccessScopeRequest'),
+        },
+        responses: {
+          '200': { description: 'Updated', ...jsonSchema('StudentResponse') },
+          '400': error('Invalid body'),
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Not found'),
+        },
+      },
+    },
+
     '/students/{id}/teacher': {
       get: {
         tags: ['Assignments'],

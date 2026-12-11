@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import type { ReactNode } from 'react';
+import { AccessScopeGate } from '@/components/access-scope-gate';
 import { SessionProvider } from '@/components/session-provider';
 import { getSessionResponse } from '@/lib/api';
 
@@ -31,7 +32,7 @@ export default async function DashboardLayout({
         user={session.user}
         academyTimezone={session.academyTimezone}
       >
-        {children}
+        <AccessScopeGate>{children}</AccessScopeGate>
       </SessionProvider>
     </>
   );

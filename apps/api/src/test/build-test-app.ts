@@ -1,5 +1,5 @@
 import type { Express } from 'express';
-import type { PermissionRef, Role, Weekday } from '@academia/shared';
+import type { AccessScope, PermissionRef, Role, Weekday } from '@academia/shared';
 import {
   DEFAULT_ACADEMY_TIMEZONE,
   MATERIAL_DEFAULT_MAX_AUDIO_BYTES,
@@ -366,7 +366,10 @@ export async function buildTestApp({
         isActive: created.isActive,
       };
     },
-    updateUser(id: string, patch: { name?: string; isActive?: boolean }) {
+    updateUser(
+      id: string,
+      patch: { name?: string; isActive?: boolean; accessScope?: AccessScope },
+    ) {
       users.patch(id, patch);
     },
   };

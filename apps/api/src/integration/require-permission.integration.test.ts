@@ -38,6 +38,7 @@ function buildProbeApp(database: Database) {
         name: null,
         role: roleHeader,
       timezone: null,
+      accessScope: 'FULL',
       };
       req.user = user;
     }

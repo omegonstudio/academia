@@ -1,11 +1,17 @@
-import type { Role, SessionUser } from '@academia/shared';
+import type { AccessScope, Role, SessionUser } from '@academia/shared';
 import type { Database } from '../../lib/prisma.js';
 
 /** A user plus the credential material needed to authenticate them. */
-export interface AuthenticatableUser extends Omit<SessionUser, 'timezone'> {
+export interface AuthenticatableUser
+  extends Omit<SessionUser, 'timezone' | 'accessScope'> {
   passwordHash: string;
   isActive: boolean;
   timezone?: string | null;
+  /**
+   * Student.accessScope for STUDENT users (#66). Absent/undefined means FULL.
+   * Ignored for every other role.
+   */
+  accessScope?: AccessScope;
 }
 
 /**
@@ -38,7 +44,28 @@ const SELECTION = {
   timezone: true,
   passwordHash: true,
   isActive: true,
+  student: { select: { accessScope: true } },
 } as const;
+
+type UserRow = {
+  id: string;
+  email: string;
+  name: string | null;
+  role: string;
+  timezone: string | null;
+  passwordHash: string;
+  isActive: boolean;
+  student: { accessScope: AccessScope } | null;
+};
+
+function toAuthenticatable({ student, ...user }: UserRow): AuthenticatableUser {
+  return {
+    ...user,
+    role: user.role as Role,
+    // No Student row → FULL. Never inferred from missing Subscription (#66).
+    accessScope: student?.accessScope ?? 'FULL',
+  };
+}
 
 export function createUserRepository(database: Database): UserRepository {
   return {
@@ -47,7 +74,7 @@ export function createUserRepository(database: Database): UserRepository {
         where: { email: normalizeEmail(email) },
         select: SELECTION,
       });
-      return user ? { ...user, role: user.role as Role } : null;
+      return user ? toAuthenticatable(user) : null;
     },
 
     async findById(id) {
@@ -55,7 +82,7 @@ export function createUserRepository(database: Database): UserRepository {
         where: { id },
         select: SELECTION,
       });
-      return user ? { ...user, role: user.role as Role } : null;
+      return user ? toAuthenticatable(user) : null;
     },
 
     async recordLogin(id, at) {

@@ -63,7 +63,7 @@ const ICONS: Record<string, typeof LayoutDashboard> = {
 
 function Sidebar({ close }: { close?: () => void }) {
   const user = useSessionUser()
-  const sections = dashboardNavSections(user.role)
+  const sections = dashboardNavSections(user.role, user.accessScope)
 
   return (
     <aside className="flex h-full w-72 shrink-0 flex-col border-r border-border bg-surface px-4 py-5">

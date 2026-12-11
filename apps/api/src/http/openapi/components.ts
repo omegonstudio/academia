@@ -97,6 +97,7 @@ import {
   updateGroupRequestSchema,
   updateMaterialRequestSchema,
   updateScheduleOptionRequestSchema,
+  updateStudentAccessScopeRequestSchema,
   updateStudentRequestSchema,
   updateTeacherRequestSchema,
   onlineCourseListResponseSchema,
@@ -247,6 +248,9 @@ export const openApiComponents = {
     ),
     CreateStudentRequest: zodToOpenApiSchema(createStudentRequestSchema),
     UpdateStudentRequest: zodToOpenApiSchema(updateStudentRequestSchema),
+    UpdateStudentAccessScopeRequest: zodToOpenApiSchema(
+      updateStudentAccessScopeRequestSchema,
+    ),
     TeacherListResponse: zodToOpenApiSchema(teacherListResponseSchema),
     TeacherResponse: zodToOpenApiSchema(teacherResponseSchema),
     TeacherHubStudentListResponse: zodToOpenApiSchema(

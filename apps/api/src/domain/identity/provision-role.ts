@@ -50,6 +50,8 @@ function toSessionUser(record: ProvisionIdentityRecord): SessionUser {
     name: record.name,
     role: record.role,
     timezone: record.timezone ?? null,
+    // Provisioning never creates a commercially-lapsed account (#66).
+    accessScope: 'FULL',
   };
 }
 

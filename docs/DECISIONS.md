@@ -1610,3 +1610,42 @@ server-enforced only when those flows ship.
 
 ---
 
+## 66. Student commercial access scope (S11-MEM-04)
+
+**Context.** #65 locked that a commercially lapsed student must reach a limited
+shell (membership + checkout only), but `User.isActive=false` already means ban,
+soft-delete or pending invite (#60) and hard-denies login/session reload. Reusing
+it for commercial lapse would also lock the student out of checkout.
+
+**Decision.**
+
+- New enum `StudentAccessScope` (`FULL` | `MEMBERSHIP_ONLY`) and column
+  `Student.accessScope` (`students.access_scope`, **default `FULL`**; migration
+  `20261212120000_student_access_scope`, additive). `User.isActive` is untouched
+  and keeps its meaning; inactive users still cannot log in.
+- `SessionUser.accessScope` (shared zod) is **server-derived** on login and on
+  every request reload (`auth-service`): non-STUDENT → always `FULL`; STUDENT →
+  `Student.accessScope`; STUDENT without a Student row → `FULL`. A missing
+  `MembershipSubscription` never implies `MEMBERSHIP_ONLY` — students who pay per
+  class today must not be locked out. MEM-05 will flip the column (lapse →
+  `MEMBERSHIP_ONLY`; Payment `SUCCEEDED` → `FULL`).
+- **Enforcement is central**: `authenticate()` rejects a `MEMBERSHIP_ONLY`
+  student with `403 { code: 'ACADEMIC_ACCESS_PAUSED' }` for every path outside an
+  allowlist (`http/middleware/access-scope.ts`), so new academic routes are
+  blocked by default. Allowlist: `/auth/*` (me, timezone, password, logout),
+  `GET /membership/catalog`, `/students/me/membership*` (stub for MEM-05
+  checkout), `/notifications*` (own rows only). Everything else — `/students/me*`
+  hub, finance, materials, attendance, online courses, classes — is blocked.
+- Staff-only `PATCH /students/:id/access-scope` (**SUPER_ADMIN + DIRECTOR**,
+  role-checked server-side) flips the scope for QA/support until MEM-05 automates
+  it. ADMINISTRATIVE/TEACHER/STUDENT → 403.
+- Web: `AccessScopeGate` (dashboard layout) redirects a `MEMBERSHIP_ONLY` student
+  from any route except `/dashboard/membership` and `/dashboard/settings`; the
+  sidebar shows only «Mi membresía» + «Configuración»; the membership page shows a
+  persistent text alert («Acceso académico pausado…», not color-only,
+  `role="alert"`). The API remains the authority.
+
+**Consequence.** S11-MEM-04 is `[~]`: the access boundary exists and is tested,
+but nothing sets `MEMBERSHIP_ONLY` automatically yet. MEM-05 owns the
+lapse/reactivation transitions, checkout, and `/students/me/membership*` routes.
+

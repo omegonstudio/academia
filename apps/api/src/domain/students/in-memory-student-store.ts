@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { Role, StudentLevel } from '@academia/shared';
+import type { AccessScope, Role, StudentLevel } from '@academia/shared';
 import { normalizeEmail } from '../identity/user-repository.js';
 import type { StudentRecord, StudentStore } from './student-service.js';
 
@@ -26,7 +26,7 @@ export function createInMemoryStudentStore(deps: {
   }) => InMemoryStudentUser;
   updateUser: (
     id: string,
-    patch: { name?: string; isActive?: boolean },
+    patch: { name?: string; isActive?: boolean; accessScope?: AccessScope },
   ) => void;
 }): InMemoryStudentStore {
   const byId = new Map<string, StudentRecord>();
@@ -95,6 +95,7 @@ export function createInMemoryStudentStore(deps: {
         lastName: input.lastName,
         level: input.level,
         isActive: input.isActive,
+        accessScope: 'FULL',
         createdAt: now,
         updatedAt: now,
       };
@@ -119,6 +120,7 @@ export function createInMemoryStudentStore(deps: {
         lastName: input.lastName,
         level: input.level as StudentLevel,
         isActive: input.isActive,
+        accessScope: 'FULL',
         createdAt: now,
         updatedAt: now,
       };
@@ -142,6 +144,19 @@ export function createInMemoryStudentStore(deps: {
         name: `${next.firstName} ${next.lastName}`.trim(),
         isActive: next.isActive,
       });
+      return clone(next);
+    },
+
+    async updateAccessScope(id, accessScope) {
+      const current = byId.get(id);
+      if (!current) throw new Error('missing');
+      const next: StudentRecord = {
+        ...current,
+        accessScope,
+        updatedAt: new Date(),
+      };
+      byId.set(id, next);
+      deps.updateUser(next.userId, { accessScope });
       return clone(next);
     },
 
