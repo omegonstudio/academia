@@ -727,6 +727,15 @@ coordination, trustworthy notifications, and a cross-module logic audit.
         `/restablecer-contrasena`; OpenAPI + domain/HTTP tests.
       - Acceptance: same response for unknown email; expired token rejected;
         prior tokens invalid after success; throttle on request endpoint.
+      - **QA (2026-12-11):** merged PR #17 → `qa`; migration
+        `20261211190000_password_reset_token` applied on Neon QA (`snowy-rice`);
+        deploy live on `spanish2go.omegon.com.ar`. Validated on QA: anti-enum
+        200/`{ok:true}`, expired+reuse → 400, successful reset → login with new
+        password, forgot rate limit → 429, pages `noindex`.
+      - **Resend email delivery on QA still pending:** Vercel QA has
+        `NOTIFICATIONS_ENABLED=false` and no `RESEND_API_KEY` /
+        `RESEND_FROM_EMAIL`. Forgot still creates DB tokens; live inbox proof
+        needs those vars enabled on project `academia` (Production).
 - [ ] **S10-AUTH-02** Account activation invites (student/teacher) — provision
       without emailing plaintext passwords; set-password link; expiry/resend.
       - Depends: S10-AUTH-01 token patterns.
@@ -760,7 +769,8 @@ coordination, trustworthy notifications, and a cross-module logic audit.
 - [x] Stage 10 recorded in `TODO.md` with ordered tickets; first = S10-AUTH-01.
 - [x] Planned routes in `ROUTE-MAP.md`.
 - [x] **S10-AUTH-01** implemented and validated (domain + HTTP tests).
-- [ ] No AUTH-01 implementation until that ticket is explicitly started.
+- [x] **S10-AUTH-01** merged to QA + Neon migration + API/UI edge checks on
+      `spanish2go.omegon.com.ar` (Resend inbox proof blocked on QA env vars).
 
 ## Organizational scopes (multi-director tracks) — PLANNED (docs only)
 
