@@ -36,6 +36,7 @@ describe('auth routes', () => {
         email: 'directora@academia.test',
         name: 'Directora',
         role: 'DIRECTOR',
+      timezone: null,
       });
 
       const cookie = cookieFrom(response.headers['set-cookie'], SESSION_COOKIE);

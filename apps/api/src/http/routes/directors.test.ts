@@ -112,6 +112,7 @@ describe('POST /users/directors', () => {
       email: 'directora@academia.test',
       name: 'Ana Directora',
       role: 'DIRECTOR',
+    timezone: null,
     });
     expect(created.body.user).not.toHaveProperty('passwordHash');
 
