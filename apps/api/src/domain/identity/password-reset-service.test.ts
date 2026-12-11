@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import { verifyPassword } from '../../lib/password.js';
+import type { NotifyInput } from '../notifications/notification-types.js';
 import { createInMemoryPasswordResetStore } from './in-memory-password-reset-store.js';
 import {
   createPasswordResetService,
@@ -46,15 +47,15 @@ describe('password-reset-service', () => {
       passwordHash: await hashPassword(PASSWORD),
     });
     const tokens = createInMemoryPasswordResetStore();
-    const notify = vi.fn(async () => ({
+    const notify = vi.fn(async (_input: NotifyInput) => ({
       id: 'n1',
       userId: 'u1',
       type: 'PASSWORD_RESET_REQUESTED' as const,
       title: 't',
       body: 'b',
-      payload: null,
-      readAt: null,
-      createdAt: new Date().toISOString(),
+      payload: null as Record<string, unknown> | null,
+      readAt: null as Date | null,
+      createdAt: new Date(),
     }));
     const service = createPasswordResetService({
       users,
@@ -66,10 +67,8 @@ describe('password-reset-service', () => {
     await service.requestReset('Teacher@academia.test');
     expect(tokens.all()).toHaveLength(1);
     expect(notify).toHaveBeenCalledOnce();
-    const resetUrl = String(
-      (notify.mock.calls[0]?.[0] as { templateVars?: { resetUrl?: string } })
-        ?.templateVars?.resetUrl ?? '',
-    );
+    const notifyInput = notify.mock.calls[0]?.[0];
+    const resetUrl = String(notifyInput?.templateVars?.resetUrl ?? '');
     expect(resetUrl).toMatch(
       /^https:\/\/example\.test\/restablecer-contrasena\?token=/,
     );

@@ -69,6 +69,8 @@ import {
   type InMemoryUserRepository,
 } from './in-memory-user-repository.js';
 
+export type { InMemoryUserRepository };
+
 export const TEST_SECRET = 'integration-test-secret-long-enough-32ch';
 export const SESSION_COOKIE = 'academia_session';
 
