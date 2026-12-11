@@ -3,6 +3,7 @@ import {
   accountInvitationAcceptResponseSchema,
   accountInvitationResendRequestSchema,
   accountInvitationResendResponseSchema,
+  DEFAULT_ACADEMY_TIMEZONE,
   loginRequestSchema,
   passwordChangeRequestSchema,
   passwordChangeResponseSchema,
@@ -10,6 +11,7 @@ import {
   passwordForgotResponseSchema,
   passwordResetRequestSchema,
   passwordResetResponseSchema,
+  updateTimezoneRequestSchema,
   type SessionResponse,
 } from '@academia/shared';
 import { Router } from 'express';
@@ -50,6 +52,8 @@ export interface AuthDependencies {
   changePassword?: ChangePasswordService;
   users?: UserRepository;
   permissionGrants?: PermissionGrantStore;
+  /** Academy IANA fallback exposed on login /auth/me (S10-TZ-01). */
+  academyTimezone?: string;
 }
 
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
@@ -65,7 +69,8 @@ const CHANGE_MAX_ATTEMPTS = 10;
 
 /**
  * Session endpoints + password recovery (S10-AUTH-01) + activation invites
- * (S10-AUTH-02) + authenticated password change (S10-AUTH-03).
+ * (S10-AUTH-02) + authenticated password change (S10-AUTH-03) + timezone
+ * preference (S10-TZ-01).
  *
  * The session lives in an HttpOnly cookie so the token is unreachable from
  * JavaScript. The client is never given the token to store itself.
@@ -79,6 +84,7 @@ export function createAuthRouter({
   changePassword,
   users,
   permissionGrants,
+  academyTimezone = DEFAULT_ACADEMY_TIMEZONE,
 }: AuthDependencies): Router {
   const router = Router();
 
@@ -119,7 +125,7 @@ export function createAuthRouter({
             }),
           );
 
-          const body: SessionResponse = { user };
+          const body: SessionResponse = { user, academyTimezone };
           res.status(200).json(body);
         } catch (error) {
           next(error);
@@ -147,8 +153,42 @@ export function createAuthRouter({
     authenticate({ authService, sessionCodec, cookieName: cookie.name }),
     (req, res) => {
       // `authenticate` guarantees req.user is present.
-      const body: SessionResponse = { user: req.user! };
+      const body: SessionResponse = { user: req.user!, academyTimezone };
       res.status(200).json(body);
+    },
+  );
+
+  router.patch(
+    '/auth/me/timezone',
+    authenticate({ authService, sessionCodec, cookieName: cookie.name }),
+    (req, res, next) => {
+      void (async () => {
+        try {
+          if (!users) {
+            throw new BadRequestError('Timezone updates are not available.');
+          }
+          const parsed = updateTimezoneRequestSchema.safeParse(req.body);
+          if (!parsed.success) {
+            throw new BadRequestError(
+              'A valid IANA timezone (or null to clear) is required.',
+            );
+          }
+
+          await users.updateTimezone(req.user!.id, parsed.data.timezone);
+          const refreshed = await authService.loadActiveUser(req.user!.id);
+          if (!refreshed) {
+            throw new UnauthorizedError('Invalid session.');
+          }
+
+          const body: SessionResponse = {
+            user: refreshed,
+            academyTimezone,
+          };
+          res.status(200).json(body);
+        } catch (error) {
+          next(error);
+        }
+      })();
     },
   );
 

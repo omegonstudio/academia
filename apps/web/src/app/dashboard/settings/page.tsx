@@ -4,6 +4,7 @@ import { LogOut, Moon, Monitor, Sun, UserRound } from 'lucide-react'
 import { ChangePasswordForm } from '@/components/change-password-form'
 import { DashboardShell, PageHeader } from '@/components/dashboard-shell'
 import { EmailTemplatesPanel } from '@/components/email-templates-panel'
+import { TimezonePreferenceForm } from '@/components/timezone-preference-form'
 import { LogoutButton } from '@/components/logout-button'
 import { useSessionUser } from '@/components/session-provider'
 import { Card, ThemeToggle } from '@/components/ui/primitives'
@@ -60,6 +61,7 @@ export default function SettingsPage() {
               </div>
             </dl>
           </Card>
+          <TimezonePreferenceForm />
           <ChangePasswordForm />
           {canEditEmailTemplates && <EmailTemplatesPanel />}
         </div>

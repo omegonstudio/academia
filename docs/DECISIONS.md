@@ -1462,3 +1462,24 @@ needs a session store or password-version claim — deferred.
 
 ---
 
+## 62. Per-user IANA timezone preference (S10-TZ-01)
+
+**Context.** Academy scheduling already uses `ACADEMY_TIMEZONE`. International
+students/teachers need a personal display preference without rewriting stored
+`timestamptz` values.
+
+**Decision.**
+- Nullable `User.timezone` (IANA `Area/Location` only; validated with shared
+  `ianaTimeZoneSchema`).
+- `null` means “use academy fallback” (`ACADEMY_TIMEZONE`).
+- `PATCH /auth/me/timezone` updates self only; login and `GET /auth/me` return
+  `user.timezone` plus `academyTimezone`.
+- UI on `/dashboard/settings` detects browser IANA and allows manual override.
+- Calendar/class **display** in viewer TZ is deferred to S10-TZ-02.
+
+**Consequence.** Until TZ-02, calendars still render in academy TZ even if the
+user saved a preference. Apply migration `20261211210000_user_timezone` on
+QA/Prod deploy.
+
+---
+

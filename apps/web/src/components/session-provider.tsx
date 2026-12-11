@@ -1,30 +1,50 @@
 'use client';
 
-import type { SessionUser } from '@academia/shared';
+import {
+  DEFAULT_ACADEMY_TIMEZONE,
+  type SessionUser,
+} from '@academia/shared';
 import {
   createContext,
   useContext,
   type ReactNode,
 } from 'react';
 
-const SessionContext = createContext<SessionUser | null>(null);
+type SessionContextValue = {
+  user: SessionUser;
+  academyTimezone: string;
+};
+
+const SessionContext = createContext<SessionContextValue | null>(null);
 
 export function SessionProvider({
   user,
+  academyTimezone = DEFAULT_ACADEMY_TIMEZONE,
   children,
 }: {
   user: SessionUser;
+  academyTimezone?: string;
   children: ReactNode;
 }) {
   return (
-    <SessionContext.Provider value={user}>{children}</SessionContext.Provider>
+    <SessionContext.Provider value={{ user, academyTimezone }}>
+      {children}
+    </SessionContext.Provider>
   );
 }
 
 export function useSessionUser(): SessionUser {
-  const user = useContext(SessionContext);
-  if (!user) {
+  const value = useContext(SessionContext);
+  if (!value) {
     throw new Error('useSessionUser must be used within SessionProvider');
   }
-  return user;
+  return value.user;
+}
+
+export function useAcademyTimezone(): string {
+  const value = useContext(SessionContext);
+  if (!value) {
+    throw new Error('useAcademyTimezone must be used within SessionProvider');
+  }
+  return value.academyTimezone;
 }

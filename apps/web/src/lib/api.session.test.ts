@@ -24,12 +24,16 @@ describe('getSession', () => {
       email: 'omegon.info@gmail.com',
       name: 'Super Admin',
       role: 'SUPER_ADMIN',
+      timezone: null,
     };
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => ({
         ok: true,
-        json: async () => ({ user }),
+        json: async () => ({
+          user,
+          academyTimezone: 'America/Argentina/Buenos_Aires',
+        }),
       })),
     );
 

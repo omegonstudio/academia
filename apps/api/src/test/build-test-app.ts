@@ -600,6 +600,7 @@ export async function buildTestApp({
       changePassword,
       users,
       permissionGrants,
+      academyTimezone: DEFAULT_ACADEMY_TIMEZONE,
     },
     directors: {
       authenticate: authOptions,

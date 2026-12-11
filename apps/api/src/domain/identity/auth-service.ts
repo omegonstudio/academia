@@ -13,6 +13,7 @@ function toSessionUser(user: AuthenticatableUser): SessionUser {
     email: user.email,
     name: user.name,
     role: user.role,
+    timezone: user.timezone ?? null,
   };
 }
 

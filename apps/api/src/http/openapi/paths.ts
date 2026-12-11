@@ -188,6 +188,28 @@ export function buildOpenApiPaths(): Record<string, Record<string, Operation>> {
       },
     },
 
+    '/auth/me/timezone': {
+      patch: {
+        tags: ['Auth'],
+        summary: 'Update own timezone preference',
+        description:
+          'Authenticated. Sets an IANA timezone on the user, or null to clear ' +
+          'and fall back to ACADEMY_TIMEZONE. Returns the refreshed session ' +
+          'including academyTimezone.',
+        operationId: 'updateTimezone',
+        security: session,
+        requestBody: { required: true, ...jsonSchema('UpdateTimezoneRequest') },
+        responses: {
+          '200': {
+            description: 'Timezone updated',
+            ...jsonSchema('SessionResponse'),
+          },
+          '400': error('Invalid timezone'),
+          '401': error('Missing or invalid session'),
+        },
+      },
+    },
+
     '/auth/invitations/accept': {
       post: {
         tags: ['Auth'],

@@ -2,9 +2,10 @@ import type { Role, SessionUser } from '@academia/shared';
 import type { Database } from '../../lib/prisma.js';
 
 /** A user plus the credential material needed to authenticate them. */
-export interface AuthenticatableUser extends SessionUser {
+export interface AuthenticatableUser extends Omit<SessionUser, 'timezone'> {
   passwordHash: string;
   isActive: boolean;
+  timezone?: string | null;
 }
 
 /**
@@ -20,6 +21,8 @@ export interface UserRepository {
   updatePasswordHash(id: string, passwordHash: string): Promise<void>;
   /** Activates a pending invite account (S10-AUTH-02). */
   activateUser(id: string): Promise<void>;
+  /** Persists IANA preference; null clears to academy fallback (S10-TZ-01). */
+  updateTimezone(id: string, timezone: string | null): Promise<void>;
 }
 
 /** Emails are compared and stored in one canonical form. */
@@ -32,6 +35,7 @@ const SELECTION = {
   email: true,
   name: true,
   role: true,
+  timezone: true,
   passwordHash: true,
   isActive: true,
 } as const;
@@ -72,6 +76,13 @@ export function createUserRepository(database: Database): UserRepository {
       await database.user.update({
         where: { id },
         data: { isActive: true },
+      });
+    },
+
+    async updateTimezone(id, timezone) {
+      await database.user.update({
+        where: { id },
+        data: { timezone },
       });
     },
   };

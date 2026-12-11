@@ -444,7 +444,7 @@ TODO:
 
 ## Stage 10 — MVP Functional Closure — IN PROGRESS
 
-**Status:** S10-AUTH-01..03 done; remaining TZ/meet/mail planned
+**Status:** S10-AUTH-01..03 + S10-TZ-01 done; remaining TZ-02/meet/mail planned
 (`TODO.md` Stage 10).
 **Depends on:** Stage 1 session auth, notifications/Resend, Stage 4 calendar +
 Meet/Zoom (for later TZ/meet tickets).
@@ -462,7 +462,8 @@ Private / `noindex`. Do not expose tokens or account state via public metadata.
 | `[x]` | `/activar-cuenta` | Public activation UI |
 | `[x]` | `POST /auth/password/change` | Authenticated; all roles |
 | `[x]` | `/dashboard/settings` (change password) | Authenticated; form + nav for all roles |
-| `[ ]` | Profile timezone get/patch | Authenticated (self) |
+| `[x]` | `PATCH /auth/me/timezone` | Authenticated self; IANA or null |
+| `[x]` | `/dashboard/settings` (timezone) | Authenticated; detect + persist |
 | `[ ]` | Calendar/class UI show viewer TZ | Authenticated (S10-TZ-02) |
 
 Existing `[x]` session routes unchanged: `POST /auth/login`, `POST /auth/logout`,

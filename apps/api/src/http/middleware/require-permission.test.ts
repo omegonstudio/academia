@@ -43,7 +43,15 @@ describe('requirePermission', () => {
     const store = createStore(false);
     const { error } = await invoke(
       requirePermission(store, 'finance', 'update'),
-      { user: { id: '1', email: 'sa@test', name: null, role: 'SUPER_ADMIN' } },
+      {
+        user: {
+          id: '1',
+          email: 'sa@test',
+          name: null,
+          role: 'SUPER_ADMIN',
+          timezone: null,
+        },
+      },
     );
 
     expect(error).toBeUndefined();
@@ -60,6 +68,7 @@ describe('requirePermission', () => {
           email: 'dir@test',
           name: 'Dir',
           role: 'DIRECTOR',
+          timezone: null,
         },
       },
     );
@@ -78,6 +87,7 @@ describe('requirePermission', () => {
           email: 'admin@test',
           name: null,
           role: 'ADMINISTRATIVE',
+          timezone: null,
         },
       },
     );
@@ -100,6 +110,7 @@ describe('requirePermission', () => {
           email: 'admin@test',
           name: null,
           role: 'ADMINISTRATIVE',
+          timezone: null,
         },
       },
     );
@@ -118,6 +129,7 @@ describe('requirePermission', () => {
           email: 't@test',
           name: null,
           role: 'TEACHER',
+          timezone: null,
         },
       },
     );
@@ -131,6 +143,7 @@ describe('requirePermission', () => {
           email: 's@test',
           name: null,
           role: 'STUDENT',
+          timezone: null,
         },
       },
     );
@@ -147,6 +160,7 @@ describe('requirePermission', () => {
           email: 'admin@test',
           name: null,
           role: 'ADMINISTRATIVE',
+          timezone: null,
         },
         headers: { 'x-permissions': 'students:update' },
         body: { permissions: [{ module: 'students', action: 'update' }] },

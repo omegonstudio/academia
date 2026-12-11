@@ -234,6 +234,7 @@ export async function createRuntimeApp(): Promise<RuntimeApp> {
       changePassword,
       users,
       permissionGrants,
+      academyTimezone: getAcademyBusinessConfig(env).businessTimezone,
     },
     directors: {
       authenticate: authOptions,

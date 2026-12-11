@@ -92,6 +92,7 @@ import {
   passwordChangeRequestSchema,
   passwordChangeResponseSchema,
   sessionResponseSchema,
+  updateTimezoneRequestSchema,
   studentListResponseSchema,
   studentOnlineCourseOutlineSchema,
   studentOnlineLessonDetailSchema,
@@ -184,6 +185,8 @@ import {
   type OnlineQuizPublic,
   type UpsertOnlineQuizRequest,
   type PasswordChangeRequest,
+  type SessionResponse,
+  type UpdateTimezoneRequest,
   type Payment,
   type PaymentListQuery,
   type PermissionRef,
@@ -4021,6 +4024,58 @@ export async function getSessionBrowser(): Promise<
       };
     }
     return { ok: true, data: parsed.data.user };
+  } catch {
+    return {
+      ok: false,
+      status: 503,
+      message: 'No pudimos conectar con el servidor.',
+    };
+  }
+}
+
+export async function updateTimezoneBrowser(
+  body: UpdateTimezoneRequest,
+): Promise<BrowserApiResult<SessionResponse>> {
+  const validated = updateTimezoneRequestSchema.safeParse(body);
+  if (!validated.success) {
+    return {
+      ok: false,
+      status: 400,
+      message: 'Elegí una zona horaria IANA válida o la de la academia.',
+    };
+  }
+
+  try {
+    const response = await browserFetch('/auth/me/timezone', {
+      method: 'PATCH',
+      body: JSON.stringify(validated.data),
+    });
+    if (response.status === 401) {
+      return {
+        ok: false,
+        status: 401,
+        message: 'Tu sesión expiró. Volvé a iniciar sesión.',
+      };
+    }
+    if (!response.ok) {
+      return {
+        ok: false,
+        status: response.status,
+        message: genericError(
+          response.status,
+          'No pudimos guardar la zona horaria.',
+        ),
+      };
+    }
+    const parsed = sessionResponseSchema.safeParse(await response.json());
+    if (!parsed.success) {
+      return {
+        ok: false,
+        status: 500,
+        message: 'Respuesta inválida del servidor.',
+      };
+    }
+    return { ok: true, data: parsed.data };
   } catch {
     return {
       ok: false,
