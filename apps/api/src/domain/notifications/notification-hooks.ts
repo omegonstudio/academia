@@ -1,5 +1,28 @@
 import type { NotificationPublisher } from './notification-types.js';
 
+/** Security notice after an authenticated password change (S10-AUTH-03). */
+export async function notifyPasswordChanged(
+  publisher: NotificationPublisher | undefined,
+  input: {
+    userId: string;
+    email: string;
+    displayName: string;
+  },
+): Promise<void> {
+  if (!publisher) return;
+  await publisher.notify({
+    userId: input.userId,
+    email: input.email,
+    type: 'PASSWORD_CHANGED',
+    title: 'Tu contraseña fue actualizada',
+    body: `Hola ${input.displayName}: tu contraseña de Academia se actualizó. Si no fuiste vos, recuperá el acceso de inmediato.`,
+    payload: {},
+    templateVars: {
+      displayName: input.displayName,
+    },
+  });
+}
+
 /** Activation invite with set-password link (S10-AUTH-02). */
 export async function notifyAccountActivationInvited(
   publisher: NotificationPublisher | undefined,

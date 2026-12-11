@@ -34,6 +34,7 @@ describe('dashboardNavSections', () => {
       '/dashboard/student/materials',
       '/dashboard/student/attendance',
       '/dashboard/student/finance',
+      '/dashboard/settings',
     ]);
     expect(hrefs).not.toContain('/dashboard/finance');
     expect(hrefs).not.toContain('/dashboard/students');
@@ -50,6 +51,7 @@ describe('dashboardNavSections', () => {
       '/dashboard/teacher/materials',
       '/dashboard/teacher/attendance',
       '/dashboard/teacher/earnings',
+      '/dashboard/settings',
     ]);
     expect(hrefs).not.toContain('/dashboard/finance');
     expect(hrefs).not.toContain('/dashboard/students');

@@ -21,6 +21,7 @@ const STUDENT_LINKS: readonly ShellNavLink[] = [
   { label: 'Materiales', href: '/dashboard/student/materials' },
   { label: 'Asistencia', href: '/dashboard/student/attendance' },
   { label: 'Finanzas', href: '/dashboard/student/finance' },
+  { label: 'Configuración', href: '/dashboard/settings' },
 ];
 
 const TEACHER_LINKS: readonly ShellNavLink[] = [
@@ -30,6 +31,7 @@ const TEACHER_LINKS: readonly ShellNavLink[] = [
   { label: 'Materiales', href: '/dashboard/teacher/materials' },
   { label: 'Asistencia', href: '/dashboard/teacher/attendance' },
   { label: 'Earnings', href: '/dashboard/teacher/earnings' },
+  { label: 'Configuración', href: '/dashboard/settings' },
 ];
 
 const ACADEMIA_LINKS: readonly ShellNavLink[] = [

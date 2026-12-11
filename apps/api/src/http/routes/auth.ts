@@ -3,11 +3,15 @@ import {
   accountInvitationAcceptResponseSchema,
   accountInvitationResendRequestSchema,
   accountInvitationResendResponseSchema,
+  DEFAULT_ACADEMY_TIMEZONE,
   loginRequestSchema,
+  passwordChangeRequestSchema,
+  passwordChangeResponseSchema,
   passwordForgotRequestSchema,
   passwordForgotResponseSchema,
   passwordResetRequestSchema,
   passwordResetResponseSchema,
+  updateTimezoneRequestSchema,
   type SessionResponse,
 } from '@academia/shared';
 import { Router } from 'express';
@@ -15,6 +19,7 @@ import type { PermissionGrantStore } from '../../domain/authorization/has-permis
 import { hasPermission } from '../../domain/authorization/has-permission.js';
 import type { AccountInvitationService } from '../../domain/identity/account-invitation-service.js';
 import type { AuthService } from '../../domain/identity/auth-service.js';
+import type { ChangePasswordService } from '../../domain/identity/change-password-service.js';
 import type { PasswordResetService } from '../../domain/identity/password-reset-service.js';
 import type { SessionCodec } from '../../domain/identity/session.js';
 import type { UserRepository } from '../../domain/identity/user-repository.js';
@@ -43,8 +48,12 @@ export interface AuthDependencies {
   passwordReset?: PasswordResetService;
   /** S10-AUTH-02 — optional in tests that only exercise login. */
   accountInvitations?: AccountInvitationService;
+  /** S10-AUTH-03 — optional in tests that only exercise login. */
+  changePassword?: ChangePasswordService;
   users?: UserRepository;
   permissionGrants?: PermissionGrantStore;
+  /** Academy IANA fallback exposed on login /auth/me (S10-TZ-01). */
+  academyTimezone?: string;
 }
 
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
@@ -55,10 +64,13 @@ const RESET_WINDOW_MS = 15 * 60 * 1000;
 const RESET_MAX_ATTEMPTS = 10;
 const ACCEPT_WINDOW_MS = 15 * 60 * 1000;
 const ACCEPT_MAX_ATTEMPTS = 10;
+const CHANGE_WINDOW_MS = 15 * 60 * 1000;
+const CHANGE_MAX_ATTEMPTS = 10;
 
 /**
  * Session endpoints + password recovery (S10-AUTH-01) + activation invites
- * (S10-AUTH-02).
+ * (S10-AUTH-02) + authenticated password change (S10-AUTH-03) + timezone
+ * preference (S10-TZ-01).
  *
  * The session lives in an HttpOnly cookie so the token is unreachable from
  * JavaScript. The client is never given the token to store itself.
@@ -69,8 +81,10 @@ export function createAuthRouter({
   cookie,
   passwordReset,
   accountInvitations,
+  changePassword,
   users,
   permissionGrants,
+  academyTimezone = DEFAULT_ACADEMY_TIMEZONE,
 }: AuthDependencies): Router {
   const router = Router();
 
@@ -111,7 +125,7 @@ export function createAuthRouter({
             }),
           );
 
-          const body: SessionResponse = { user };
+          const body: SessionResponse = { user, academyTimezone };
           res.status(200).json(body);
         } catch (error) {
           next(error);
@@ -139,8 +153,42 @@ export function createAuthRouter({
     authenticate({ authService, sessionCodec, cookieName: cookie.name }),
     (req, res) => {
       // `authenticate` guarantees req.user is present.
-      const body: SessionResponse = { user: req.user! };
+      const body: SessionResponse = { user: req.user!, academyTimezone };
       res.status(200).json(body);
+    },
+  );
+
+  router.patch(
+    '/auth/me/timezone',
+    authenticate({ authService, sessionCodec, cookieName: cookie.name }),
+    (req, res, next) => {
+      void (async () => {
+        try {
+          if (!users) {
+            throw new BadRequestError('Timezone updates are not available.');
+          }
+          const parsed = updateTimezoneRequestSchema.safeParse(req.body);
+          if (!parsed.success) {
+            throw new BadRequestError(
+              'A valid IANA timezone (or null to clear) is required.',
+            );
+          }
+
+          await users.updateTimezone(req.user!.id, parsed.data.timezone);
+          const refreshed = await authService.loadActiveUser(req.user!.id);
+          if (!refreshed) {
+            throw new UnauthorizedError('Invalid session.');
+          }
+
+          const body: SessionResponse = {
+            user: refreshed,
+            academyTimezone,
+          };
+          res.status(200).json(body);
+        } catch (error) {
+          next(error);
+        }
+      })();
     },
   );
 
@@ -197,6 +245,52 @@ export function createAuthRouter({
           }
 
           res.status(200).json(passwordResetResponseSchema.parse({ ok: true }));
+        } catch (error) {
+          next(error);
+        }
+      })();
+    },
+  );
+
+  router.post(
+    '/auth/password/change',
+    authenticate({ authService, sessionCodec, cookieName: cookie.name }),
+    rateLimit({ windowMs: CHANGE_WINDOW_MS, maxAttempts: CHANGE_MAX_ATTEMPTS }),
+    (req, res, next) => {
+      void (async () => {
+        try {
+          if (!changePassword) {
+            throw new BadRequestError('Password change is not available.');
+          }
+          const parsed = passwordChangeRequestSchema.safeParse(req.body);
+          if (!parsed.success) {
+            throw new BadRequestError(
+              'Current password and a new password (min 12 characters) are required.',
+            );
+          }
+
+          const outcome = await changePassword.changePassword(
+            req.user!.id,
+            parsed.data.currentPassword,
+            parsed.data.newPassword,
+          );
+
+          if (outcome === 'invalid_current') {
+            throw new BadRequestError('The current password is incorrect.');
+          }
+          if (outcome === 'same_password') {
+            throw new BadRequestError(
+              'The new password must be different from the current one.',
+            );
+          }
+          if (outcome !== 'ok') {
+            throw new UnauthorizedError('Invalid session.');
+          }
+
+          // Keep the caller's cookie valid (stateless JWT; no session store).
+          res
+            .status(200)
+            .json(passwordChangeResponseSchema.parse({ ok: true }));
         } catch (error) {
           next(error);
         }

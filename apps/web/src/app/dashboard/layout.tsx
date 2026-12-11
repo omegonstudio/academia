@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { SessionProvider } from '@/components/session-provider';
-import { getSession } from '@/lib/api';
+import { getSessionResponse } from '@/lib/api';
 
 export const metadata: Metadata = {
   robots: { index: false, follow: false },
@@ -16,8 +16,8 @@ export default async function DashboardLayout({
 }: {
   children: ReactNode;
 }) {
-  const user = await getSession();
-  if (!user) redirect('/login');
+  const session = await getSessionResponse();
+  if (!session) redirect('/login');
 
   return (
     <>
@@ -27,7 +27,12 @@ export default async function DashboardLayout({
       >
         Saltar al contenido principal
       </a>
-      <SessionProvider user={user}>{children}</SessionProvider>
+      <SessionProvider
+        user={session.user}
+        academyTimezone={session.academyTimezone}
+      >
+        {children}
+      </SessionProvider>
     </>
   );
 }

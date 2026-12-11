@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { roleSchema } from './roles.js';
+import { ianaTimeZoneSchema } from './timezones.js';
 
 /**
  * Login credentials as accepted at the API boundary.
@@ -23,15 +24,27 @@ export const sessionUserSchema = z.object({
   email: z.string(),
   name: z.string().nullable(),
   role: roleSchema,
+  /** Persisted IANA preference; null → fall back to academy timezone. */
+  timezone: ianaTimeZoneSchema.nullable(),
 });
 
 export type SessionUser = z.infer<typeof sessionUserSchema>;
 
 export const sessionResponseSchema = z.object({
   user: sessionUserSchema,
+  /** Present on login /auth/me; omitted on provision responses. */
+  academyTimezone: ianaTimeZoneSchema.optional(),
 });
 
 export type SessionResponse = z.infer<typeof sessionResponseSchema>;
+
+/** Authenticated self-service timezone update (S10-TZ-01). */
+export const updateTimezoneRequestSchema = z.object({
+  /** IANA id, or null to clear and use the academy fallback. */
+  timezone: ianaTimeZoneSchema.nullable(),
+});
+
+export type UpdateTimezoneRequest = z.infer<typeof updateTimezoneRequestSchema>;
 
 /** Shared payload shape for role provisioning (DIRECTOR, ADMINISTRATIVE, TEACHER, …). */
 export const provisionUserRequestSchema = z.object({
@@ -116,4 +129,20 @@ export const accountInvitationResendResponseSchema = z.object({
 
 export type AccountInvitationResendResponse = z.infer<
   typeof accountInvitationResendResponseSchema
+>;
+
+/** Authenticated password change (S10-AUTH-03). */
+export const passwordChangeRequestSchema = z.object({
+  currentPassword: z.string().min(1).max(256),
+  newPassword: z.string().min(12).max(256),
+});
+
+export type PasswordChangeRequest = z.infer<typeof passwordChangeRequestSchema>;
+
+export const passwordChangeResponseSchema = z.object({
+  ok: z.literal(true),
+});
+
+export type PasswordChangeResponse = z.infer<
+  typeof passwordChangeResponseSchema
 >;

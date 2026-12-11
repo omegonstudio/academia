@@ -164,6 +164,52 @@ export function buildOpenApiPaths(): Record<string, Record<string, Operation>> {
       },
     },
 
+    '/auth/password/change': {
+      post: {
+        tags: ['Auth'],
+        summary: 'Change password while authenticated',
+        description:
+          'Requires a valid session cookie. Verifies the current password, ' +
+          'rotates the hash, and sends PASSWORD_CHANGED. The caller session ' +
+          'cookie remains valid (stateless JWT; no multi-device revocation yet). ' +
+          'Rate limited per IP (10 / 15m).',
+        operationId: 'changePassword',
+        security: session,
+        requestBody: { required: true, ...jsonSchema('PasswordChangeRequest') },
+        responses: {
+          '200': {
+            description: 'Password updated',
+            ...jsonSchema('PasswordChangeResponse'),
+          },
+          '400': error('Invalid body or current password'),
+          '401': error('Missing or invalid session'),
+          '429': error('Too many requests'),
+        },
+      },
+    },
+
+    '/auth/me/timezone': {
+      patch: {
+        tags: ['Auth'],
+        summary: 'Update own timezone preference',
+        description:
+          'Authenticated. Sets an IANA timezone on the user, or null to clear ' +
+          'and fall back to ACADEMY_TIMEZONE. Returns the refreshed session ' +
+          'including academyTimezone.',
+        operationId: 'updateTimezone',
+        security: session,
+        requestBody: { required: true, ...jsonSchema('UpdateTimezoneRequest') },
+        responses: {
+          '200': {
+            description: 'Timezone updated',
+            ...jsonSchema('SessionResponse'),
+          },
+          '400': error('Invalid timezone'),
+          '401': error('Missing or invalid session'),
+        },
+      },
+    },
+
     '/auth/invitations/accept': {
       post: {
         tags: ['Auth'],

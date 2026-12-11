@@ -35,11 +35,19 @@ export function createInMemoryUserRepository(): InMemoryUserRepository {
 
   return {
     seed(user) {
-      byId.set(user.id, { ...user, email: normalizeEmail(user.email) });
+      byId.set(user.id, {
+        timezone: null,
+        ...user,
+        email: normalizeEmail(user.email),
+      });
     },
 
     upsert(user) {
-      byId.set(user.id, { ...user, email: normalizeEmail(user.email) });
+      byId.set(user.id, {
+        timezone: null,
+        ...user,
+        email: normalizeEmail(user.email),
+      });
     },
 
     patch(id, data) {
@@ -77,6 +85,12 @@ export function createInMemoryUserRepository(): InMemoryUserRepository {
       const current = byId.get(id);
       if (!current) throw new Error(`user ${id} not found`);
       byId.set(id, { ...current, isActive: true });
+    },
+
+    async updateTimezone(id, timezone) {
+      const current = byId.get(id);
+      if (!current) throw new Error(`user ${id} not found`);
+      byId.set(id, { ...current, timezone });
     },
   };
 }

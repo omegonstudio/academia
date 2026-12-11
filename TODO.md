@@ -710,13 +710,15 @@ coordination, trustworthy notifications, and a cross-module logic audit.
 
 ### Audit baseline (2026-12-11)
 - Auth session (login/logout/me + login throttle) **done**; password recovery /
-  activation invites / change-password **missing**.
+  activation invites / change-password **done** (AUTH-01..03).
 - Academy IANA timezone + `ClassSession.startAt` timestamptz **done**; per-user
-  timezone + local display **missing** (Stage 4 deferred).
+  timezone preference **in progress** (S10-TZ-01); local display still
+  academy-only until S10-TZ-02.
 - Meet/Zoom create/update/delete **done** (academy TZ); edge-case audit pending.
 - Notifications: `USER_CREATED`, `TEACHER_ASSIGNED`, `CLASS_MEETING_LINK`,
   `PAYMENT_SUBMISSION_RECEIVED` **done**; class lifecycle / student payment /
-  security emails **missing or partial**.
+  security emails **partial** (`PASSWORD_*` / invite hooks exist; Resend QA env
+  still pending).
 
 ### P0 — Accounts & access
 - [x] **S10-AUTH-01** Password recovery — request + single-use token + expiry +
@@ -744,14 +746,28 @@ coordination, trustworthy notifications, and a cross-module logic audit.
         `POST /auth/invitations/resend`; UI `/activar-cuenta`; admin forms
         make password optional; OpenAPI + domain/HTTP tests.
       - Depends: S10-AUTH-01 token patterns.
-- [ ] **S10-AUTH-03** Change password (current password check; security email;
+      - **QA (2026-12-11):** merged PR #19 → `qa`; migration
+        `20261211200000_account_invitation_token` applied on Neon QA
+        (`snowy-rice`); `/api/health` ok (configuration+database pass).
+        Resend inbox proof still blocked by QA notification env (same as
+        AUTH-01).
+- [x] **S10-AUTH-03** Change password (current password check; security email;
       session policy after rotate).
+      - Delivered: `POST /auth/password/change` (authenticated + rate limit);
+        domain service verifies current password; `PASSWORD_CHANGED` notify;
+        UI form on `/dashboard/settings` for all roles (nav link for
+        STUDENT/TEACHER); session cookie kept valid (stateless JWT — #61);
+        OpenAPI + domain/HTTP tests.
       - Depends: notify hook.
 
 ### P0 — Timezones & meetings
-- [ ] **S10-TZ-01** User timezone — browser IANA detect + profile persist +
+- [x] **S10-TZ-01** User timezone — browser IANA detect + profile persist +
       manual edit + fallback `ACADEMY_TIMEZONE` /
       `America/Argentina/Buenos_Aires`.
+      - Delivered: `User.timezone` (nullable IANA); `PATCH /auth/me/timezone`;
+        login/`/auth/me` expose `user.timezone` + `academyTimezone`; settings
+        form with browser detect + academy fallback; migration
+        `20261211210000_user_timezone`; OpenAPI + HTTP tests.
 - [ ] **S10-TZ-02** Display/scheduling in viewer TZ (calendar + class forms;
       keep UTC storage). Depends: S10-TZ-01.
 - [ ] **S10-MEET-01** Audit Google Meet/Zoom datetime + update/cancel/duplicate;
@@ -761,7 +777,9 @@ coordination, trustworthy notifications, and a cross-module logic audit.
 - [ ] **S10-MAIL-01** Audit publisher (dedupe, Resend failure isolation, env
       URLs, no real mail in local/QA unless flagged).
 - [ ] **S10-MAIL-02** Missing events: class create/update/cancel; payment
-      succeeded (student); password changed; invite/recovery templates.
+      succeeded (student). Invite/recovery/`PASSWORD_CHANGED` templates exist
+      in publisher defaults; still audit Resend delivery + admin template
+      coverage on QA.
 
 ### P1 — Business-logic audit & regression
 - [ ] **S10-AUDIT-01** Edge-case matrix (deactivate teacher/student, cancel

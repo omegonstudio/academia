@@ -54,7 +54,7 @@ cableados a API real (Fase 3). Sin DEV bypass. `lib/academy-data.ts` eliminado (
 | `[x]`  | `/dashboard/administratives` | List + create (`GET /administratives`, `POST /users/administratives`) + salario HR opcional. Nav: SUPER_ADMIN/DIRECTOR only. |
 | `[x]`  | `/dashboard/administratives/[id]` | Ficha HR: `GET/PATCH /administratives/:id` (salario de referencia; no Finance). |
 | `[x]`  | `/dashboard/permissions` | API real catalog + grant/revoke ADMINISTRATIVE. Nav: SUPER_ADMIN/DIRECTOR only. |
-| `[x]`  | `/dashboard/settings` | Session from `/auth/me`; logout `POST /api/auth/logout`. Theme still local. |
+| `[x]`  | `/dashboard/settings` | Session from `/auth/me`; change password `POST /auth/password/change`; logout. Theme still local. All roles (nav for STUDENT/TEACHER too). |
 | `[x]`  | `/design-system` | Internal UI kit page from academia-front (`noindex` via robots disallow). |
 
 ### API routes
@@ -444,7 +444,7 @@ TODO:
 
 ## Stage 10 — MVP Functional Closure — IN PROGRESS
 
-**Status:** S10-AUTH-01 + S10-AUTH-02 done; remaining AUTH/TZ/meet/mail planned
+**Status:** S10-AUTH-01..03 + S10-TZ-01 done; remaining TZ-02/meet/mail planned
 (`TODO.md` Stage 10).
 **Depends on:** Stage 1 session auth, notifications/Resend, Stage 4 calendar +
 Meet/Zoom (for later TZ/meet tickets).
@@ -460,8 +460,10 @@ Private / `noindex`. Do not expose tokens or account state via public metadata.
 | `[x]` | `POST /auth/invitations/accept` | Public; activation set-password |
 | `[x]` | `POST /auth/invitations/resend` | students/teachers/users create |
 | `[x]` | `/activar-cuenta` | Public activation UI |
-| `[ ]` | `POST /auth/password/change` | Authenticated |
-| `[ ]` | Profile timezone get/patch | Authenticated (self) |
+| `[x]` | `POST /auth/password/change` | Authenticated; all roles |
+| `[x]` | `/dashboard/settings` (change password) | Authenticated; form + nav for all roles |
+| `[x]` | `PATCH /auth/me/timezone` | Authenticated self; IANA or null |
+| `[x]` | `/dashboard/settings` (timezone) | Authenticated; detect + persist |
 | `[ ]` | Calendar/class UI show viewer TZ | Authenticated (S10-TZ-02) |
 
 Existing `[x]` session routes unchanged: `POST /auth/login`, `POST /auth/logout`,
