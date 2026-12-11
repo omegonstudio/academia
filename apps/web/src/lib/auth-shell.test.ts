@@ -34,13 +34,19 @@ describe('dashboardNavSections', () => {
       '/dashboard/student/materials',
       '/dashboard/student/attendance',
       '/dashboard/student/finance',
+      '/dashboard/membership',
       '/dashboard/settings',
     ]);
+    expect(
+      dashboardNavSections('STUDENT')
+        .flatMap((section) => section.links)
+        .find((link) => link.href === '/dashboard/membership')?.label,
+    ).toBe('Mi membresía');
     expect(hrefs).not.toContain('/dashboard/finance');
     expect(hrefs).not.toContain('/dashboard/students');
   });
 
-  it('gives TEACHER a self-scoped hub without admin finance links', () => {
+  it('gives TEACHER a self-scoped hub without admin finance or membership', () => {
     const hrefs = dashboardNavSections('TEACHER')
       .flatMap((section) => section.links)
       .map((link) => link.href);
@@ -55,6 +61,7 @@ describe('dashboardNavSections', () => {
     ]);
     expect(hrefs).not.toContain('/dashboard/finance');
     expect(hrefs).not.toContain('/dashboard/students');
+    expect(hrefs).not.toContain('/dashboard/membership');
   });
 
   it('shows Permisos and Administrativos for SUPER_ADMIN and DIRECTOR', () => {
@@ -68,13 +75,16 @@ describe('dashboardNavSections', () => {
     }
   });
 
-  it('includes Finanzas for staff roles except self-scoped hubs', () => {
+  it('includes Finanzas and Membresía for staff roles except self-scoped hubs', () => {
     for (const role of ROLES) {
       if (role === 'STUDENT' || role === 'TEACHER') continue;
-      const hrefs = dashboardNavSections(role)
-        .flatMap((section) => section.links)
-        .map((link) => link.href);
+      const links = dashboardNavSections(role).flatMap((section) => section.links);
+      const hrefs = links.map((link) => link.href);
       expect(hrefs).toContain('/dashboard/finance');
+      expect(hrefs).toContain('/dashboard/membership');
+      expect(
+        links.find((link) => link.href === '/dashboard/membership')?.label,
+      ).toBe('Membresía');
     }
   });
 

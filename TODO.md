@@ -882,11 +882,14 @@ catalogs or rewriting historical contracts.
       (catalog-fed student cards, static fallback). Prices in minor-unit strings;
       SUPER_ADMIN+DIRECTOR mutate; ADMINISTRATIVE read-only.
       **Pending to close:** apply migration on QA/Neon (unpooled) + manual QA;
-      UI to *create* plans (API exists); benefits still a server constant
-      (no `MembershipCatalogSettings` editor).
-- [ ] **S11-MEM-03** Student sidebar «Mi membresía» wired to catalog API — **P1**.
-- [ ] **S11-MEM-04** Limited access for inactive students (authz + shell) — **P1**.
-      Prefer `accessScope` over reusing invite/ban `User.isActive=false` (#65).
+      optional create-plan UI (API exists); benefits still a server constant.
+- [x] **S11-MEM-03** Student sidebar «Mi membresía» wired to catalog API —
+      **done 2026-12-12**. `STUDENT_LINKS` → «Mi membresía»; staff Academia →
+      «Membresía»; TEACHER sin nav + mensaje en página; catálogo ya vía API
+      (MEM-02).
+- [ ] **S11-MEM-04** Limited access for inactive students (authz + shell) — **P1**
+      (next). Prefer `accessScope` over reusing invite/ban `User.isActive=false`
+      (#65).
 - [ ] **S11-MEM-05** Checkout + reactivation only after payment success — **P1**.
       Wire `Charge.subscriptionId`; skip teacher `RevenueAllocation`.
 - [ ] **S11-MEM-06** Plan/price change history & frozen contracts — **P2**.

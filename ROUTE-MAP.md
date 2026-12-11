@@ -480,7 +480,7 @@ Private / `noindex`. Catalog must not be a public marketing route.
 
 | Status | Route / API surface | Access intent |
 | --- | --- | --- |
-| `[~]` | `/dashboard/membership` | Catalog fed by API + admin panel (S11-MEM-02). Still to become student «Mi membresía» (MEM-03). Schema locked #65. |
+| `[~]` | `/dashboard/membership` | Catalog API + admin panel (MEM-02); student title/nav «Mi membresía» (MEM-03). Checkout/reactivation still MEM-05. Schema #65. |
 | `[x]` | `GET /membership/catalog` | Any authenticated role; active plans only, sorted, + shared benefits. Prices as minor-unit strings. |
 | `[x]` | `GET /membership/plans`, `GET /membership/plans/:id` | SUPER_ADMIN, DIRECTOR, ADMINISTRATIVE (read-only; incl. inactive). TEACHER/STUDENT → 403. |
 | `[x]` | `POST /membership/plans` | SUPER_ADMIN + DIRECTOR. `code` unique + immutable (UI to create plans: not yet). |
@@ -488,14 +488,14 @@ Private / `noindex`. Catalog must not be a public marketing route.
 | `[x]` | `POST /membership/plans/:id/activate` · `/deactivate` | SUPER_ADMIN + DIRECTOR. Idempotent; last active plan cannot be deactivated (409). |
 | `[x]` | `PATCH /membership/plans/reorder` | SUPER_ADMIN + DIRECTOR. Body `{ orderedIds }` must list every plan once. |
 | `[x]` | Admin membership plans UI (`/dashboard/membership` panel) | SUPER_ADMIN + DIRECTOR edit; ADMINISTRATIVE read-only (S11-MEM-02) |
-| `[ ]` | Student nav «Mi membresía» | STUDENT (active); inactive STUDENT in limited shell (MEM-03/04) |
+| `[x]` | Student nav «Mi membresía» | STUDENT → `/dashboard/membership` (MEM-03); inactive limited shell still MEM-04 |
 | `[ ]` | Limited inactive-student shell (membership + checkout only) | `accessScope=MEMBERSHIP_ONLY` (#65); no classes/materials (MEM-04) |
 | `[ ]` | Membership checkout / subscribe | STUDENT; `Charge.subscriptionId` + Payment; no teacher Allocation (MEM-05) |
 | `[ ]` | Reactivation after payment succeeded | System; access unlock only on confirmed payment |
 | `[ ]` | Plan/price history (read) | SUPER_ADMIN + DIRECTOR |
 
-Today’s staff nav label «Membresía» under Academia remains until Stage 11 renames
-student entry to «Mi membresía» and splits admin vs student surfaces.
+Staff keep «Membresía» under Academia; students use «Mi membresía». TEACHER has
+no membership nav (soft gate on page).
 
 ## Organizational scopes (multi-director tracks) — PLANNED
 

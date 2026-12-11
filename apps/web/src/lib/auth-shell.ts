@@ -21,6 +21,7 @@ const STUDENT_LINKS: readonly ShellNavLink[] = [
   { label: 'Materiales', href: '/dashboard/student/materials' },
   { label: 'Asistencia', href: '/dashboard/student/attendance' },
   { label: 'Finanzas', href: '/dashboard/student/finance' },
+  { label: 'Mi membresía', href: '/dashboard/membership' },
   { label: 'Configuración', href: '/dashboard/settings' },
 ];
 
@@ -42,6 +43,7 @@ const ACADEMIA_LINKS: readonly ShellNavLink[] = [
   { label: 'Cursos', href: '/dashboard/courses' },
   { label: 'Cursos online', href: '/dashboard/online-courses' },
   { label: 'Grupos', href: '/dashboard/groups' },
+  { label: 'Membresía', href: '/dashboard/membership' },
 ];
 
 const CLASS_LINKS: readonly ShellNavLink[] = [

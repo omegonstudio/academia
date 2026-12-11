@@ -54,9 +54,22 @@ export default function MembershipPage() {
 
   const isStaffAdmin = user.role === 'SUPER_ADMIN' || user.role === 'DIRECTOR'
   const isStaffReader = isStaffAdmin || user.role === 'ADMINISTRATIVE'
+  const isStudent = user.role === 'STUDENT'
+  const pageTitle = isStudent ? 'Mi membresía' : 'Membresía'
+
+  if (user.role === 'TEACHER') {
+    return (
+      <DashboardShell title="Membresía">
+        <Alert tone="info">
+          La membresía Nivel Plata es para alumnos. Si necesitás acceso, pedilo
+          a dirección.
+        </Alert>
+      </DashboardShell>
+    )
+  }
 
   return (
-    <DashboardShell title="Membresía">
+    <DashboardShell title={pageTitle}>
       {isStaffReader ? (
         <MembershipAdminPanel
           canEdit={isStaffAdmin}
