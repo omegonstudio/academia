@@ -76,6 +76,10 @@ describe('OpenAPI document', () => {
     expect(doc.info.version).toBe('0.6.0');
     expect(doc.tags.some((t) => t.name === 'Materials')).toBe(true);
     expect(doc.tags.some((t) => t.name === 'Finance')).toBe(true);
+    expect(doc.paths).toHaveProperty('/membership/catalog');
+    expect(doc.paths).toHaveProperty('/membership/plans');
+    expect(doc.paths).toHaveProperty('/membership/plans/reorder');
+    expect(doc.paths).toHaveProperty('/membership/plans/{id}/deactivate');
     expect(doc.paths).toHaveProperty('/finance/settings');
     expect(doc.paths).toHaveProperty('/finance/webhooks/mercado-pago');
 

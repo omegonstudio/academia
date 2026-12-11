@@ -1,4 +1,10 @@
 import {
+  createMembershipPlanRequestSchema,
+  membershipCatalogResponseSchema,
+  membershipPlanListResponseSchema,
+  membershipPlanResponseSchema,
+  reorderMembershipPlansRequestSchema,
+  updateMembershipPlanRequestSchema,
   assignGroupTeacherRequestSchema,
   assignTeacherRequestSchema,
   attendanceListResponseSchema,
@@ -423,6 +429,22 @@ export const openApiComponents = {
     ),
     OnlineLessonSubmissionResponse: zodToOpenApiSchema(
       onlineLessonSubmissionResponseSchema,
+    ),
+    MembershipCatalogResponse: zodToOpenApiSchema(
+      membershipCatalogResponseSchema,
+    ),
+    MembershipPlanListResponse: zodToOpenApiSchema(
+      membershipPlanListResponseSchema,
+    ),
+    MembershipPlanResponse: zodToOpenApiSchema(membershipPlanResponseSchema),
+    CreateMembershipPlanRequest: zodToOpenApiSchema(
+      createMembershipPlanRequestSchema,
+    ),
+    UpdateMembershipPlanRequest: zodToOpenApiSchema(
+      updateMembershipPlanRequestSchema,
+    ),
+    ReorderMembershipPlansRequest: zodToOpenApiSchema(
+      reorderMembershipPlansRequestSchema,
     ),
     ErrorEnvelope: errorEnvelope,
   },

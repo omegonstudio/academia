@@ -47,6 +47,8 @@ import { createInMemoryFinanceStore } from '../domain/finance/in-memory-finance-
 import { createInMemoryPaymentSubmissionStore } from '../domain/finance/in-memory-payment-submission-store.js';
 import type { InMemoryFinanceStore } from '../domain/finance/in-memory-finance-store.js';
 import type { PaymentProviderCredentials } from '../domain/finance/payment-provider.js';
+import { createInMemoryMembershipStore } from '../domain/membership/in-memory-membership-store.js';
+import { createMembershipService } from '../domain/membership/membership-service.js';
 import { createInMemoryNotificationStore } from '../domain/notifications/in-memory-notification-store.js';
 import { createInMemoryEmailTemplateStore } from '../domain/notifications/in-memory-email-template-store.js';
 import { createInMemoryObjectStorage } from '../storage/in-memory-object-storage.js';
@@ -140,6 +142,7 @@ export interface TestApp {
   materials: InMemoryMaterialStore;
   onlineCourses: InMemoryOnlineCourseStore;
   finance: InMemoryFinanceStore;
+  membershipPlans: ReturnType<typeof createInMemoryMembershipStore>;
   storage: ObjectStoragePort & {
     objects: Map<string, { body: Buffer; contentType: string }>;
     put(key: string, body: Buffer, contentType: string): void;
@@ -545,6 +548,8 @@ export async function buildTestApp({
   const onlineCourses = createInMemoryOnlineCourseStore();
   const finance = createInMemoryFinanceStore();
   const paymentSubmissions = createInMemoryPaymentSubmissionStore();
+  const membershipPlans = createInMemoryMembershipStore();
+  const membership = createMembershipService(membershipPlans);
   const notificationStore = createInMemoryNotificationStore();
   const emailTemplateStore = createInMemoryEmailTemplateStore();
   const storage = createInMemoryObjectStorage();
@@ -734,6 +739,10 @@ export async function buildTestApp({
       paymentSubmissions,
       objectStorage: storage,
     },
+    membership: {
+      authenticate: authOptions,
+      membership,
+    },
     administrativePermissions: {
       authenticate: authOptions,
       administrativePermissions,
@@ -777,6 +786,7 @@ export async function buildTestApp({
     materials,
     onlineCourses,
     finance,
+    membershipPlans,
     storage,
     administrativePermissions,
     permissionChangeAudits,

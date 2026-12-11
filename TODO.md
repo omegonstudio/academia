@@ -873,9 +873,17 @@ catalogs or rewriting historical contracts.
 ### TODOs
 - [x] **S11-MEM-01** Audit membership vs Finance/Charge/Payment + schema
       decision (#65) — **done 2026-12-12**.
-- [ ] **S11-MEM-02** Admin plans & prices API + Director/SuperAdmin UI — **P1**
-      (next). Seed from Nivel Plata numbers; minor units; SUPER_ADMIN+DIRECTOR
-      mutate; ADMINISTRATIVE read-only.
+- [~] **S11-MEM-02** Admin plans & prices API + Director/SuperAdmin UI — **P1**.
+      Implemented 2026-12-12: Prisma `MembershipPlan` + `MembershipSubscription`
+      (+ `Charge.subscriptionId`, unused until MEM-05), migration
+      `20261212010000_membership_plans`, shared `membership.ts`, domain
+      `domain/membership/` (lazy + `db:seed` default plans, create-if-missing),
+      routes `/membership/*`, OpenAPI, web admin panel on `/dashboard/membership`
+      (catalog-fed student cards, static fallback). Prices in minor-unit strings;
+      SUPER_ADMIN+DIRECTOR mutate; ADMINISTRATIVE read-only.
+      **Pending to close:** apply migration on QA/Neon (unpooled) + manual QA;
+      UI to *create* plans (API exists); benefits still a server constant
+      (no `MembershipCatalogSettings` editor).
 - [ ] **S11-MEM-03** Student sidebar «Mi membresía» wired to catalog API — **P1**.
 - [ ] **S11-MEM-04** Limited access for inactive students (authz + shell) — **P1**.
       Prefer `accessScope` over reusing invite/ban `User.isActive=false` (#65).

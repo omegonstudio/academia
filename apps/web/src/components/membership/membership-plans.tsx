@@ -1,17 +1,16 @@
 'use client'
 
 import { MembershipPlanCard } from '@/components/membership/membership-plan-card'
-import {
-  MEMBERSHIP_PLANS,
-  type MembershipPlanId,
-} from '@/lib/membership-plans'
+import type { MembershipPlan } from '@/lib/membership-plans'
 
 type MembershipPlansProps = {
-  selectedPlanId: MembershipPlanId | null
-  onSelectPlan: (planId: MembershipPlanId) => void
+  plans: readonly MembershipPlan[]
+  selectedPlanId: string | null
+  onSelectPlan: (planId: string) => void
 }
 
 export function MembershipPlans({
+  plans,
   selectedPlanId,
   onSelectPlan,
 }: MembershipPlansProps) {
@@ -21,7 +20,7 @@ export function MembershipPlans({
         Planes de membresía
       </h2>
       <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
-        {MEMBERSHIP_PLANS.map((plan) => (
+        {plans.map((plan) => (
           <MembershipPlanCard
             key={plan.id}
             plan={plan}

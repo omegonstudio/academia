@@ -3040,6 +3040,174 @@ export function buildOpenApiPaths(): Record<string, Record<string, Operation>> {
       },
     },
 
+    '/membership/catalog': {
+      get: {
+        tags: ['Membership'],
+        summary: 'Active membership catalog',
+        description:
+          'Any authenticated role. Active plans only, sorted by `sortOrder`, ' +
+          'plus shared benefits. Prices are minor-unit strings (#65).',
+        operationId: 'getMembershipCatalog',
+        security: session,
+        responses: {
+          '200': {
+            description: 'Catalog',
+            ...jsonSchema('MembershipCatalogResponse'),
+          },
+          '401': error('Unauthenticated'),
+        },
+      },
+    },
+
+    '/membership/plans': {
+      get: {
+        tags: ['Membership'],
+        summary: 'List all membership plans',
+        description:
+          'SUPER_ADMIN, DIRECTOR or ADMINISTRATIVE (read-only). Includes inactive plans.',
+        operationId: 'listMembershipPlans',
+        security: session,
+        responses: {
+          '200': {
+            description: 'Plans',
+            ...jsonSchema('MembershipPlanListResponse'),
+          },
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+        },
+      },
+      post: {
+        tags: ['Membership'],
+        summary: 'Create membership plan',
+        description: 'SUPER_ADMIN or DIRECTOR only. `code` is unique and immutable.',
+        operationId: 'createMembershipPlan',
+        security: session,
+        requestBody: {
+          required: true,
+          ...jsonSchema('CreateMembershipPlanRequest'),
+        },
+        responses: {
+          '201': {
+            description: 'Created',
+            ...jsonSchema('MembershipPlanResponse'),
+          },
+          '400': error('Invalid body'),
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '409': error('Duplicate code'),
+        },
+      },
+    },
+
+    '/membership/plans/reorder': {
+      patch: {
+        tags: ['Membership'],
+        summary: 'Reorder membership plans',
+        description:
+          'SUPER_ADMIN or DIRECTOR only. `orderedIds` must list every plan exactly once.',
+        operationId: 'reorderMembershipPlans',
+        security: session,
+        requestBody: {
+          required: true,
+          ...jsonSchema('ReorderMembershipPlansRequest'),
+        },
+        responses: {
+          '200': {
+            description: 'Reordered',
+            ...jsonSchema('MembershipPlanListResponse'),
+          },
+          '400': error('Invalid permutation'),
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+        },
+      },
+    },
+
+    '/membership/plans/{id}': {
+      get: {
+        tags: ['Membership'],
+        summary: 'Get membership plan',
+        description: 'SUPER_ADMIN, DIRECTOR or ADMINISTRATIVE.',
+        operationId: 'getMembershipPlan',
+        security: session,
+        parameters: [idParam('id', 'Plan id')],
+        responses: {
+          '200': {
+            description: 'Plan',
+            ...jsonSchema('MembershipPlanResponse'),
+          },
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Not found'),
+        },
+      },
+      patch: {
+        tags: ['Membership'],
+        summary: 'Update membership plan',
+        description:
+          'SUPER_ADMIN or DIRECTOR only. Does not mutate existing subscriptions or charges (#65).',
+        operationId: 'updateMembershipPlan',
+        security: session,
+        parameters: [idParam('id', 'Plan id')],
+        requestBody: {
+          required: true,
+          ...jsonSchema('UpdateMembershipPlanRequest'),
+        },
+        responses: {
+          '200': {
+            description: 'Updated',
+            ...jsonSchema('MembershipPlanResponse'),
+          },
+          '400': error('Invalid body'),
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Not found'),
+        },
+      },
+    },
+
+    '/membership/plans/{id}/activate': {
+      post: {
+        tags: ['Membership'],
+        summary: 'Activate membership plan',
+        description: 'SUPER_ADMIN or DIRECTOR only. Idempotent.',
+        operationId: 'activateMembershipPlan',
+        security: session,
+        parameters: [idParam('id', 'Plan id')],
+        responses: {
+          '200': {
+            description: 'Activated',
+            ...jsonSchema('MembershipPlanResponse'),
+          },
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Not found'),
+        },
+      },
+    },
+
+    '/membership/plans/{id}/deactivate': {
+      post: {
+        tags: ['Membership'],
+        summary: 'Deactivate membership plan',
+        description:
+          'SUPER_ADMIN or DIRECTOR only. Idempotent; the last active plan cannot be deactivated (409).',
+        operationId: 'deactivateMembershipPlan',
+        security: session,
+        parameters: [idParam('id', 'Plan id')],
+        responses: {
+          '200': {
+            description: 'Deactivated',
+            ...jsonSchema('MembershipPlanResponse'),
+          },
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Not found'),
+          '409': error('Last active plan'),
+        },
+      },
+    },
+
     '/students/me/online-courses/assets/{assetId}/download': {
       get: {
         tags: ['OnlineCourses', 'StudentHub'],

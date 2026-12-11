@@ -1593,5 +1593,20 @@ numbers + admin UI. Subscription/Charge wiring starts with MEM-05 (after MEM-04
 auth policy). Open product copy (7-day refund, legacy price after cancel) stays
 server-enforced only when those flows ship.
 
+### S11-MEM-02 implementation notes (2026-12-12)
+
+- Money is exposed as minor-unit **strings** (same as Finance DTOs); the web
+  edits decimal text and converts with exact string math.
+- Benefits are a **server constant** (`MEMBERSHIP_BENEFITS`), returned by
+  `GET /membership/catalog`; no `MembershipCatalogSettings` singleton yet.
+- Default plans are created **only when their `code` is missing** (lazy once
+  per process + `db:seed`), so restarts never overwrite admin edits.
+- `code` and `billingPeriod` are immutable after create. At most one plan is
+  `isRecommended` (domain clears the others; partial unique index in DB). An
+  inactive plan cannot be recommended; the last active plan cannot be
+  deactivated. MONTH plans cannot carry monthly-equivalent/savings.
+- `ADMINISTRATIVE` reads `/membership/plans*` by role (no permission module
+  yet); mutations remain SUPER_ADMIN + DIRECTOR only.
+
 ---
 
