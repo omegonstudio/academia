@@ -1357,3 +1357,26 @@ because that migration never succeeded via `migrate deploy` anywhere.
 
 **Consequence.** Future `db:deploy` on QA/local empty DBs apply cleanly. Do not
 re-run the broken SQL against PROD.
+
+---
+
+## 58. Password recovery tokens (S10-AUTH-01)
+
+**Context.** Users need self-service password recovery without exposing whether
+an email is registered (anti-enumeration) and without storing plaintext tokens.
+
+**Decision.**
+- Persist `PasswordResetToken` with **SHA-256 hash** of the opaque token only;
+  never store the raw token.
+- TTL **60 minutes**; request invalidates unused prior tokens for that user.
+- `POST /auth/password/forgot` always returns the same 200 `{ ok: true }` body;
+  email (`PASSWORD_RESET_REQUESTED` via notification publisher / Resend) only
+  when the account exists and is active.
+- `POST /auth/password/reset` consumes a single-use token; invalid/expired/used
+  → generic 400.
+- Rate limits: forgot **5 / 15m** per IP; reset **10 / 15m** per IP.
+- Public UI: `/recuperar-contrasena`, `/restablecer-contrasena` (`noindex`).
+
+**Consequence.** Invite activation (S10-AUTH-02) should reuse the same hashed
+token + TTL + anti-enumeration patterns. Change-password (S10-AUTH-03) is a
+separate authenticated flow.

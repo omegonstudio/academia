@@ -24,6 +24,11 @@ const DEFAULTS: ReadonlyArray<{
     subject: 'Tu clase tiene link de Google Meet',
     body: 'Hola {{displayName}},\n\nTu clase del {{when}} ya tiene enlace de reunión:\n{{meetingUrl}}\n\nTe esperamos.\nEquipo Academia',
   },
+  {
+    type: 'PASSWORD_RESET_REQUESTED',
+    subject: 'Restablecé tu contraseña',
+    body: 'Hola {{displayName}},\n\nPediste restablecer tu contraseña. Usá este enlace antes del {{when}}:\n{{resetUrl}}\n\nSi no pediste este cambio, ignorá este mensaje.\nEquipo Academia',
+  },
 ];
 
 export function createInMemoryEmailTemplateStore(): EmailTemplateStore & {

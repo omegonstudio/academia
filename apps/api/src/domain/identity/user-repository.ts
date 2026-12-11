@@ -17,6 +17,7 @@ export interface UserRepository {
   findByEmail(email: string): Promise<AuthenticatableUser | null>;
   findById(id: string): Promise<AuthenticatableUser | null>;
   recordLogin(id: string, at: Date): Promise<void>;
+  updatePasswordHash(id: string, passwordHash: string): Promise<void>;
 }
 
 /** Emails are compared and stored in one canonical form. */
@@ -55,6 +56,13 @@ export function createUserRepository(database: Database): UserRepository {
       await database.user.update({
         where: { id },
         data: { lastLoginAt: at },
+      });
+    },
+
+    async updatePasswordHash(id, passwordHash) {
+      await database.user.update({
+        where: { id },
+        data: { passwordHash },
       });
     },
   };

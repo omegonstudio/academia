@@ -52,6 +52,9 @@ import { createInMemoryEmailTemplateStore } from '../domain/notifications/in-mem
 import { createInMemoryObjectStorage } from '../storage/in-memory-object-storage.js';
 import type { ObjectStoragePort } from '../storage/object-storage.js';
 import { createAuthService } from '../domain/identity/auth-service.js';
+import { createInMemoryPasswordResetStore } from '../domain/identity/in-memory-password-reset-store.js';
+import type { InMemoryPasswordResetStore } from '../domain/identity/in-memory-password-reset-store.js';
+import { createPasswordResetService } from '../domain/identity/password-reset-service.js';
 import type {
   ProvisionIdentityRecord,
   RoleProvisionStore,
@@ -65,6 +68,8 @@ import {
   createInMemoryUserRepository,
   type InMemoryUserRepository,
 } from './in-memory-user-repository.js';
+
+export type { InMemoryUserRepository };
 
 export const TEST_SECRET = 'integration-test-secret-long-enough-32ch';
 export const SESSION_COOKIE = 'academia_session';
@@ -110,6 +115,7 @@ export interface InMemoryPermissionChangeAuditStore
 export interface TestApp {
   app: Express;
   users: InMemoryUserRepository;
+  passwordResetTokens: InMemoryPasswordResetStore;
   directors: InMemoryRoleProvisionStore;
   administratives: InMemoryRoleProvisionStore;
   administrativeProfiles: InMemoryAdministrativeStore;
@@ -539,6 +545,12 @@ export async function buildTestApp({
   const storage = createInMemoryObjectStorage();
   const authService = createAuthService(users);
   const sessionCodec = createSessionCodec(TEST_SECRET, 3600);
+  const passwordResetTokens = createInMemoryPasswordResetStore();
+  const passwordReset = createPasswordResetService({
+    users,
+    tokens: passwordResetTokens,
+    appPublicUrl: 'http://localhost:3000',
+  });
 
   const materialSizeLimits = {
     maxPdfBytes: MATERIAL_DEFAULT_MAX_PDF_BYTES,
@@ -569,6 +581,7 @@ export async function buildTestApp({
       authService,
       sessionCodec,
       cookie: { name: SESSION_COOKIE, secure: false, ttlSeconds: 3600 },
+      passwordReset,
     },
     directors: {
       authenticate: authOptions,
@@ -722,6 +735,7 @@ export async function buildTestApp({
   return {
     app,
     users,
+    passwordResetTokens,
     directors,
     administratives,
     administrativeProfiles,

@@ -66,5 +66,11 @@ export function createInMemoryUserRepository(): InMemoryUserRepository {
     async recordLogin(id, at) {
       logins.set(id, at);
     },
+
+    async updatePasswordHash(id, passwordHash) {
+      const current = byId.get(id);
+      if (!current) throw new Error(`user ${id} not found`);
+      byId.set(id, { ...current, passwordHash });
+    },
   };
 }

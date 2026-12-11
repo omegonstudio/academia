@@ -122,6 +122,48 @@ export function buildOpenApiPaths(): Record<string, Record<string, Operation>> {
       },
     },
 
+    '/auth/password/forgot': {
+      post: {
+        tags: ['Auth'],
+        summary: 'Request password reset',
+        description:
+          'Public. Always returns the same 200 body (anti-enumeration). ' +
+          'If the account exists and is active, emails a single-use link (60m TTL). ' +
+          'Rate limited per IP (5 / 15m).',
+        operationId: 'forgotPassword',
+        requestBody: { required: true, ...jsonSchema('PasswordForgotRequest') },
+        responses: {
+          '200': {
+            description: 'Acknowledgement (always)',
+            ...jsonSchema('PasswordForgotResponse'),
+          },
+          '400': error('Invalid body'),
+          '429': error('Too many requests'),
+        },
+      },
+    },
+
+    '/auth/password/reset': {
+      post: {
+        tags: ['Auth'],
+        summary: 'Complete password reset',
+        description:
+          'Public. Consumes a single-use token from the email link. ' +
+          'Invalid/expired/used tokens → 400 with a generic message. ' +
+          'Rate limited per IP (10 / 15m).',
+        operationId: 'resetPassword',
+        requestBody: { required: true, ...jsonSchema('PasswordResetRequest') },
+        responses: {
+          '200': {
+            description: 'Password updated',
+            ...jsonSchema('PasswordResetResponse'),
+          },
+          '400': error('Invalid body or token'),
+          '429': error('Too many requests'),
+        },
+      },
+    },
+
     '/users/directors': {
       post: {
         tags: ['Users'],

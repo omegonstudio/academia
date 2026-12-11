@@ -32,6 +32,8 @@ import { createOnlineCourseStore } from './domain/online-courses/online-course-s
 import { getOrCreateFinanceSettings } from './domain/finance/finance-settings-service.js';
 import { createFinanceStore } from './domain/finance/prisma-finance-store.js';
 import { createPrismaPaymentSubmissionStore } from './domain/finance/prisma-payment-submission-store.js';
+import { createPasswordResetService } from './domain/identity/password-reset-service.js';
+import { createPrismaPasswordResetStore } from './domain/identity/prisma-password-reset-store.js';
 import { createSessionCodec } from './domain/identity/session.js';
 import { createUserRepository } from './domain/identity/user-repository.js';
 import { createApp } from './http/app.js';
@@ -131,6 +133,10 @@ export async function createRuntimeApp(): Promise<RuntimeApp> {
   const users = createUserRepository(database);
   const authService = createAuthService(users);
   const sessionCodec = createSessionCodec(env.AUTH_SECRET, env.AUTH_SESSION_TTL);
+  const appPublicUrl =
+    env.APP_PUBLIC_URL ||
+    process.env['NEXT_PUBLIC_APP_URL'] ||
+    'http://localhost:3000';
   const directors = createDirectorProvisionStore(database);
   const administratives = createAdministrativeProvisionStore(database);
   const administrativeProfiles = createAdministrativeStore(database);
@@ -168,11 +174,14 @@ export async function createRuntimeApp(): Promise<RuntimeApp> {
       logger,
     }),
     logger,
-    appPublicUrl:
-      env.APP_PUBLIC_URL ||
-      process.env['NEXT_PUBLIC_APP_URL'] ||
-      'http://localhost:3000',
+    appPublicUrl,
     emailTemplates,
+  });
+  const passwordReset = createPasswordResetService({
+    users,
+    tokens: createPrismaPasswordResetStore(database),
+    notifications: notificationPublisher,
+    appPublicUrl,
   });
   const googleMeet = createGoogleMeetService({
     credentials: parseGoogleMeetCredentials(env),
@@ -207,6 +216,7 @@ export async function createRuntimeApp(): Promise<RuntimeApp> {
         secure: env.NODE_ENV === 'production',
         ttlSeconds: env.AUTH_SESSION_TTL,
       },
+      passwordReset,
     },
     directors: {
       authenticate: authOptions,

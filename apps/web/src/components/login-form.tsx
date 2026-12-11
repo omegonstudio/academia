@@ -16,6 +16,7 @@ function safeNextPath(raw: string | null): string | null {
 export function LoginForm() {
   const router = useRouter()
   const searchParams = useSearchParams()
+  const resetOk = searchParams.get('reset') === 'ok'
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
@@ -92,6 +93,11 @@ export function LoginForm() {
               className="rounded-[1.75rem] border border-border bg-surface p-6 shadow-[0_24px_80px_-40px_rgba(170,21,27,.35)] sm:p-8"
             >
               <div className="space-y-5">
+                {resetOk ? (
+                  <p role="status" className="text-sm text-primary">
+                    Contraseña actualizada. Ya podés ingresar.
+                  </p>
+                ) : null}
                 <div>
                   <label htmlFor="email" className="text-sm font-medium">
                     Email
@@ -140,6 +146,14 @@ export function LoginForm() {
                     </>
                   )}
                 </button>
+                <p className="text-center text-sm">
+                  <Link
+                    href="/recuperar-contrasena"
+                    className="font-medium text-primary"
+                  >
+                    ¿Olvidaste tu contraseña?
+                  </Link>
+                </p>
                 <p className="text-center text-xs text-muted-foreground">
                   ¿Problemas para ingresar? Contactá al equipo de spanish2go.
                 </p>
