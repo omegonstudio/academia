@@ -27,7 +27,10 @@ import {
 } from '@academia/shared'
 import { DashboardShell, PageHeader } from '@/components/dashboard-shell'
 import { MaterialsSection } from '@/components/materials-section'
-import { useSessionUser } from '@/components/session-provider'
+import {
+  useSessionUser,
+  useViewerTimezone,
+} from '@/components/session-provider'
 import {
   Alert,
   Badge,
@@ -60,8 +63,7 @@ import {
   updateClassSessionNoteBrowser,
 } from '@/lib/api-browser'
 import {
-  CALENDAR_DISPLAY_TIMEZONE,
-  isoToAcademyDatetimeLocalValue,
+    isoToAcademyDatetimeLocalValue,
   parseAcademyDatetimeLocalValue,
 } from '@/lib/calendar'
 import {
@@ -90,6 +92,7 @@ export default function ClassDetailPage({
 }: {
   params: Promise<{ id: string }>
 }) {
+  const viewerTimezone = useViewerTimezone()
   const { id } = use(params)
   const user = useSessionUser()
   const [session, setSession] = useState<ClassSession | null>(null)
@@ -142,7 +145,7 @@ export default function ClassDetailPage({
     const classSession = sessionResult.data
     setSession(classSession)
     setEditForm({
-      datetimeLocal: isoToAcademyDatetimeLocalValue(classSession.startAt),
+      datetimeLocal: isoToAcademyDatetimeLocalValue(classSession.startAt, viewerTimezone),
       meetingUrl: classSession.meetingUrl ?? '',
       meetingDescription: classSession.meetingDescription ?? '',
       createGoogleMeet: false,
@@ -243,7 +246,7 @@ export default function ClassDetailPage({
       startAt = zonedLocalDateTimeToUtc(
         parsed.date as CivilDate,
         parsed.timeOfDay,
-        CALENDAR_DISPLAY_TIMEZONE,
+        viewerTimezone,
       ).toISOString()
     } catch {
       setSaving(false)
@@ -323,7 +326,7 @@ export default function ClassDetailPage({
     }
     setSession(result.data)
     setEditForm({
-      datetimeLocal: isoToAcademyDatetimeLocalValue(result.data.startAt),
+      datetimeLocal: isoToAcademyDatetimeLocalValue(result.data.startAt, viewerTimezone),
       meetingUrl: result.data.meetingUrl ?? '',
       meetingDescription: result.data.meetingDescription ?? '',
       createGoogleMeet: false,
@@ -484,7 +487,7 @@ export default function ClassDetailPage({
       )}
 
       <PageHeader
-        eyebrow={formatClassScheduleLabel(session.startAt, session.endAt)}
+        eyebrow={formatClassScheduleLabel(session.startAt, session.endAt, viewerTimezone)}
         title={course?.name ?? 'Clase'}
         description={group?.name ?? 'Grupo'}
         action={
@@ -773,6 +776,7 @@ export default function ClassDetailPage({
                   value={formatClassScheduleLabel(
                     session.startAt,
                     session.endAt,
+                    viewerTimezone,
                   )}
                 />
                 <Info

@@ -78,7 +78,7 @@ describe('teacher-hub helpers', () => {
   })
 
   it('exposes the same class range window as student hub', () => {
-    const range = teacherHubClassRange(now)
+    const range = teacherHubClassRange(undefined, now)
     expect(range.from).toBe('2026-08-30')
     expect(range.to).toBe('2026-11-29')
   })

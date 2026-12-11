@@ -33,6 +33,8 @@ import { getOrCreateFinanceSettings } from './domain/finance/finance-settings-se
 import { createFinanceStore } from './domain/finance/prisma-finance-store.js';
 import { createPrismaPaymentSubmissionStore } from './domain/finance/prisma-payment-submission-store.js';
 import { createAccountInvitationService } from './domain/identity/account-invitation-service.js';
+import { registerAfterPaymentSucceeded } from './domain/finance/payment-service.js';
+import { notifyPaymentSucceeded } from './domain/notifications/notification-hooks.js';
 import { createChangePasswordService } from './domain/identity/change-password-service.js';
 import { createPasswordResetService } from './domain/identity/password-reset-service.js';
 import { createPrismaAccountInvitationStore } from './domain/identity/prisma-account-invitation-store.js';
@@ -195,6 +197,21 @@ export async function createRuntimeApp(): Promise<RuntimeApp> {
   const changePassword = createChangePasswordService({
     users,
     notifications: notificationPublisher,
+  });
+  registerAfterPaymentSucceeded(async (result) => {
+    const student = await notificationAudience.studentById(
+      result.payment.studentId,
+    );
+    if (!student) return;
+    const amountLabel = `${(Number(result.payment.amountMinor) / 100).toFixed(2)} ${result.payment.currency}`;
+    await notifyPaymentSucceeded(notificationPublisher, {
+      userId: student.userId,
+      email: student.email,
+      displayName: student.displayName,
+      amountLabel,
+      paymentId: result.payment.id,
+      chargeId: result.charge.id,
+    });
   });
   const googleMeet = createGoogleMeetService({
     credentials: parseGoogleMeetCredentials(env),

@@ -42,11 +42,12 @@ export function partitionClasses(
   return { upcoming, past }
 }
 
-/** Civil window for student hub lists (≤ 93 days inclusive). */
+/** Civil window for student/teacher hub lists (≤ 93 days inclusive). */
 export function studentHubClassRange(
+  timeZone?: string,
   now: Date = new Date(),
 ): { from: CivilDate; to: CivilDate } {
-  const today = todayCivilDate(undefined, now)
+  const today = todayCivilDate(timeZone, now)
   return {
     from: addCivilDays(today, -21),
     to: addCivilDays(today, 70),

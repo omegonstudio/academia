@@ -70,6 +70,7 @@ describe('provisionDirector', () => {
       email: 'directora@academia.test',
       name: 'Ana Directora',
       role: 'DIRECTOR',
+    timezone: null,
     });
     expect(result.user).not.toHaveProperty('passwordHash');
 

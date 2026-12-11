@@ -34,6 +34,7 @@ describe('auth service', () => {
       email: 'directora@academia.test',
       name: 'Directora',
       role: 'DIRECTOR',
+    timezone: null,
     });
   });
 
