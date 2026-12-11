@@ -15,6 +15,7 @@ const TYPE_LABELS: Record<NotificationType, string> = {
   PAYMENT_SUBMISSION_RECEIVED: 'Comprobante de pago recibido (staff)',
   PASSWORD_RESET_REQUESTED: 'Recuperación de contraseña',
   ACCOUNT_ACTIVATION_INVITED: 'Activación de cuenta (invitación)',
+  PASSWORD_CHANGED: 'Contraseña actualizada (aviso de seguridad)',
 }
 
 export function EmailTemplatesPanel() {

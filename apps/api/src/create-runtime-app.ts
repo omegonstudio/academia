@@ -33,6 +33,7 @@ import { getOrCreateFinanceSettings } from './domain/finance/finance-settings-se
 import { createFinanceStore } from './domain/finance/prisma-finance-store.js';
 import { createPrismaPaymentSubmissionStore } from './domain/finance/prisma-payment-submission-store.js';
 import { createAccountInvitationService } from './domain/identity/account-invitation-service.js';
+import { createChangePasswordService } from './domain/identity/change-password-service.js';
 import { createPasswordResetService } from './domain/identity/password-reset-service.js';
 import { createPrismaAccountInvitationStore } from './domain/identity/prisma-account-invitation-store.js';
 import { createPrismaPasswordResetStore } from './domain/identity/prisma-password-reset-store.js';
@@ -191,6 +192,10 @@ export async function createRuntimeApp(): Promise<RuntimeApp> {
     notifications: notificationPublisher,
     appPublicUrl,
   });
+  const changePassword = createChangePasswordService({
+    users,
+    notifications: notificationPublisher,
+  });
   const googleMeet = createGoogleMeetService({
     credentials: parseGoogleMeetCredentials(env),
     logger,
@@ -226,6 +231,7 @@ export async function createRuntimeApp(): Promise<RuntimeApp> {
       },
       passwordReset,
       accountInvitations,
+      changePassword,
       users,
       permissionGrants,
     },

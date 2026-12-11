@@ -57,6 +57,7 @@ import { createInMemoryAccountInvitationStore } from '../domain/identity/in-memo
 import type { InMemoryAccountInvitationStore } from '../domain/identity/in-memory-account-invitation-store.js';
 import { createInMemoryPasswordResetStore } from '../domain/identity/in-memory-password-reset-store.js';
 import type { InMemoryPasswordResetStore } from '../domain/identity/in-memory-password-reset-store.js';
+import { createChangePasswordService } from '../domain/identity/change-password-service.js';
 import { createPasswordResetService } from '../domain/identity/password-reset-service.js';
 import type {
   ProvisionIdentityRecord,
@@ -561,6 +562,9 @@ export async function buildTestApp({
     tokens: accountInvitationTokens,
     appPublicUrl: 'http://localhost:3000',
   });
+  const changePassword = createChangePasswordService({
+    users,
+  });
 
   const materialSizeLimits = {
     maxPdfBytes: MATERIAL_DEFAULT_MAX_PDF_BYTES,
@@ -593,6 +597,7 @@ export async function buildTestApp({
       cookie: { name: SESSION_COOKIE, secure: false, ttlSeconds: 3600 },
       passwordReset,
       accountInvitations,
+      changePassword,
       users,
       permissionGrants,
     },

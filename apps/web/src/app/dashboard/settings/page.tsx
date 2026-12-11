@@ -1,6 +1,7 @@
 'use client'
 
 import { LogOut, Moon, Monitor, Sun, UserRound } from 'lucide-react'
+import { ChangePasswordForm } from '@/components/change-password-form'
 import { DashboardShell, PageHeader } from '@/components/dashboard-shell'
 import { EmailTemplatesPanel } from '@/components/email-templates-panel'
 import { LogoutButton } from '@/components/logout-button'
@@ -15,11 +16,12 @@ export default function SettingsPage() {
   const displayName = sessionDisplayName(user)
   const initials = sessionInitials(user)
   const canEditEmailTemplates = canManageAdministrativePermissionsUi(user.role)
+  const isSelfScoped = user.role === 'STUDENT' || user.role === 'TEACHER'
 
   return (
     <DashboardShell title="Configuración">
       <PageHeader
-        eyebrow="Administración / Configuración"
+        eyebrow={isSelfScoped ? 'Cuenta / Configuración' : 'Administración / Configuración'}
         title="Configuración"
         description="Consultá tu información y preferencias de la cuenta."
       />
@@ -58,6 +60,7 @@ export default function SettingsPage() {
               </div>
             </dl>
           </Card>
+          <ChangePasswordForm />
           {canEditEmailTemplates && <EmailTemplatesPanel />}
         </div>
         <div className="flex flex-col gap-6">

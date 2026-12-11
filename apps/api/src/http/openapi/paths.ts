@@ -164,6 +164,30 @@ export function buildOpenApiPaths(): Record<string, Record<string, Operation>> {
       },
     },
 
+    '/auth/password/change': {
+      post: {
+        tags: ['Auth'],
+        summary: 'Change password while authenticated',
+        description:
+          'Requires a valid session cookie. Verifies the current password, ' +
+          'rotates the hash, and sends PASSWORD_CHANGED. The caller session ' +
+          'cookie remains valid (stateless JWT; no multi-device revocation yet). ' +
+          'Rate limited per IP (10 / 15m).',
+        operationId: 'changePassword',
+        security: session,
+        requestBody: { required: true, ...jsonSchema('PasswordChangeRequest') },
+        responses: {
+          '200': {
+            description: 'Password updated',
+            ...jsonSchema('PasswordChangeResponse'),
+          },
+          '400': error('Invalid body or current password'),
+          '401': error('Missing or invalid session'),
+          '429': error('Too many requests'),
+        },
+      },
+    },
+
     '/auth/invitations/accept': {
       post: {
         tags: ['Auth'],

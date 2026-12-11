@@ -744,8 +744,18 @@ coordination, trustworthy notifications, and a cross-module logic audit.
         `POST /auth/invitations/resend`; UI `/activar-cuenta`; admin forms
         make password optional; OpenAPI + domain/HTTP tests.
       - Depends: S10-AUTH-01 token patterns.
-- [ ] **S10-AUTH-03** Change password (current password check; security email;
+      - **QA (2026-12-11):** merged PR #19 → `qa`; migration
+        `20261211200000_account_invitation_token` applied on Neon QA
+        (`snowy-rice`); `/api/health` ok (configuration+database pass).
+        Resend inbox proof still blocked by QA notification env (same as
+        AUTH-01).
+- [x] **S10-AUTH-03** Change password (current password check; security email;
       session policy after rotate).
+      - Delivered: `POST /auth/password/change` (authenticated + rate limit);
+        domain service verifies current password; `PASSWORD_CHANGED` notify;
+        UI form on `/dashboard/settings` for all roles (nav link for
+        STUDENT/TEACHER); session cookie kept valid (stateless JWT — #61);
+        OpenAPI + domain/HTTP tests.
       - Depends: notify hook.
 
 ### P0 — Timezones & meetings
@@ -761,7 +771,9 @@ coordination, trustworthy notifications, and a cross-module logic audit.
 - [ ] **S10-MAIL-01** Audit publisher (dedupe, Resend failure isolation, env
       URLs, no real mail in local/QA unless flagged).
 - [ ] **S10-MAIL-02** Missing events: class create/update/cancel; payment
-      succeeded (student); password changed; invite/recovery templates.
+      succeeded (student). Invite/recovery/`PASSWORD_CHANGED` templates exist
+      in publisher defaults; still audit Resend delivery + admin template
+      coverage on QA.
 
 ### P1 — Business-logic audit & regression
 - [ ] **S10-AUDIT-01** Edge-case matrix (deactivate teacher/student, cancel

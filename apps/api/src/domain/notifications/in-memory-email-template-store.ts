@@ -34,6 +34,11 @@ const DEFAULTS: ReadonlyArray<{
     subject: 'Activá tu cuenta',
     body: 'Hola {{displayName}},\n\nTu cuenta de {{roleLabel}} está lista. Activála antes del {{when}}:\n{{activateUrl}}\n\nEquipo Academia',
   },
+  {
+    type: 'PASSWORD_CHANGED',
+    subject: 'Tu contraseña fue actualizada',
+    body: 'Hola {{displayName}},\n\nTu contraseña de Academia se actualizó. Si no fuiste vos, recuperá el acceso desde la página de ingreso.\n\nEquipo Academia',
+  },
 ];
 
 export function createInMemoryEmailTemplateStore(): EmailTemplateStore & {

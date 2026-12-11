@@ -43,6 +43,8 @@ import {
   passwordForgotResponseSchema,
   passwordResetRequestSchema,
   passwordResetResponseSchema,
+  passwordChangeRequestSchema,
+  passwordChangeResponseSchema,
   accountInvitationAcceptRequestSchema,
   accountInvitationAcceptResponseSchema,
   accountInvitationResendRequestSchema,
@@ -201,6 +203,8 @@ export const openApiComponents = {
     PasswordForgotResponse: zodToOpenApiSchema(passwordForgotResponseSchema),
     PasswordResetRequest: zodToOpenApiSchema(passwordResetRequestSchema),
     PasswordResetResponse: zodToOpenApiSchema(passwordResetResponseSchema),
+    PasswordChangeRequest: zodToOpenApiSchema(passwordChangeRequestSchema),
+    PasswordChangeResponse: zodToOpenApiSchema(passwordChangeResponseSchema),
     AccountInvitationAcceptRequest: zodToOpenApiSchema(
       accountInvitationAcceptRequestSchema,
     ),

@@ -117,3 +117,19 @@ export const accountInvitationResendResponseSchema = z.object({
 export type AccountInvitationResendResponse = z.infer<
   typeof accountInvitationResendResponseSchema
 >;
+
+/** Authenticated password change (S10-AUTH-03). */
+export const passwordChangeRequestSchema = z.object({
+  currentPassword: z.string().min(1).max(256),
+  newPassword: z.string().min(12).max(256),
+});
+
+export type PasswordChangeRequest = z.infer<typeof passwordChangeRequestSchema>;
+
+export const passwordChangeResponseSchema = z.object({
+  ok: z.literal(true),
+});
+
+export type PasswordChangeResponse = z.infer<
+  typeof passwordChangeResponseSchema
+>;

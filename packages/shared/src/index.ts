@@ -37,6 +37,8 @@ export {
   accountInvitationAcceptResponseSchema,
   accountInvitationResendRequestSchema,
   accountInvitationResendResponseSchema,
+  passwordChangeRequestSchema,
+  passwordChangeResponseSchema,
   type LoginRequest,
   type SessionUser,
   type SessionResponse,
@@ -53,6 +55,8 @@ export {
   type AccountInvitationAcceptResponse,
   type AccountInvitationResendRequest,
   type AccountInvitationResendResponse,
+  type PasswordChangeRequest,
+  type PasswordChangeResponse,
 } from './auth.js';
 export {
   healthResponseSchema,
