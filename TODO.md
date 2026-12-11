@@ -712,8 +712,8 @@ coordination, trustworthy notifications, and a cross-module logic audit.
 - Auth session (login/logout/me + login throttle) **done**; password recovery /
   activation invites / change-password **done** (AUTH-01..03).
 - Academy IANA timezone + `ClassSession.startAt` timestamptz **done**; per-user
-  timezone preference **in progress** (S10-TZ-01); local display still
-  academy-only until S10-TZ-02.
+  timezone preference **done** (S10-TZ-01); local display still academy-only
+  until S10-TZ-02.
 - Meet/Zoom create/update/delete **done** (academy TZ); edge-case audit pending.
 - Notifications: `USER_CREATED`, `TEACHER_ASSIGNED`, `CLASS_MEETING_LINK`,
   `PAYMENT_SUBMISSION_RECEIVED` **done**; class lifecycle / student payment /
@@ -759,6 +759,8 @@ coordination, trustworthy notifications, and a cross-module logic audit.
         STUDENT/TEACHER); session cookie kept valid (stateless JWT — #61);
         OpenAPI + domain/HTTP tests.
       - Depends: notify hook.
+      - **QA (2026-12-11):** merged PR #20 → `qa` (with S10-TZ-01). Resend
+        inbox proof still blocked by QA notification env.
 
 ### P0 — Timezones & meetings
 - [x] **S10-TZ-01** User timezone — browser IANA detect + profile persist +
@@ -768,6 +770,8 @@ coordination, trustworthy notifications, and a cross-module logic audit.
         login/`/auth/me` expose `user.timezone` + `academyTimezone`; settings
         form with browser detect + academy fallback; migration
         `20261211210000_user_timezone`; OpenAPI + HTTP tests.
+      - **QA (2026-12-11):** PR #20; migration applied on Neon QA (`snowy-rice`);
+        `/api/health` ok. Display still academy TZ until S10-TZ-02.
 - [ ] **S10-TZ-02** Display/scheduling in viewer TZ (calendar + class forms;
       keep UTC storage). Depends: S10-TZ-01.
 - [ ] **S10-MEET-01** Audit Google Meet/Zoom datetime + update/cancel/duplicate;
