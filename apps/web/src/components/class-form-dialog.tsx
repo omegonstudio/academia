@@ -28,7 +28,7 @@ import {
   getZoomStatusBrowser,
   personFullName,
 } from '@/lib/api-browser'
-import { CALENDAR_DISPLAY_TIMEZONE } from '@/lib/calendar'
+import { useViewerTimezone } from '@/components/session-provider'
 
 type MeetingPlatform = 'none' | 'meet' | 'zoom' | 'manual'
 
@@ -80,6 +80,7 @@ export function ClassFormDialog({
   ) => void
   initialDate?: string
 }) {
+  const viewerTimezone = useViewerTimezone()
   const [form, setForm] = useState<ClassForm>(() => ({
     ...initialForm,
     date: initialDate ?? '',
@@ -170,7 +171,7 @@ export function ClassFormDialog({
         const startAtMs = zonedLocalDateTimeToUtc(
           form.date as CivilDate,
           form.startTime,
-          CALENDAR_DISPLAY_TIMEZONE,
+          viewerTimezone,
         ).getTime()
         if (startAtMs < Date.now()) {
           next.meetingPlatform =
@@ -208,7 +209,7 @@ export function ClassFormDialog({
       startAt = zonedLocalDateTimeToUtc(
         form.date as CivilDate,
         form.startTime,
-        CALENDAR_DISPLAY_TIMEZONE,
+        viewerTimezone,
       ).toISOString()
     } catch {
       setSubmitError('No pudimos interpretar la fecha y hora elegidas.')

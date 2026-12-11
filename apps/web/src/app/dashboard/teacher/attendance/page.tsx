@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import type { TeacherAttendanceItem } from '@academia/shared'
 import { DashboardShell, PageHeader } from '@/components/dashboard-shell'
-import { useSessionUser } from '@/components/session-provider'
+import { useSessionUser, useViewerTimezone } from '@/components/session-provider'
 import { Alert, Skeleton } from '@/components/ui/primitives'
 import { listTeacherMeAttendanceBrowser, personFullName } from '@/lib/api-browser'
 import { formatClassDateShort, formatClassTime } from '@/lib/class-session-display'
@@ -19,6 +19,7 @@ type LoadState =
   | { status: 'ready'; attendances: TeacherAttendanceItem[] }
 
 export default function TeacherAttendancePage() {
+  const viewerTimezone = useViewerTimezone()
   const user = useSessionUser()
   const router = useRouter()
   const [state, setState] = useState<LoadState>({ status: 'loading' })
@@ -78,8 +79,8 @@ export default function TeacherAttendancePage() {
                   </p>
                 </div>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  {formatClassDateShort(row.classSession.startAt)} ·{' '}
-                  {formatClassTime(row.classSession.startAt)} ·{' '}
+                  {formatClassDateShort(row.classSession.startAt, viewerTimezone)} ·{' '}
+                  {formatClassTime(row.classSession.startAt, viewerTimezone)} ·{' '}
                   {row.classSession.group.name}
                 </p>
               </li>

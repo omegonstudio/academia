@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import type { ClassSessionCalendarEvent } from '@academia/shared'
 import { DashboardShell, PageHeader } from '@/components/dashboard-shell'
-import { useSessionUser } from '@/components/session-provider'
+import { useSessionUser, useViewerTimezone } from '@/components/session-provider'
 import { Alert, Skeleton } from '@/components/ui/primitives'
 import { listClassSessionCalendarBrowser } from '@/lib/api-browser'
 import {
@@ -25,6 +25,7 @@ type LoadState =
   | { status: 'ready'; next: ClassSessionCalendarEvent | null }
 
 export default function StudentDashboardPage() {
+  const viewerTimezone = useViewerTimezone()
   const user = useSessionUser()
   const router = useRouter()
   const [state, setState] = useState<LoadState>({ status: 'loading' })
@@ -36,7 +37,7 @@ export default function StudentDashboardPage() {
     }
     let cancelled = false
     void (async () => {
-      const range = studentHubClassRange()
+      const range = studentHubClassRange(viewerTimezone)
       const result = await listClassSessionCalendarBrowser(range.from, range.to)
       if (cancelled) return
       if (!result.ok) {
@@ -78,7 +79,7 @@ export default function StudentDashboardPage() {
                 {state.next.group.course.name}
               </h2>
               <p className="mt-2 text-sm text-muted-foreground">
-                {formatClassDateShort(state.next.startAt)} ·{' '}
+                {formatClassDateShort(state.next.startAt, viewerTimezone)} ·{' '}
                 {formatClassScheduleLabel(
                   state.next.startAt,
                   state.next.endAt,

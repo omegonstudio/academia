@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import type { StudentAttendanceItem } from '@academia/shared'
 import { DashboardShell, PageHeader } from '@/components/dashboard-shell'
-import { useSessionUser } from '@/components/session-provider'
+import { useSessionUser, useViewerTimezone } from '@/components/session-provider'
 import { Alert, Skeleton } from '@/components/ui/primitives'
 import { listStudentMeAttendanceBrowser } from '@/lib/api-browser'
 import { formatClassDateShort, formatClassTime } from '@/lib/class-session-display'
@@ -19,6 +19,7 @@ type LoadState =
   | { status: 'ready'; attendances: StudentAttendanceItem[] }
 
 export default function StudentAttendancePage() {
+  const viewerTimezone = useViewerTimezone()
   const user = useSessionUser()
   const router = useRouter()
   const [state, setState] = useState<LoadState>({ status: 'loading' })
@@ -30,7 +31,7 @@ export default function StudentAttendancePage() {
     }
     let cancelled = false
     void (async () => {
-      const range = studentHubClassRange()
+      const range = studentHubClassRange(viewerTimezone)
       const result = await listStudentMeAttendanceBrowser(range.from, range.to)
       if (cancelled) return
       if (!result.ok) {
@@ -77,8 +78,8 @@ export default function StudentAttendancePage() {
                   </p>
                 </div>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  {formatClassDateShort(row.classSession.startAt)} ·{' '}
-                  {formatClassTime(row.classSession.startAt)} ·{' '}
+                  {formatClassDateShort(row.classSession.startAt, viewerTimezone)} ·{' '}
+                  {formatClassTime(row.classSession.startAt, viewerTimezone)} ·{' '}
                   {row.classSession.group.name}
                 </p>
               </li>

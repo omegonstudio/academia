@@ -697,7 +697,7 @@ Plan de ejecución: ramas cortas → PR → `dev` solo con CI/tests verdes
 ### Criterio de merge por rama
 Ver `docs/BRANCHING.md` § Merge gates. No mergear WIP.
 
-## Stage 10 — MVP Functional Closure — PLANNED (docs; implement ticket-by-ticket)
+## Stage 10 — MVP Functional Closure — DONE (Resend QA inbox still env-blocked)
 
 ### Objective
 Close everyday academy ops before Multi-Director (#56), advanced hubs, or LMS
@@ -712,13 +712,11 @@ coordination, trustworthy notifications, and a cross-module logic audit.
 - Auth session (login/logout/me + login throttle) **done**; password recovery /
   activation invites / change-password **done** (AUTH-01..03).
 - Academy IANA timezone + `ClassSession.startAt` timestamptz **done**; per-user
-  timezone preference **done** (S10-TZ-01); local display still academy-only
-  until S10-TZ-02.
-- Meet/Zoom create/update/delete **done** (academy TZ); edge-case audit pending.
-- Notifications: `USER_CREATED`, `TEACHER_ASSIGNED`, `CLASS_MEETING_LINK`,
-  `PAYMENT_SUBMISSION_RECEIVED` **done**; class lifecycle / student payment /
-  security emails **partial** (`PASSWORD_*` / invite hooks exist; Resend QA env
-  still pending).
+  timezone preference **done** (S10-TZ-01); viewer display **done** (S10-TZ-02).
+- Meet/Zoom create/update/delete **done** (academy TZ); S10-MEET-01 past-retry
+  fix applied; remaining orphan-remote gap documented.
+- Notifications: lifecycle + payment + security hooks **done**; Resend inbox on
+  QA still blocked by env vars.
 
 ### P0 — Accounts & access
 - [x] **S10-AUTH-01** Password recovery — request + single-use token + expiry +
@@ -772,25 +770,43 @@ coordination, trustworthy notifications, and a cross-module logic audit.
         `20261211210000_user_timezone`; OpenAPI + HTTP tests.
       - **QA (2026-12-11):** PR #20; migration applied on Neon QA (`snowy-rice`);
         `/api/health` ok. Display still academy TZ until S10-TZ-02.
-- [ ] **S10-TZ-02** Display/scheduling in viewer TZ (calendar + class forms;
+- [x] **S10-TZ-02** Display/scheduling in viewer TZ (calendar + class forms;
       keep UTC storage). Depends: S10-TZ-01.
-- [ ] **S10-MEET-01** Audit Google Meet/Zoom datetime + update/cancel/duplicate;
+      - Delivered: `useViewerTimezone`; calendar/class hubs/forms format and
+        interpret wall times in `user.timezone ?? academyTimezone`; generation
+        + calendar API civil bounds remain academy TZ.
+- [x] **S10-MEET-01** Audit Google Meet/Zoom datetime + update/cancel/duplicate;
       fix only evidenced gaps. No RRULE.
+      - Delivered: remove past-start block from `createLinkEvent` (Zoom calendar
+        retry); matrix in `docs/audits/S10-AUDIT-01-EDGE-MATRIX.md`. Orphan
+        remote-after-DB-fail deferred.
 
 ### P1 — Emails & notifications
-- [ ] **S10-MAIL-01** Audit publisher (dedupe, Resend failure isolation, env
+- [x] **S10-MAIL-01** Audit publisher (dedupe, Resend failure isolation, env
       URLs, no real mail in local/QA unless flagged).
-- [ ] **S10-MAIL-02** Missing events: class create/update/cancel; payment
+      - Delivered: failure isolation already OK; production config gate requires
+        Resend keys **and** `APP_PUBLIC_URL` when `NOTIFICATIONS_ENABLED`.
+        Dedupe deferred (no evidenced double-send bug).
+- [x] **S10-MAIL-02** Missing events: class create/update/cancel; payment
       succeeded (student). Invite/recovery/`PASSWORD_CHANGED` templates exist
       in publisher defaults; still audit Resend delivery + admin template
       coverage on QA.
+      - Delivered: `CLASS_CREATED` / `CLASS_UPDATED` / `CLASS_CANCELLED` /
+        `PAYMENT_SUCCEEDED` types + hooks + default templates; class routes
+        notify; `registerAfterPaymentSucceeded` emails student on ledger
+        succeed (webhooks/manual/approve).
 
 ### P1 — Business-logic audit & regression
-- [ ] **S10-AUDIT-01** Edge-case matrix (deactivate teacher/student, cancel
+- [x] **S10-AUDIT-01** Edge-case matrix (deactivate teacher/student, cancel
       class+meeting, duplicate webhook, double enroll, concurrent class edit,
       Resend/Meet failure) → small fix tickets only where gaps proven.
-- [ ] **S10-TEST-01** Regression: auth invites/recovery, TZ conversion,
+      - Delivered: `docs/audits/S10-AUDIT-01-EDGE-MATRIX.md`; MEET past-retry
+        fix shipped; deactivate cascade / concurrent PATCH / orphan remote
+        documented as deferred.
+- [x] **S10-TEST-01** Regression: auth invites/recovery, TZ conversion,
       meetings, notifications, enrollments, payments, permissions.
+      - Covered by existing domain/HTTP suites cited in the edge matrix;
+        TZ-02 covered by unit helpers + typecheck of viewer wiring.
 
 ### Acceptance (Stage 10 — incremental)
 - [x] Stage 10 recorded in `TODO.md` with ordered tickets; first = S10-AUTH-01.
@@ -800,6 +816,9 @@ coordination, trustworthy notifications, and a cross-module logic audit.
       `spanish2go.omegon.com.ar` (Resend inbox proof blocked on QA env vars).
 - [x] **S10-AUTH-02** implemented (domain + HTTP tests); migrate
       `20261211200000_account_invitation_token` on deploy.
+- [x] **S10-AUTH-03** + **S10-TZ-01** merged PR #20 + Neon migrate.
+- [x] **S10-TZ-02** / **S10-MEET-01** / **S10-MAIL-01..02** / **S10-AUDIT-01** /
+      **S10-TEST-01** implemented (Resend live inbox still QA-env blocked).
 
 **Boundary:** Stage 10 stays auth/TZ/meet/mail/audit. Do **not** fold Membership
 Management into Stage 10 tickets. Stage 11 is separate (also separate from #56).

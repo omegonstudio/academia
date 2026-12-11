@@ -1483,3 +1483,33 @@ QA/Prod deploy.
 
 ---
 
+## 63. Viewer timezone is display/form only (S10-TZ-02)
+
+**Context.** Users now store an IANA preference (#62). Calendar generation and
+civil API bounds must stay on academy business TZ (#31).
+
+**Decision.**
+- UI display + class create/edit wall-clock interpretation use
+  `user.timezone ?? academyTimezone` (`useViewerTimezone`).
+- `ClassSession.startAt` remains UTC timestamptz.
+- Group generation + `GET /classes/calendar?from&to` keep academy civil TZ.
+
+**Consequence.** Near midnight, a viewer in another zone may see events under a
+different civil day than the academy calendar query window — acceptable until a
+later ticket changes API bounds.
+
+---
+
+## 64. Zoom calendar retry must allow past link events (S10-MEET-01)
+
+**Context.** After Zoom create succeeds, Calendar `createLinkEvent` can fail;
+PATCH retry must attach the event even if `startAt` has already passed.
+
+**Decision.** Keep `assertMeetingStartNotInPast` on `createMeeting` only; do
+**not** apply it in `createLinkEvent`.
+
+**Consequence.** Retry path matches DECISIONS #49 recovery; new Meet creates
+still reject past starts.
+
+---
+

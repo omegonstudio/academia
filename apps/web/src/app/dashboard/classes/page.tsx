@@ -15,7 +15,7 @@ import type {
 import { DashboardShell, PageHeader } from '@/components/dashboard-shell'
 import { ClassFormDialog } from '@/components/class-form-dialog'
 import { ClassGenerationDialog } from '@/components/class-generation-dialog'
-import { useSessionUser } from '@/components/session-provider'
+import { useSessionUser, useViewerTimezone } from '@/components/session-provider'
 import {
   Alert,
   Badge,
@@ -53,6 +53,7 @@ type ClassRow = ClassSession & {
 }
 
 function ClassListRow({ item }: { item: ClassRow }) {
+  const viewerTimezone = useViewerTimezone()
   return (
     <Link
       href={`/dashboard/classes/${item.id}`}
@@ -60,10 +61,10 @@ function ClassListRow({ item }: { item: ClassRow }) {
     >
       <div>
         <p className="text-xs font-bold text-primary">
-          {formatClassDateShort(item.startAt)}
+          {formatClassDateShort(item.startAt, viewerTimezone)}
         </p>
         <p className="mt-1 text-lg font-semibold">
-          {formatClassTime(item.startAt)}
+          {formatClassTime(item.startAt, viewerTimezone)}
         </p>
       </div>
       <div>
@@ -83,6 +84,7 @@ function ClassListRow({ item }: { item: ClassRow }) {
 }
 
 export default function ClassesPage() {
+  const viewerTimezone = useViewerTimezone()
   const user = useSessionUser()
   const router = useRouter()
   const [sessions, setSessions] = useState<ClassSession[]>([])
@@ -421,8 +423,8 @@ export default function ClassesPage() {
                   <div className="flex items-start justify-between gap-3">
                     <div>
                       <p className="text-xs font-bold text-primary">
-                        {formatClassDateShort(item.startAt)} ·{' '}
-                        {formatClassTime(item.startAt)}
+                        {formatClassDateShort(item.startAt, viewerTimezone)} ·{' '}
+                        {formatClassTime(item.startAt, viewerTimezone)}
                       </p>
                       <p className="mt-2 font-semibold">{item.courseName}</p>
                       <p className="text-sm text-muted-foreground">

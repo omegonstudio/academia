@@ -12,6 +12,7 @@ import type {
   Teacher,
 } from '@academia/shared'
 import { DashboardShell, PageHeader } from '@/components/dashboard-shell'
+import { useViewerTimezone } from '@/components/session-provider'
 import { ClassFormDialog } from '@/components/class-form-dialog'
 import {
   Alert,
@@ -29,7 +30,6 @@ import {
   personFullName,
 } from '@/lib/api-browser'
 import {
-  CALENDAR_DISPLAY_TIMEZONE,
   civilDateInTimeZone,
   civilMonthRange,
   formatDayHeading,
@@ -43,9 +43,10 @@ import {
 } from '@/lib/calendar'
 
 export default function CalendarPage() {
+  const viewerTimezone = useViewerTimezone()
   const router = useRouter()
   const [month, setMonth] = useState<CivilMonth>(() => {
-    const today = todayCivilDate()
+    const today = todayCivilDate(viewerTimezone)
     const [year, monthNumber] = today.split('-').map(Number)
     return { year: year!, month: monthNumber! }
   })
@@ -60,7 +61,7 @@ export default function CalendarPage() {
   const [newClassDate, setNewClassDate] = useState<string | undefined>()
 
   const range = useMemo(() => civilMonthRange(month), [month])
-  const today = todayCivilDate()
+  const today = todayCivilDate(viewerTimezone)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -91,7 +92,7 @@ export default function CalendarPage() {
   }, [load])
 
   const byDay = useMemo(
-    () => groupSessionsByCivilDay(sessions, CALENDAR_DISPLAY_TIMEZONE),
+    () => groupSessionsByCivilDay(sessions, viewerTimezone),
     [sessions],
   )
 
@@ -145,7 +146,7 @@ export default function CalendarPage() {
     <DashboardShell title="Calendario">
       <PageHeader
         title="Calendario"
-        description="Agenda mensual de clases activas (zona horaria de la academia)."
+        description="Agenda mensual de clases activas (tu zona horaria)."
         action={
           <Button onClick={() => openNew()}>
             <Plus data-icon="inline-start" />
@@ -279,6 +280,7 @@ export default function CalendarPage() {
 }
 
 function CalendarSessionRow({ item }: { item: ClassSessionCalendarEvent }) {
+  const viewerTimezone = useViewerTimezone()
   const teacherLabel = item.teacher
     ? personFullName(item.teacher)
     : 'Sin asignar'
@@ -288,7 +290,7 @@ function CalendarSessionRow({ item }: { item: ClassSessionCalendarEvent }) {
       className="flex flex-col gap-2 p-4 transition hover:bg-surface-muted/50 sm:flex-row sm:items-center sm:gap-4"
     >
       <div className="min-w-40 text-sm font-bold text-primary">
-        {formatSessionTimeRange(item.startAt, item.endAt)
+        {formatSessionTimeRange(item.startAt, item.endAt, viewerTimezone)
           .split(' · ')
           .slice(1)
           .join(' · ')}

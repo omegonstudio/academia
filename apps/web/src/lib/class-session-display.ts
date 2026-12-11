@@ -40,9 +40,12 @@ export const classScheduleStatusTones: Record<
   CANCELLED: 'danger',
 };
 
-export function formatClassDateShort(isoInstant: string): string {
+export function formatClassDateShort(
+  isoInstant: string,
+  timeZone: string = CALENDAR_DISPLAY_TIMEZONE,
+): string {
   return new Intl.DateTimeFormat('es-AR', {
-    timeZone: CALENDAR_DISPLAY_TIMEZONE,
+    timeZone,
     day: '2-digit',
     month: 'short',
   })
@@ -51,9 +54,12 @@ export function formatClassDateShort(isoInstant: string): string {
     .toUpperCase();
 }
 
-export function formatClassTime(isoInstant: string): string {
+export function formatClassTime(
+  isoInstant: string,
+  timeZone: string = CALENDAR_DISPLAY_TIMEZONE,
+): string {
   return new Intl.DateTimeFormat('es-AR', {
-    timeZone: CALENDAR_DISPLAY_TIMEZONE,
+    timeZone,
     hour: '2-digit',
     minute: '2-digit',
     hourCycle: 'h23',
@@ -63,6 +69,7 @@ export function formatClassTime(isoInstant: string): string {
 export function formatClassScheduleLabel(
   startAt: string,
   endAt: string,
+  timeZone: string = CALENDAR_DISPLAY_TIMEZONE,
 ): string {
-  return formatSessionTimeRange(startAt, endAt);
+  return formatSessionTimeRange(startAt, endAt, timeZone);
 }

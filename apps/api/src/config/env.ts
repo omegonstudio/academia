@@ -367,6 +367,16 @@ export function evaluateConfiguration(env: Env): string[] {
     );
   }
 
+  if (
+    env.NOTIFICATIONS_ENABLED &&
+    env.NODE_ENV === 'production' &&
+    env.APP_PUBLIC_URL.trim().length === 0
+  ) {
+    issues.push(
+      'NOTIFICATIONS_ENABLED requires APP_PUBLIC_URL for email deep links',
+    );
+  }
+
   return issues;
 }
 

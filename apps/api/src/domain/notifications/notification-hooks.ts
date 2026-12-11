@@ -188,6 +188,116 @@ export async function notifyPasswordResetRequested(
   });
 }
 
+async function notifyClassLifecycle(
+  publisher: NotificationPublisher | undefined,
+  type: 'CLASS_CREATED' | 'CLASS_UPDATED' | 'CLASS_CANCELLED',
+  input: {
+    recipients: Array<{ userId: string; email: string; displayName?: string }>;
+    startAtIso: string;
+    classSessionId: string;
+    title: string;
+    bodyPrefix: string;
+  },
+): Promise<void> {
+  if (!publisher || input.recipients.length === 0) return;
+  const when = new Date(input.startAtIso).toLocaleString('es-AR', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  });
+  await publisher.notifyMany(
+    input.recipients.map((recipient) => ({
+      userId: recipient.userId,
+      email: recipient.email,
+      type,
+      title: input.title,
+      body: `${input.bodyPrefix} ${when}.`,
+      payload: {
+        classSessionId: input.classSessionId,
+        startAt: input.startAtIso,
+      },
+      templateVars: {
+        displayName: recipient.displayName?.trim() || recipient.email,
+        when,
+      },
+    })),
+  );
+}
+
+export async function notifyClassCreated(
+  publisher: NotificationPublisher | undefined,
+  input: {
+    recipients: Array<{ userId: string; email: string; displayName?: string }>;
+    startAtIso: string;
+    classSessionId: string;
+  },
+): Promise<void> {
+  await notifyClassLifecycle(publisher, 'CLASS_CREATED', {
+    ...input,
+    title: 'Nueva clase programada',
+    bodyPrefix: 'Se programó una clase para el',
+  });
+}
+
+export async function notifyClassUpdated(
+  publisher: NotificationPublisher | undefined,
+  input: {
+    recipients: Array<{ userId: string; email: string; displayName?: string }>;
+    startAtIso: string;
+    classSessionId: string;
+  },
+): Promise<void> {
+  await notifyClassLifecycle(publisher, 'CLASS_UPDATED', {
+    ...input,
+    title: 'Clase actualizada',
+    bodyPrefix: 'Se actualizó la clase del',
+  });
+}
+
+export async function notifyClassCancelled(
+  publisher: NotificationPublisher | undefined,
+  input: {
+    recipients: Array<{ userId: string; email: string; displayName?: string }>;
+    startAtIso: string;
+    classSessionId: string;
+  },
+): Promise<void> {
+  await notifyClassLifecycle(publisher, 'CLASS_CANCELLED', {
+    ...input,
+    title: 'Clase cancelada',
+    bodyPrefix: 'Se canceló la clase del',
+  });
+}
+
+/** Student payment confirmed (webhook / manual succeed / submission approve). */
+export async function notifyPaymentSucceeded(
+  publisher: NotificationPublisher | undefined,
+  input: {
+    userId: string;
+    email: string;
+    displayName: string;
+    amountLabel: string;
+    paymentId: string;
+    chargeId: string;
+  },
+): Promise<void> {
+  if (!publisher) return;
+  await publisher.notify({
+    userId: input.userId,
+    email: input.email,
+    type: 'PAYMENT_SUCCEEDED',
+    title: 'Pago confirmado',
+    body: `Hola ${input.displayName}: confirmamos tu pago de ${input.amountLabel}.`,
+    payload: {
+      paymentId: input.paymentId,
+      chargeId: input.chargeId,
+    },
+    templateVars: {
+      displayName: input.displayName,
+      amount: input.amountLabel,
+    },
+  });
+}
+
 /** Class session received a meeting link. */
 export async function notifyClassMeetingLink(
   publisher: NotificationPublisher | undefined,

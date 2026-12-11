@@ -48,3 +48,12 @@ export function useAcademyTimezone(): string {
   }
   return value.academyTimezone;
 }
+
+/** Viewer display/scheduling TZ: personal preference or academy fallback. */
+export function useViewerTimezone(): string {
+  const value = useContext(SessionContext);
+  if (!value) {
+    throw new Error('useViewerTimezone must be used within SessionProvider');
+  }
+  return value.user.timezone ?? value.academyTimezone;
+}

@@ -26,6 +26,24 @@ export interface SucceedPaymentResult {
   allocation: RevenueAllocationRecord;
 }
 
+type AfterPaymentSucceeded = (
+  result: SucceedPaymentResult,
+) => void | Promise<void>;
+
+const afterPaymentSucceededHandlers: AfterPaymentSucceeded[] = [];
+
+/** Soft side-effects (e.g. student email). Failures must not roll back ledger. */
+export function registerAfterPaymentSucceeded(
+  handler: AfterPaymentSucceeded,
+): void {
+  afterPaymentSucceededHandlers.push(handler);
+}
+
+/** Test helper — clears process-local succeed hooks. */
+export function clearAfterPaymentSucceededHandlers(): void {
+  afterPaymentSucceededHandlers.length = 0;
+}
+
 export async function createPayment(
   store: FinanceStore,
   input: {
@@ -149,7 +167,7 @@ export async function succeedPayment(
   store: FinanceStore,
   paymentId: string,
 ): Promise<SucceedPaymentResult> {
-  return store.runInTransaction(async (tx) => {
+  const result = await store.runInTransaction(async (tx) => {
     const payment = await tx.findPaymentById(paymentId);
     if (!payment) throw new FinanceNotFoundError('Payment not found.');
 
@@ -260,6 +278,15 @@ export async function succeedPayment(
       allocation,
     };
   });
+
+  for (const handler of afterPaymentSucceededHandlers) {
+    try {
+      await handler(result);
+    } catch {
+      // Notification / side-effect failures must not undo SUCCEEDED.
+    }
+  }
+  return result;
 }
 
 /** Re-export for callers that only need the transition guard. */
