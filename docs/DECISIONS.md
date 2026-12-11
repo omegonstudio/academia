@@ -1224,8 +1224,8 @@ topology (#46) with:
 | Tier | Branch | Host | Database | `ACADEMIA_ENV` |
 | --- | --- | --- | --- | --- |
 | Dev | `dev` | Local Compose | Postgres local | `local` |
-| QA | `qa` | Vercel project `academia` | Neon QA | `qa` |
-| Prod | `main` | Vercel project `academia-prod` | Neon PROD | `production` |
+| QA | `qa` | Vercel project `academia` (`spanish2go.omegon.com.ar`) | Neon QA | `qa` |
+| Prod | `main` | Vercel project `academia-prod` (`spanish2go.online`) | Neon PROD | `production` |
 
 Git flow: `feature/* → dev → qa → main`. Both Vercel projects use Services
 (`web` + `api`) and `NODE_ENV=production` for Secure cookies. Live Stripe /
@@ -1234,6 +1234,10 @@ sandbox credentials. DigitalOcean Compose + `production.yml` remain documented
 as a **future** migration when free-tier limits require it — not the current
 Prod host.
 
+**Canonical domains (2026-12-07).** QA = `spanish2go.omegon.com.ar`; Prod =
+`spanish2go.online`. Do not cross-attach domains between projects. `*.vercel.app`
+aliases remain fallbacks during DNS/TLS cutover.
+
 **Why.** Director validation needs a stable hosted QA without blocking local
 development; Prod needs a custom domain and live providers on Vercel/Neon to
 defer DO cost until necessary.
@@ -1241,3 +1245,115 @@ defer DO cost until necessary.
 **Consequence.** Operators maintain two Neon databases and two Vercel projects.
 Never cross QA/Prod URLs or secrets. Promote user-facing work only after QA
 smoke. Fluid API continues to ship via CJS `server.cjs` bundle.
+
+---
+
+## 55. Per-teacher split override + administrative HR salary
+
+**Context.** Academy-wide `academyPercentage` (#41) is insufficient when a
+Director needs a special deal for one teacher (e.g. 20/80) without changing the
+global default. Administrative staff also need a fixed salary on file for HR,
+without entering Finance settlements yet.
+
+**Decision.**
+
+### Teacher override
+- `Teacher.academyPercentageOverride` is nullable.
+- Allowed override values = frozen set `{20,30,40,50,60,70,80,90}` (includes
+  legacy 20|30). Academy-wide writable settings remain `{40…90}`.
+- Effective % at payment succeed = `override ?? global`. Teacher share stays
+  derived: `100 - academyPercentage`.
+- Freeze unchanged: `RevenueAllocation` stores the effective % at SUCCEEDED;
+  later override/global edits do not rewrite frozen rows.
+- Mutating the override: **SUPER_ADMIN / DIRECTOR** only (even if another role
+  has `teachers.update`).
+
+### Administrative salary (HR only)
+- New `AdministrativeProfile` 1:1 with `User` (role ADMINISTRATIVE): names +
+  optional `salaryAmountMinor` + `salaryCurrency` (both null or both set).
+- Exposed via `POST /users/administratives` (extended), `GET/PATCH /administratives`.
+- Salary mutations: **SUPER_ADMIN / DIRECTOR** only.
+- **Out of scope:** payroll, settlements, automatic payouts for administratives.
+
+**Why.** Keeps global config simple, supports special teacher deals without a
+parallel writable teacher %, and starts HR data for staff without inventing a
+second Finance ledger.
+
+---
+
+## 56. Organizational scopes (tracks) under one academy — design only
+
+**Context.** The academy wants an operating structure with one General Director
+(Sara) and several track directors who manage Spanish teachers grouped by the
+teacher’s native language (e.g. native Argentine Spanish; non-native Italian,
+Chinese, US English). “Non-native” means the teacher teaches Spanish but their
+L1 is the named language — not that they teach that language. Today `DIRECTOR`
+is a flat operational bypass (#18) with no unit of ownership; multiple Director
+accounts would each see and mutate the whole academy.
+
+**Decision (product / architecture — not implemented yet).**
+
+### Invariants (keep)
+- **One academy**, **one database**, **one Finance ledger**, **one auth/session
+  system**.
+- Permissions and visibility are constrained by an **organizational scope**
+  (track / ámbito), not by separate products or tenants.
+
+### Inherited scope
+- Teachers, students, groups, and class sessions **belong to a scope**.
+- Assignments (teacher↔student and related operational links) are **forbidden
+  across different scopes**.
+
+### Backend security
+- Scope is enforced on **every relevant API endpoint** (list filters +
+  object-level checks). UI filtering alone is insufficient.
+
+### Scope changes
+- Only the **General Director** (and SuperAdmin as technical control) may
+  reassign teachers or students between scopes. Track directors cannot move
+  people across scopes.
+
+### Role shape (intent)
+- **General Director** — current Director-level operational access across all
+  scopes, including full Finance (amounts + mutations).
+- **Track director** — same academy, scoped visibility: manage teachers,
+  students, groups, classes, and intra-scope assignments for their track; in
+  Finance admin views see **payment/settlement status only** (student paid?
+  teacher settled?) **without amounts**; must not succeed payments, refund,
+  mark settlements paid, or change academy split settings; escalate financial
+  inconsistencies to the General Director (in-app escalation is optional later;
+  process is enough for MVP of this slice).
+
+### Initial scopes (examples, not frozen codes until implementation)
+- Native AR; non-native IT; non-native ZH; non-native EN-US (extensible).
+
+**Why.** Matches how Spanish2Go wants to scale staffing without multi-tenant
+complexity, while keeping money control centralized and preventing accidental
+cross-track operations or amount leakage to track directors.
+
+**Consequence / out of scope for this decision write-up.**
+- No code, migrations, or route implementation in the commit that records this
+  decision — tracked in `TODO.md` / `ROUTE-MAP.md` as planned work.
+- Does not introduce a second academy, second DB, second Finance, or second
+  auth stack.
+- Exact persistence (`Track` table vs enum), whether `DIRECTOR` gains a
+  membership flag vs a new role enum, and in-app inconsistency inbox are left
+  to the implementation slice.
+
+---
+
+## 57. AdministrativeProfile migration uses mapped enum name `finance_currency`
+
+**Context.** Migration `20261208181000_administrative_profile` referenced
+`"FinanceCurrency"` in SQL. PostgreSQL only has the mapped type
+`"finance_currency"` (`@@map` on `FinanceCurrency` in Prisma). `migrate deploy`
+failed with `type "FinanceCurrency" does not exist` on Neon PROD (and would on
+any fresh DB).
+
+**Decision.** Correct the checked-in migration SQL to use `"finance_currency"`.
+PROD was repaired with equivalent hotfix DDL + `prisma migrate resolve
+--applied` before the repo fix landed; editing the migration file is safe
+because that migration never succeeded via `migrate deploy` anywhere.
+
+**Consequence.** Future `db:deploy` on QA/local empty DBs apply cleanly. Do not
+re-run the broken SQL against PROD.

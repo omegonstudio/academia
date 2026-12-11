@@ -48,21 +48,44 @@ export function isFrozenAcademyPercentage(
 }
 
 export function teacherPercentageFromAcademy(
-  academyPercentage: AcademyPercentage,
+  academyPercentage: AcademyPercentage | FrozenAcademyPercentage,
 ): number {
   return 100 - academyPercentage;
 }
 
 /**
+ * Effective academy % for a teacher: per-teacher override (frozen set) or
+ * academy-wide settings (#55).
+ */
+export function resolveEffectiveAcademyPercentage(input: {
+  override: FrozenAcademyPercentage | null | undefined;
+  global: AcademyPercentage;
+}): FrozenAcademyPercentage {
+  if (input.override !== null && input.override !== undefined) {
+    if (!isFrozenAcademyPercentage(input.override)) {
+      throw new Error(
+        `Invalid teacher academyPercentageOverride: ${String(input.override)}`,
+      );
+    }
+    return input.override;
+  }
+  return input.global;
+}
+
+/**
  * Integer minor-unit split (#44). Never use floating point.
  * academy gets floor; teacher gets the remainder so amounts sum to total.
+ * Accepts frozen set so teacher overrides (20|30) can freeze correctly (#55).
  */
 export function splitAmountMinor(
   amountMinor: bigint,
-  academyPercentage: AcademyPercentage,
+  academyPercentage: AcademyPercentage | FrozenAcademyPercentage,
 ): { academyAmountMinor: bigint; teacherAmountMinor: bigint } {
   if (amountMinor < 0n) {
     throw new Error('amountMinor must be non-negative for split.');
+  }
+  if (!isFrozenAcademyPercentage(academyPercentage)) {
+    throw new Error(`Invalid academyPercentage for split: ${academyPercentage}`);
   }
   const academyAmountMinor =
     (amountMinor * BigInt(academyPercentage)) / 100n;

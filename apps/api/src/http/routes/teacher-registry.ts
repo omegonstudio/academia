@@ -1,6 +1,7 @@
 import {
   createTeacherRequestSchema,
   updateTeacherRequestSchema,
+  type AcademyPercentage,
   type SessionUser,
   type TeacherListResponse,
   type TeacherResponse,
@@ -34,10 +35,15 @@ import {
 } from '../middleware/authenticate.js';
 import { requirePermission } from '../middleware/require-permission.js';
 
+function canMutateCompensation(role: SessionUser['role']): boolean {
+  return role === 'SUPER_ADMIN' || role === 'DIRECTOR';
+}
+
 export interface TeacherRegistryDependencies {
   authenticate: AuthenticateOptions;
   teachers: TeacherStore;
   permissionGrants: PermissionGrantStore;
+  getGlobalAcademyPercentage: () => Promise<AcademyPercentage>;
   notifications?: NotificationPublisher;
 }
 
@@ -60,6 +66,7 @@ export function createTeacherRegistryRouter({
   authenticate: authOptions,
   teachers,
   permissionGrants,
+  getGlobalAcademyPercentage,
   notifications,
 }: TeacherRegistryDependencies): Router {
   const router = Router();
@@ -71,8 +78,9 @@ export function createTeacherRegistryRouter({
     (_req, res, next) => {
       void (async () => {
         try {
+          const global = await getGlobalAcademyPercentage();
           const body: TeacherListResponse = {
-            teachers: await listTeachers(teachers),
+            teachers: await listTeachers(teachers, global),
           };
           res.status(200).json(body);
         } catch (error) {
@@ -96,10 +104,21 @@ export function createTeacherRegistryRouter({
             );
           }
 
+          if (
+            parsed.data.academyPercentageOverride !== undefined &&
+            !canMutateCompensation(req.user!.role)
+          ) {
+            throw new ForbiddenError(
+              'Only SUPER_ADMIN or DIRECTOR may set academyPercentageOverride.',
+            );
+          }
+
+          const global = await getGlobalAcademyPercentage();
           const teacher = await createTeacher(
             teachers,
             parsed.data,
             hashPassword,
+            global,
           );
           await notifyUserCreated(notifications, {
             userId: teacher.userId,
@@ -131,7 +150,8 @@ export function createTeacherRegistryRouter({
         const id = typeof rawId === 'string' ? rawId : rawId?.[0];
         if (!id) throw new BadRequestError('Teacher id is required.');
 
-        const teacher = await getTeacher(teachers, id);
+        const global = await getGlobalAcademyPercentage();
+        const teacher = await getTeacher(teachers, id, global);
         const allowed = await mayReadTeacher(
           permissionGrants,
           req.user!,
@@ -167,16 +187,35 @@ export function createTeacherRegistryRouter({
           const parsed = updateTeacherRequestSchema.safeParse(req.body);
           if (!parsed.success) {
             throw new BadRequestError(
-              'Provide at least one of firstName, lastName, level, availability or isActive.',
+              'Provide at least one of firstName, lastName, level, availability, isActive or academyPercentageOverride.',
             );
           }
 
-          const teacher = await updateTeacher(teachers, id, parsed.data);
+          if (
+            parsed.data.academyPercentageOverride !== undefined &&
+            !canMutateCompensation(req.user!.role)
+          ) {
+            throw new ForbiddenError(
+              'Only SUPER_ADMIN or DIRECTOR may set academyPercentageOverride.',
+            );
+          }
+
+          const global = await getGlobalAcademyPercentage();
+          const teacher = await updateTeacher(
+            teachers,
+            id,
+            parsed.data,
+            global,
+          );
           const body: TeacherResponse = { teacher };
           res.status(200).json(body);
         } catch (error) {
           if (error instanceof TeacherNotFoundError) {
             next(new NotFoundError(error.message));
+            return;
+          }
+          if (error instanceof TeacherValidationError) {
+            next(new BadRequestError(error.message));
             return;
           }
           next(error);
@@ -196,7 +235,8 @@ export function createTeacherRegistryRouter({
           const id = typeof rawId === 'string' ? rawId : rawId?.[0];
           if (!id) throw new BadRequestError('Teacher id is required.');
 
-          const teacher = await deleteTeacher(teachers, id);
+          const global = await getGlobalAcademyPercentage();
+          const teacher = await deleteTeacher(teachers, id, global);
           const body: TeacherResponse = { teacher };
           res.status(200).json(body);
         } catch (error) {

@@ -52,12 +52,18 @@ interface AcademicSeed {
   >;
   /** Mutable group teacher for freeze tests. */
   groupTeachers: Map<string, string | null>;
+  /** Per-teacher academy % override (#55). */
+  teacherOverrides: Map<string, number | null>;
 }
 
 export interface InMemoryFinanceStore extends FinanceStore {
   seedClassSession(context: ClassSessionFinanceContext & { studentId: string }): void;
   seedEnrollment(context: EnrollmentFinanceContext): void;
   setGroupTeacher(groupId: string, teacherId: string | null): void;
+  setTeacherAcademyPercentageOverride(
+    teacherId: string,
+    academyPercentage: number | null,
+  ): void;
   setCoursePrice(
     courseId: string,
     amountMinor: bigint,
@@ -100,6 +106,7 @@ export function createInMemoryFinanceStore(): InMemoryFinanceStore {
     classSessions: new Map(),
     enrollments: new Map(),
     groupTeachers: new Map(),
+    teacherOverrides: new Map(),
   };
   const coursePrices = new Map<
     string,
@@ -130,6 +137,7 @@ export function createInMemoryFinanceStore(): InMemoryFinanceStore {
       academic.classSessions.clear();
       academic.enrollments.clear();
       academic.groupTeachers.clear();
+      academic.teacherOverrides.clear();
       coursePrices.clear();
     },
 
@@ -173,6 +181,10 @@ export function createInMemoryFinanceStore(): InMemoryFinanceStore {
       for (const enrollment of academic.enrollments.values()) {
         if (enrollment.groupId === groupId) enrollment.teacherId = teacherId;
       }
+    },
+
+    setTeacherAcademyPercentageOverride(teacherId, academyPercentage) {
+      academic.teacherOverrides.set(teacherId, academyPercentage);
     },
 
     setCoursePrice(courseId, amountMinor, currency) {
@@ -828,6 +840,11 @@ export function createInMemoryFinanceStore(): InMemoryFinanceStore {
       throw new FinanceValidationError(
         'Charge has no commercial context for teacher resolution.',
       );
+    },
+
+    async findTeacherAcademyPercentageOverride(teacherId) {
+      if (!academic.teacherOverrides.has(teacherId)) return null;
+      return academic.teacherOverrides.get(teacherId) ?? null;
     },
   };
 

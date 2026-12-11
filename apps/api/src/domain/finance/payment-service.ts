@@ -1,6 +1,8 @@
 import type { PaymentProvider } from '@academia/shared';
 import {
+  isFrozenAcademyPercentage,
   isValidProviderCurrencyPair,
+  resolveEffectiveAcademyPercentage,
   splitAmountMinor,
 } from '@academia/shared';
 import {
@@ -212,10 +214,22 @@ export async function succeedPayment(
       );
     }
 
-    const split = splitAmountMinor(
-      payment.amountMinor,
-      settings.academyPercentage,
-    );
+    const rawOverride =
+      await tx.findTeacherAcademyPercentageOverride(teacherId);
+    if (
+      rawOverride !== null &&
+      !isFrozenAcademyPercentage(rawOverride)
+    ) {
+      throw new FinanceValidationError(
+        `Teacher academyPercentageOverride is invalid (${rawOverride}).`,
+      );
+    }
+    const academyPercentage = resolveEffectiveAcademyPercentage({
+      override: rawOverride,
+      global: settings.academyPercentage,
+    });
+
+    const split = splitAmountMinor(payment.amountMinor, academyPercentage);
 
     const updatedPayment = await tx.updatePaymentStatus(payment.id, 'SUCCEEDED');
     const updatedCharge = await tx.updateChargeStatus(charge.id, 'PAID');
@@ -234,7 +248,7 @@ export async function succeedPayment(
       kind: 'ORIGINAL',
       amountMinor: payment.amountMinor,
       currency: payment.currency,
-      academyPercentage: settings.academyPercentage,
+      academyPercentage,
       academyAmountMinor: split.academyAmountMinor,
       teacherAmountMinor: split.teacherAmountMinor,
       refundId: null,

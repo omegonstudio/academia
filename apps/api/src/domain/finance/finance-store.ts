@@ -200,6 +200,14 @@ export interface FinanceStore {
   /** Resolve Group.teacherId for an existing charge's commercial context. */
   resolveTeacherIdForCharge(charge: ChargeRecord): Promise<string | null>;
 
+  /**
+   * Per-teacher academy % override (#55). null = use academy global settings.
+   * Validated set: 20|30|40|50|60|70|80|90.
+   */
+  findTeacherAcademyPercentageOverride(
+    teacherId: string,
+  ): Promise<number | null>;
+
   /** Optional test hook — called inside succeedPayment before allocation insert. */
   beforeCreateAllocationHook?: () => void | Promise<void>;
 }

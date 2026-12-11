@@ -105,11 +105,15 @@ describe('POST /users/administratives', () => {
       });
 
     expect(created.status).toBe(201);
-    expect(created.body.user).toEqual({
+    expect(created.body.administrative).toMatchObject({
       id: expect.any(String),
+      userId: expect.any(String),
       email: 'admin@academia.test',
-      name: 'Operaciones',
-      role: 'ADMINISTRATIVE',
+      firstName: 'Operaciones',
+      lastName: '—',
+      salaryAmountMinor: null,
+      salaryCurrency: null,
+      isActive: true,
     });
 
     const login = await request(fixture.app).post('/auth/login').send({
@@ -119,6 +123,48 @@ describe('POST /users/administratives', () => {
 
     expect(login.status).toBe(200);
     expect(login.body.user.role).toBe('ADMINISTRATIVE');
+  });
+
+  it('lets DIRECTOR set HR salary on create and list/patch', async () => {
+    fixture.users.seed({
+      id: 'd-1',
+      email: 'directora@academia.test',
+      name: 'Directora',
+      role: 'DIRECTOR',
+      isActive: true,
+      passwordHash: await hashPassword('director-password-12'),
+    });
+
+    const cookie = await loginAs('directora@academia.test', 'director-password-12');
+
+    const created = await request(fixture.app)
+      .post('/users/administratives')
+      .set('Cookie', cookie!)
+      .send({
+        email: 'hr@academia.test',
+        password: 'admin-password-12',
+        firstName: 'Ana',
+        lastName: 'López',
+        salaryAmountMinor: '15000000',
+        salaryCurrency: 'ARS',
+      });
+
+    expect(created.status).toBe(201);
+    expect(created.body.administrative.salaryAmountMinor).toBe('15000000');
+    expect(created.body.administrative.salaryCurrency).toBe('ARS');
+
+    const list = await request(fixture.app)
+      .get('/administratives')
+      .set('Cookie', cookie!);
+    expect(list.status).toBe(200);
+    expect(list.body.administratives).toHaveLength(1);
+
+    const patched = await request(fixture.app)
+      .patch(`/administratives/${created.body.administrative.id}`)
+      .set('Cookie', cookie!)
+      .send({ salaryAmountMinor: null, salaryCurrency: null });
+    expect(patched.status).toBe(200);
+    expect(patched.body.administrative.salaryAmountMinor).toBeNull();
   });
 
   it('lets SUPER_ADMIN create an ADMINISTRATIVE', async () => {
@@ -142,7 +188,8 @@ describe('POST /users/administratives', () => {
       });
 
     expect(created.status).toBe(201);
-    expect(created.body.user.role).toBe('ADMINISTRATIVE');
+    expect(created.body.administrative.email).toBe('staff@academia.test');
+    expect(created.body.administrative.isActive).toBe(true);
   });
 
   it('conflicts when the email belongs to another role', async () => {

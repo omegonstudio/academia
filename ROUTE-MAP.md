@@ -37,8 +37,8 @@ cableados a API real (Fase 3). Sin DEV bypass. `lib/academy-data.ts` eliminado (
 | `[x]`  | `/dashboard/membership` | UI planes Nivel Plata (mensual/trimestral/anual). Selección local; sin pagos ni API de suscripción. |
 | `[x]`  | `/dashboard/students` | API real `GET/POST /students`. Session gate via layout. |
 | `[x]`  | `/dashboard/students/[id]` | API real `GET/PATCH/DELETE`; teacher via `/students/:id/teacher`. |
-| `[x]`  | `/dashboard/teachers` | API real `GET/POST /teachers` (+ level, availability). |
-| `[x]`  | `/dashboard/teachers/[id]` | API real `GET/PATCH/DELETE`. |
+| `[x]`  | `/dashboard/teachers` | API real `GET/POST /teachers` (+ level, availability, academy % override #55). |
+| `[x]`  | `/dashboard/teachers/[id]` | API real `GET/PATCH/DELETE` (+ effective split / override #55). |
 | `[x]`  | `/dashboard/assignments` | API real assign via `POST /students/:id/teacher`. |
 | `[x]`  | `/dashboard/courses` | API real `GET/POST /courses` (`courseType`/`serviceType`). Session gate via layout. |
 | `[x]`  | `/dashboard/courses/[id]` | API real `GET/PATCH/DELETE` (soft-delete) + sección Materiales (LINK + FILE 3-step). Session gate via layout. |
@@ -51,7 +51,8 @@ cableados a API real (Fase 3). Sin DEV bypass. `lib/academy-data.ts` eliminado (
 | `[x]`  | `/dashboard/calendar` | API real `GET /classes/calendar?from&to` (mes civil). Session gate via layout. |
 | `[x]`  | `/dashboard/classes` | API real `GET/POST /classes` + generate `POST /groups/:id/classes/generate`. Session gate via layout. |
 | `[x]`  | `/dashboard/classes/[id]` | API real detail: PATCH/DELETE; attendance + notes + materials panels. Session gate via layout. |
-| `[x]`  | `/dashboard/administratives` | API real `POST /users/administratives` (create-only; no list). Nav: SUPER_ADMIN/DIRECTOR only. |
+| `[x]`  | `/dashboard/administratives` | List + create (`GET /administratives`, `POST /users/administratives`) + salario HR opcional. Nav: SUPER_ADMIN/DIRECTOR only. |
+| `[x]`  | `/dashboard/administratives/[id]` | Ficha HR: `GET/PATCH /administratives/:id` (salario de referencia; no Finance). |
 | `[x]`  | `/dashboard/permissions` | API real catalog + grant/revoke ADMINISTRATIVE. Nav: SUPER_ADMIN/DIRECTOR only. |
 | `[x]`  | `/dashboard/settings` | Session from `/auth/me`; logout `POST /api/auth/logout`. Theme still local. |
 | `[x]`  | `/design-system` | Internal UI kit page from academia-front (`noindex` via robots disallow). |
@@ -65,7 +66,10 @@ cableados a API real (Fase 3). Sin DEV bypass. `lib/academy-data.ts` eliminado (
 | `[x]`  | `POST /auth/logout`| 204, clears the cookie.                                                  |
 | `[x]`  | `GET /auth/me`     | Requires a valid session; reloads the user, so revocation is immediate.  |
 | `[x]`  | `POST /users/directors` | SUPER_ADMIN + `requirePermission(users, create)`. Provisions DIRECTOR. |
-| `[x]`  | `POST /users/administratives` | `requirePermission(users, create)`. SUPER_ADMIN/DIRECTOR bypass. |
+| `[x]`  | `POST /users/administratives` | `users.create`; crea User + AdministrativeProfile; salary solo SUPER_ADMIN/DIRECTOR (#55). |
+| `[x]`  | `GET /administratives` | `users.read`. Lista fichas HR. |
+| `[x]`  | `GET /administratives/:id` | `users.read`. |
+| `[x]`  | `PATCH /administratives/:id` | `users.update`; salary* solo SUPER_ADMIN/DIRECTOR (#55). |
 | `[x]`  | `POST /users/teachers` | `requirePermission(users, create)`. SUPER_ADMIN/DIRECTOR bypass. |
 | `[x]`  | `POST /users/students` | `requirePermission(users, create)`. SUPER_ADMIN/DIRECTOR bypass; TEACHER denied without grant. |
 | `[x]`  | `GET /permissions/catalog` | `authenticate` + `requirePermission(permissions, read)`. SUPER_ADMIN/DIRECTOR bypass; others need grant. |
@@ -78,9 +82,9 @@ cableados a API real (Fase 3). Sin DEV bypass. `lib/academy-data.ts` eliminado (
 | `[x]`  | `PATCH /students/:id` | `requirePermission(students, update)`. |
 | `[x]`  | `DELETE /students/:id` | `requirePermission(students, delete)`. Baja lógica (`isActive=false`). |
 | `[x]`  | `GET /teachers` | `requirePermission(teachers, read)`. Lista perfiles académicos. |
-| `[x]`  | `POST /teachers` | `requirePermission(teachers, create)`. Crea User+Teacher o perfil sobre TEACHER existente. |
-| `[x]`  | `GET /teachers/:id` | `teachers.read` o el propio TEACHER (ownership). Sin secretos de User. |
-| `[x]`  | `PATCH /teachers/:id` | `requirePermission(teachers, update)`. |
+| `[x]`  | `POST /teachers` | `teachers.create`. Crea User+Teacher; `academyPercentageOverride` solo SUPER_ADMIN/DIRECTOR (#55). |
+| `[x]`  | `GET /teachers/:id` | `teachers.read` o el propio TEACHER (ownership). Incluye override + % efectivo. |
+| `[x]`  | `PATCH /teachers/:id` | `teachers.update`; override solo SUPER_ADMIN/DIRECTOR (#55). |
 | `[x]`  | `DELETE /teachers/:id` | `requirePermission(teachers, delete)`. Baja lógica (`isActive=false`). |
 | `[x]`  | `GET /students/:id/teacher` | `assignments.read` o el propio STUDENT. Asignación actual. |
 | `[x]`  | `POST /students/:id/teacher` | `requirePermission(assignments, create)`. Asigna/reemplaza profesor. TEACHER no puede autoasignarse (actor = sesión). |
@@ -167,7 +171,8 @@ service (Neon for PostgreSQL DEV).
 - [x] Permission-change audit trail — DB append on GRANT/REVOKE (no list UI yet)
 - [x] Authorization matrix for **Stage 1** API routes (`authorization-matrix.test.ts`) — not a full multi-module matrix
 - [x] `/dashboard/settings` — session/identity; no editable academy config in Stage 1
-- [x] `/dashboard/administratives` — create ADMINISTRATIVE (no list API)
+- [x] `/dashboard/administratives` — list + create ADMINISTRATIVE (+ salary HR)
+- [x] `/dashboard/administratives/[id]` — edit ficha / salary HR
 - [x] `/dashboard/permissions` — catalog + grant/revoke ADMINISTRATIVE
 
 TODO:
@@ -437,6 +442,56 @@ TODO:
 - Privacy/security documentation (data inventory, retention).
 - Automated axe checks in CI.
 
+## Stage 10 — MVP Functional Closure — PLANNED
+
+**Status:** roadmap only (`TODO.md` Stage 10). No AUTH/TZ routes implemented yet.
+**First ticket:** S10-AUTH-01 password recovery.
+**Depends on:** Stage 1 session auth, notifications/Resend, Stage 4 calendar +
+Meet/Zoom (for later TZ/meet tickets).
+
+Private / `noindex`. Do not expose tokens or account state via public metadata.
+
+| Status | Route / API surface | Access intent |
+| --- | --- | --- |
+| `[ ]` | `POST /auth/password/forgot` | Public; anti-enumeration; rate limited |
+| `[ ]` | `POST /auth/password/reset` | Public; single-use token |
+| `[ ]` | `/recuperar-contrasena` (+ confirm UI) | Public pages |
+| `[ ]` | `POST /auth/invitations/accept` | Public; activation set-password |
+| `[ ]` | Invite resend (admin) | Director / admin with users.* |
+| `[ ]` | `/activar-cuenta` | Public activation UI |
+| `[ ]` | `POST /auth/password/change` | Authenticated |
+| `[ ]` | Profile timezone get/patch | Authenticated (self) |
+| `[ ]` | Calendar/class UI show viewer TZ | Authenticated (S10-TZ-02) |
+
+Existing `[x]` session routes unchanged: `POST /auth/login`, `POST /auth/logout`,
+`GET /auth/me`.
+
+## Organizational scopes (multi-director tracks) — PLANNED
+
+**Status:** design only (`docs/DECISIONS.md` #56). No routes implemented.
+**Stage:** post-MVP product slice (single academy; scoped visibility).
+**Depends on:** Stage 1 authz, Stage 2–4 registries, Stage 6 Finance (status
+redaction only for track directors).
+
+Purpose: General Director sees all scopes; track directors manage teachers,
+students, groups, classes, and assignments **within** their scope; Finance UI
+for track directors shows payment/settlement **status without amounts**.
+
+Planned (names indicative until implementation):
+
+| Status | Route / API surface | Access intent |
+| --- | --- | --- |
+| `[ ]` | Scope catalog / membership admin | SUPER_ADMIN + General Director |
+| `[ ]` | Teacher/student/group/class create & list (scoped) | Track director: own scope; General: all |
+| `[ ]` | Assignments create/update (intra-scope only) | Track director + General |
+| `[ ]` | Reassign teacher/student **between** scopes | General Director / SUPER_ADMIN only |
+| `[ ]` | Finance admin status projection (no amounts) | Track director read |
+| `[ ]` | Existing `/dashboard/finance*` amounts + mutations | General Director / SUPER_ADMIN (unchanged intent) |
+| `[ ]` | Optional: report financial inconsistency to General | Track director → General (later) |
+
+Private dashboard routes remain `noindex`. Do not expose scope membership or
+finance status via public metadata.
+
 ## Future — Explicitly Not MVP
 
 - [ ] Native video classroom
@@ -450,3 +505,4 @@ TODO:
 - [ ] Advanced certification
 - [ ] Automated Zoom provisioning (Google Meet create/update/delete + description shipped)
 - [ ] Advanced analytics
+- [ ] Organizational scopes / multi-director tracks (see section above + #56)
