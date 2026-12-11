@@ -88,7 +88,7 @@ export function createStudentStore(database: Database): StudentStore {
             name: displayName,
             passwordHash: input.passwordHash,
             role: 'STUDENT',
-            isActive: input.isActive,
+            isActive: input.userIsActive ?? input.isActive,
           },
         });
         return tx.student.create({

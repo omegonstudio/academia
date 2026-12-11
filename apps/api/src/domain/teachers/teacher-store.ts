@@ -103,7 +103,7 @@ export function createTeacherStore(database: Database): TeacherStore {
             name: displayName,
             passwordHash: input.passwordHash,
             role: 'TEACHER',
-            isActive: input.isActive,
+            isActive: input.userIsActive ?? input.isActive,
           },
         });
         return tx.teacher.create({

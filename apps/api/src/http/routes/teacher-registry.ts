@@ -20,6 +20,7 @@ import {
   updateTeacher,
   type TeacherStore,
 } from '../../domain/teachers/teacher-service.js';
+import type { AccountInvitationService } from '../../domain/identity/account-invitation-service.js';
 import { notifyUserCreated } from '../../domain/notifications/notification-hooks.js';
 import type { NotificationPublisher } from '../../domain/notifications/notification-types.js';
 import { hashPassword } from '../../lib/password.js';
@@ -45,6 +46,7 @@ export interface TeacherRegistryDependencies {
   permissionGrants: PermissionGrantStore;
   getGlobalAcademyPercentage: () => Promise<AcademyPercentage>;
   notifications?: NotificationPublisher;
+  accountInvitations?: AccountInvitationService;
 }
 
 async function mayReadTeacher(
@@ -68,6 +70,7 @@ export function createTeacherRegistryRouter({
   permissionGrants,
   getGlobalAcademyPercentage,
   notifications,
+  accountInvitations,
 }: TeacherRegistryDependencies): Router {
   const router = Router();
 
@@ -100,7 +103,7 @@ export function createTeacherRegistryRouter({
           const parsed = createTeacherRequestSchema.safeParse(req.body);
           if (!parsed.success) {
             throw new BadRequestError(
-              'Valid email, firstName, lastName, level and password (when creating a new account) are required.',
+              'Valid email, firstName, lastName and level are required.',
             );
           }
 
@@ -120,12 +123,23 @@ export function createTeacherRegistryRouter({
             hashPassword,
             global,
           );
-          await notifyUserCreated(notifications, {
-            userId: teacher.userId,
-            email: teacher.email,
-            roleLabel: 'docente',
-            displayName: `${teacher.firstName} ${teacher.lastName}`.trim(),
-          });
+          const displayName =
+            `${teacher.firstName} ${teacher.lastName}`.trim();
+          if (!parsed.data.password && accountInvitations) {
+            await accountInvitations.issueInvite({
+              userId: teacher.userId,
+              email: teacher.email,
+              displayName,
+              roleLabel: 'docente',
+            });
+          } else {
+            await notifyUserCreated(notifications, {
+              userId: teacher.userId,
+              email: teacher.email,
+              roleLabel: 'docente',
+              displayName,
+            });
+          }
           const body: TeacherResponse = { teacher };
           res.status(201).json(body);
         } catch (error) {

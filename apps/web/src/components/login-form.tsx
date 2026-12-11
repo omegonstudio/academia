@@ -17,6 +17,7 @@ export function LoginForm() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const resetOk = searchParams.get('reset') === 'ok'
+  const activatedOk = searchParams.get('activated') === 'ok'
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
@@ -96,6 +97,11 @@ export function LoginForm() {
                 {resetOk ? (
                   <p role="status" className="text-sm text-primary">
                     Contraseña actualizada. Ya podés ingresar.
+                  </p>
+                ) : null}
+                {activatedOk ? (
+                  <p role="status" className="text-sm text-primary">
+                    Cuenta activada. Ya podés ingresar.
                   </p>
                 ) : null}
                 <div>

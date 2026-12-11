@@ -84,7 +84,7 @@ export function createInMemoryTeacherStore(deps: {
         name: `${input.firstName} ${input.lastName}`.trim(),
         passwordHash: input.passwordHash,
         role: 'TEACHER',
-        isActive: input.isActive,
+        isActive: input.userIsActive ?? input.isActive,
       });
       const now = new Date();
       const record: TeacherRecord = {

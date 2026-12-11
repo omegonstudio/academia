@@ -72,5 +72,11 @@ export function createInMemoryUserRepository(): InMemoryUserRepository {
       if (!current) throw new Error(`user ${id} not found`);
       byId.set(id, { ...current, passwordHash });
     },
+
+    async activateUser(id) {
+      const current = byId.get(id);
+      if (!current) throw new Error(`user ${id} not found`);
+      byId.set(id, { ...current, isActive: true });
+    },
   };
 }

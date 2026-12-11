@@ -12,6 +12,7 @@ import {
   resolveEffectiveAcademyPercentage,
   teacherPercentageFromAcademy,
 } from '@academia/shared';
+import { placeholderPasswordHash } from '../identity/account-invitation-service.js';
 
 export class TeacherConflictError extends Error {
   constructor(message: string) {
@@ -67,6 +68,8 @@ export interface TeacherStore {
     availability: TeacherAvailability;
     academyPercentageOverride?: FrozenAcademyPercentage | null;
     isActive: boolean;
+    /** When false, User stays inactive until invite accept (S10-AUTH-02). */
+    userIsActive?: boolean;
   }): Promise<TeacherRecord>;
   createForExistingUser(input: {
     userId: string;
@@ -186,10 +189,22 @@ export async function createTeacher(
     return toTeacherDto(record, globalAcademyPercentage);
   }
 
+  const profileActive = input.isActive ?? true;
+
   if (!input.password) {
-    throw new TeacherValidationError(
-      'A password (min. 12 characters) is required to create a new teacher account.',
-    );
+    const passwordHash = await placeholderPasswordHash();
+    const record = await store.createWithNewUser({
+      email: input.email,
+      passwordHash,
+      firstName: input.firstName,
+      lastName: input.lastName,
+      level: input.level,
+      availability: input.availability ?? 'AVAILABLE',
+      academyPercentageOverride: override,
+      isActive: profileActive,
+      userIsActive: false,
+    });
+    return toTeacherDto(record, globalAcademyPercentage);
   }
 
   const passwordHash = await hashPassword(input.password);
@@ -201,7 +216,8 @@ export async function createTeacher(
     level: input.level,
     availability: input.availability ?? 'AVAILABLE',
     academyPercentageOverride: override,
-    isActive: input.isActive ?? true,
+    isActive: profileActive,
+    userIsActive: profileActive,
   });
   return toTeacherDto(record, globalAcademyPercentage);
 }

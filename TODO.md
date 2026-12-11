@@ -736,8 +736,13 @@ coordination, trustworthy notifications, and a cross-module logic audit.
         `NOTIFICATIONS_ENABLED=false` and no `RESEND_API_KEY` /
         `RESEND_FROM_EMAIL`. Forgot still creates DB tokens; live inbox proof
         needs those vars enabled on project `academia` (Production).
-- [ ] **S10-AUTH-02** Account activation invites (student/teacher) — provision
+- [x] **S10-AUTH-02** Account activation invites (student/teacher) — provision
       without emailing plaintext passwords; set-password link; expiry/resend.
+      - Delivered: `AccountInvitationToken` (SHA-256, 7d TTL); invite service;
+        create student/teacher without password → pending User + email
+        `ACCOUNT_ACTIVATION_INVITED`; `POST /auth/invitations/accept` +
+        `POST /auth/invitations/resend`; UI `/activar-cuenta`; admin forms
+        make password optional; OpenAPI + domain/HTTP tests.
       - Depends: S10-AUTH-01 token patterns.
 - [ ] **S10-AUTH-03** Change password (current password check; security email;
       session policy after rotate).
@@ -771,6 +776,78 @@ coordination, trustworthy notifications, and a cross-module logic audit.
 - [x] **S10-AUTH-01** implemented and validated (domain + HTTP tests).
 - [x] **S10-AUTH-01** merged to QA + Neon migration + API/UI edge checks on
       `spanish2go.omegon.com.ar` (Resend inbox proof blocked on QA env vars).
+- [x] **S10-AUTH-02** implemented (domain + HTTP tests); migrate
+      `20261211200000_account_invitation_token` on deploy.
+
+**Boundary:** Stage 10 stays auth/TZ/meet/mail/audit. Do **not** fold Membership
+Management into Stage 10 tickets. Stage 11 is separate (also separate from #56).
+
+## Stage 11 — Membership Management & Student Reactivation — PLANNED
+
+### Objective
+Administrable membership catalog (Nivel Plata) with a single source of truth,
+student “Mi membresía” inside a private dashboard, limited access for inactive
+students, and reactivation only after a confirmed payment — without duplicating
+catalogs or rewriting historical contracts.
+
+### Product rules (locked for design)
+- **Roles that administer plans:** `SUPER_ADMIN` + `DIRECTOR` only.
+- **Student sidebar:** `Mi membresía` → current membership UI (keep visual design
+  of existing Nivel Plata cards); catalog updates appear automatically.
+- **Not public:** visitors without account → no access; TEACHER → no access
+  (unless authorized later); active/inactive STUDENT → can consult; inactive
+  STUDENT can contract to reactivate.
+- **Inactive login:** limited space for membership + checkout only — must **not**
+  unlock classes/materials until payment confirms reactivation.
+- **Reactivation** is bound to real payment success, not plan selection alone.
+- **Separation (see `docs/DECISIONS.md` #59):** Plan (catalog) ≠ Subscription
+  (student contract) ≠ Payment (money movement) ≠ Access state.
+
+### Audit snapshot (2026-12-11) — current codebase
+- **UI only:** `/dashboard/membership` + `apps/web/src/lib/membership-plans.ts`
+  (hardcoded monthly/quarterly/annual EUR). Local selection; no subscription API.
+- **Nav:** staff shell appends «Membresía» under Academia; Student Hub does **not**
+  yet expose «Mi membresía».
+- **No Prisma models** for MembershipPlan / Subscription / plan price history.
+- **Finance today:** `Charge` / `Payment` / `PaymentSubmission` for courses,
+  groups, class sessions, online courses — price snapshot on Charge (#44). Reuse
+  that freeze pattern for subscription contracts; do **not** overload Enrollment
+  (group seat) as commercial membership.
+- **Auth gap:** `auth-service` rejects `!user.isActive` on login and session
+  reload — inactive students cannot enter a limited membership space today
+  (blocks S11-MEM-04 until explicitly designed).
+- Fase 3a TODO already marked UI-only; Stage 11 is the real domain/API work.
+
+### Deliverables (when prioritized)
+- Admin CRUD for plans: create/edit, activate/deactivate, prices, billing
+  periods, discounts/savings, benefits, recommended flag, display order, copy.
+- Student «Mi membresía» + limited inactive shell.
+- Checkout → payment confirmation → reactivate access.
+- Price/catalog history without mutating existing subscriptions.
+
+### TODOs
+- [ ] **S11-MEM-01** Audit current membership model vs Finance/Charge/Payment
+      (extend this snapshot; decide schema) — **P0 / first ticket**.
+- [ ] **S11-MEM-02** Admin plans & prices API + Director/SuperAdmin UI — **P1**.
+- [ ] **S11-MEM-03** Student sidebar «Mi membresía» wired to catalog API — **P1**.
+- [ ] **S11-MEM-04** Limited access for inactive students (authz + shell) — **P1**.
+- [ ] **S11-MEM-05** Checkout + reactivation only after payment success — **P1**.
+- [ ] **S11-MEM-06** Plan/price change history & frozen contracts — **P2**.
+
+### Acceptance (documentation phase — current)
+- [x] Stage 11 recorded in `TODO.md` with ordered tickets; first = S11-MEM-01.
+- [x] Planned routes in `ROUTE-MAP.md`.
+- [x] Architecture decision #59 (Plan / Subscription / Payment / Access).
+- [x] Audit snapshot of current UI-only membership + Finance reuse notes.
+- [ ] No Stage 11 implementation until S11-MEM-01 is explicitly started.
+- [ ] Do not mix with Stage 10 or multi-director scopes (#56).
+
+### Dependencies
+- Stage 1 auth/session; Stage 6 Finance (Charge/Payment providers) for checkout.
+- Existing Nivel Plata UI components (reuse visual language; replace hardcoded
+  data source).
+- Explicit auth policy change for inactive students (S11-MEM-04) before limited
+  shell can work.
 
 ## Organizational scopes (multi-director tracks) — PLANNED (docs only)
 

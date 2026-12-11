@@ -18,6 +18,8 @@ export interface UserRepository {
   findById(id: string): Promise<AuthenticatableUser | null>;
   recordLogin(id: string, at: Date): Promise<void>;
   updatePasswordHash(id: string, passwordHash: string): Promise<void>;
+  /** Activates a pending invite account (S10-AUTH-02). */
+  activateUser(id: string): Promise<void>;
 }
 
 /** Emails are compared and stored in one canonical form. */
@@ -63,6 +65,13 @@ export function createUserRepository(database: Database): UserRepository {
       await database.user.update({
         where: { id },
         data: { passwordHash },
+      });
+    },
+
+    async activateUser(id) {
+      await database.user.update({
+        where: { id },
+        data: { isActive: true },
       });
     },
   };

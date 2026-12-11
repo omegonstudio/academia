@@ -32,7 +32,9 @@ import { createOnlineCourseStore } from './domain/online-courses/online-course-s
 import { getOrCreateFinanceSettings } from './domain/finance/finance-settings-service.js';
 import { createFinanceStore } from './domain/finance/prisma-finance-store.js';
 import { createPrismaPaymentSubmissionStore } from './domain/finance/prisma-payment-submission-store.js';
+import { createAccountInvitationService } from './domain/identity/account-invitation-service.js';
 import { createPasswordResetService } from './domain/identity/password-reset-service.js';
+import { createPrismaAccountInvitationStore } from './domain/identity/prisma-account-invitation-store.js';
 import { createPrismaPasswordResetStore } from './domain/identity/prisma-password-reset-store.js';
 import { createSessionCodec } from './domain/identity/session.js';
 import { createUserRepository } from './domain/identity/user-repository.js';
@@ -183,6 +185,12 @@ export async function createRuntimeApp(): Promise<RuntimeApp> {
     notifications: notificationPublisher,
     appPublicUrl,
   });
+  const accountInvitations = createAccountInvitationService({
+    users,
+    tokens: createPrismaAccountInvitationStore(database),
+    notifications: notificationPublisher,
+    appPublicUrl,
+  });
   const googleMeet = createGoogleMeetService({
     credentials: parseGoogleMeetCredentials(env),
     logger,
@@ -217,6 +225,9 @@ export async function createRuntimeApp(): Promise<RuntimeApp> {
         ttlSeconds: env.AUTH_SESSION_TTL,
       },
       passwordReset,
+      accountInvitations,
+      users,
+      permissionGrants,
     },
     directors: {
       authenticate: authOptions,
@@ -245,6 +256,7 @@ export async function createRuntimeApp(): Promise<RuntimeApp> {
       students: studentProfiles,
       permissionGrants,
       notifications: notificationPublisher,
+      accountInvitations,
     },
     studentHub: {
       authenticate: authOptions,
@@ -302,6 +314,7 @@ export async function createRuntimeApp(): Promise<RuntimeApp> {
       teachers: teacherProfiles,
       permissionGrants,
       notifications: notificationPublisher,
+      accountInvitations,
       getGlobalAcademyPercentage: async () =>
         (await getOrCreateFinanceSettings(finance)).academyPercentage,
     },

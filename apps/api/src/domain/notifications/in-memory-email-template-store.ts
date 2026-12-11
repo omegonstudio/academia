@@ -29,6 +29,11 @@ const DEFAULTS: ReadonlyArray<{
     subject: 'Restablecé tu contraseña',
     body: 'Hola {{displayName}},\n\nPediste restablecer tu contraseña. Usá este enlace antes del {{when}}:\n{{resetUrl}}\n\nSi no pediste este cambio, ignorá este mensaje.\nEquipo Academia',
   },
+  {
+    type: 'ACCOUNT_ACTIVATION_INVITED',
+    subject: 'Activá tu cuenta',
+    body: 'Hola {{displayName}},\n\nTu cuenta de {{roleLabel}} está lista. Activála antes del {{when}}:\n{{activateUrl}}\n\nEquipo Academia',
+  },
 ];
 
 export function createInMemoryEmailTemplateStore(): EmailTemplateStore & {

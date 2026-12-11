@@ -51,7 +51,10 @@ import { createInMemoryNotificationStore } from '../domain/notifications/in-memo
 import { createInMemoryEmailTemplateStore } from '../domain/notifications/in-memory-email-template-store.js';
 import { createInMemoryObjectStorage } from '../storage/in-memory-object-storage.js';
 import type { ObjectStoragePort } from '../storage/object-storage.js';
+import { createAccountInvitationService } from '../domain/identity/account-invitation-service.js';
 import { createAuthService } from '../domain/identity/auth-service.js';
+import { createInMemoryAccountInvitationStore } from '../domain/identity/in-memory-account-invitation-store.js';
+import type { InMemoryAccountInvitationStore } from '../domain/identity/in-memory-account-invitation-store.js';
 import { createInMemoryPasswordResetStore } from '../domain/identity/in-memory-password-reset-store.js';
 import type { InMemoryPasswordResetStore } from '../domain/identity/in-memory-password-reset-store.js';
 import { createPasswordResetService } from '../domain/identity/password-reset-service.js';
@@ -116,6 +119,7 @@ export interface TestApp {
   app: Express;
   users: InMemoryUserRepository;
   passwordResetTokens: InMemoryPasswordResetStore;
+  accountInvitationTokens: InMemoryAccountInvitationStore;
   directors: InMemoryRoleProvisionStore;
   administratives: InMemoryRoleProvisionStore;
   administrativeProfiles: InMemoryAdministrativeStore;
@@ -551,6 +555,12 @@ export async function buildTestApp({
     tokens: passwordResetTokens,
     appPublicUrl: 'http://localhost:3000',
   });
+  const accountInvitationTokens = createInMemoryAccountInvitationStore();
+  const accountInvitations = createAccountInvitationService({
+    users,
+    tokens: accountInvitationTokens,
+    appPublicUrl: 'http://localhost:3000',
+  });
 
   const materialSizeLimits = {
     maxPdfBytes: MATERIAL_DEFAULT_MAX_PDF_BYTES,
@@ -582,6 +592,9 @@ export async function buildTestApp({
       sessionCodec,
       cookie: { name: SESSION_COOKIE, secure: false, ttlSeconds: 3600 },
       passwordReset,
+      accountInvitations,
+      users,
+      permissionGrants,
     },
     directors: {
       authenticate: authOptions,
@@ -608,6 +621,7 @@ export async function buildTestApp({
       authenticate: authOptions,
       students: studentRegistry,
       permissionGrants,
+      accountInvitations,
     },
     studentHub: {
       authenticate: authOptions,
@@ -641,6 +655,7 @@ export async function buildTestApp({
       authenticate: authOptions,
       teachers: teacherRegistry,
       permissionGrants,
+      accountInvitations,
       getGlobalAcademyPercentage: async () =>
         (await getOrCreateFinanceSettings(finance)).academyPercentage,
     },
@@ -736,6 +751,7 @@ export async function buildTestApp({
     app,
     users,
     passwordResetTokens,
+    accountInvitationTokens,
     directors,
     administratives,
     administrativeProfiles,

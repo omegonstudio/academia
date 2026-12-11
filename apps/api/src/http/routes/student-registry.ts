@@ -19,6 +19,7 @@ import {
   updateStudent,
   type StudentStore,
 } from '../../domain/students/student-service.js';
+import type { AccountInvitationService } from '../../domain/identity/account-invitation-service.js';
 import { notifyUserCreated } from '../../domain/notifications/notification-hooks.js';
 import type { NotificationPublisher } from '../../domain/notifications/notification-types.js';
 import { hashPassword } from '../../lib/password.js';
@@ -39,6 +40,7 @@ export interface StudentRegistryDependencies {
   students: StudentStore;
   permissionGrants: PermissionGrantStore;
   notifications?: NotificationPublisher;
+  accountInvitations?: AccountInvitationService;
 }
 
 async function mayReadStudent(
@@ -61,6 +63,7 @@ export function createStudentRegistryRouter({
   students,
   permissionGrants,
   notifications,
+  accountInvitations,
 }: StudentRegistryDependencies): Router {
   const router = Router();
 
@@ -92,7 +95,7 @@ export function createStudentRegistryRouter({
           const parsed = createStudentRequestSchema.safeParse(req.body);
           if (!parsed.success) {
             throw new BadRequestError(
-              'Valid email, firstName, lastName, level and password (when creating a new account) are required.',
+              'Valid email, firstName, lastName and level are required.',
             );
           }
 
@@ -101,12 +104,23 @@ export function createStudentRegistryRouter({
             parsed.data,
             hashPassword,
           );
-          await notifyUserCreated(notifications, {
-            userId: student.userId,
-            email: student.email,
-            roleLabel: 'estudiante',
-            displayName: `${student.firstName} ${student.lastName}`.trim(),
-          });
+          const displayName =
+            `${student.firstName} ${student.lastName}`.trim();
+          if (!parsed.data.password && accountInvitations) {
+            await accountInvitations.issueInvite({
+              userId: student.userId,
+              email: student.email,
+              displayName,
+              roleLabel: 'estudiante',
+            });
+          } else {
+            await notifyUserCreated(notifications, {
+              userId: student.userId,
+              email: student.email,
+              roleLabel: 'estudiante',
+              displayName,
+            });
+          }
           const body: StudentResponse = { student };
           res.status(201).json(body);
         } catch (error) {

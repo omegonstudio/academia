@@ -6,6 +6,7 @@ export const NOTIFICATION_TYPES = [
   'CLASS_MEETING_LINK',
   'PAYMENT_SUBMISSION_RECEIVED',
   'PASSWORD_RESET_REQUESTED',
+  'ACCOUNT_ACTIVATION_INVITED',
 ] as const;
 
 export const notificationTypeSchema = z.enum(NOTIFICATION_TYPES);

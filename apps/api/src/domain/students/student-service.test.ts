@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   createStudent,
   StudentConflictError,
-  StudentValidationError,
   type StudentStore,
 } from './student-service.js';
 
@@ -61,21 +60,27 @@ describe('createStudent', () => {
     expect(student).not.toHaveProperty('passwordHash');
   });
 
-  it('requires password for a brand-new account', async () => {
+  it('creates a pending invite account when password is omitted', async () => {
     const store = createStore();
 
-    await expect(
-      createStudent(
-        store,
-        {
-          email: 'ana@academia.test',
-          firstName: 'Ana',
-          lastName: 'Pérez',
-          level: 'A1',
-        },
-        vi.fn(async () => 'hashed'),
-      ),
-    ).rejects.toBeInstanceOf(StudentValidationError);
+    const student = await createStudent(
+      store,
+      {
+        email: 'ana@academia.test',
+        firstName: 'Ana',
+        lastName: 'Pérez',
+        level: 'A1',
+      },
+      vi.fn(async () => 'hashed'),
+    );
+
+    expect(student.email).toBe('ana@academia.test');
+    expect(store.createWithNewUser).toHaveBeenCalledWith(
+      expect.objectContaining({
+        email: 'ana@academia.test',
+        userIsActive: false,
+      }),
+    );
   });
 
   it('rejects emails that belong to another role', async () => {

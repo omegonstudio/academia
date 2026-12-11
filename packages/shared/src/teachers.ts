@@ -64,8 +64,10 @@ export const teacherResponseSchema = z.object({
 export type TeacherResponse = z.infer<typeof teacherResponseSchema>;
 
 /**
- * Create a registry teacher. If the email already belongs to a TEACHER user
- * without a profile, password is optional; otherwise password is required.
+ * Create a registry teacher.
+ * - Existing TEACHER user without profile: password optional.
+ * - New identity: omit password to send an activation invite (S10-AUTH-02);
+ *   if password is provided, the account is created ready to log in.
  */
 export const createTeacherRequestSchema = z.object({
   email: emailSchema,

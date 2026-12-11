@@ -74,7 +74,7 @@ function TeacherForm({
     event.preventDefault()
     if (saving) return
     setError('')
-    if (form.password.length < 12) {
+    if (form.password && form.password.length < 12) {
       setError('La contraseña debe tener al menos 12 caracteres.')
       return
     }
@@ -83,7 +83,7 @@ function TeacherForm({
       firstName: form.firstName,
       lastName: form.lastName,
       email: form.email,
-      password: form.password,
+      ...(form.password ? { password: form.password } : {}),
       level: form.level,
       availability: form.availability,
       ...(canEditCompensation
@@ -175,14 +175,14 @@ function TeacherForm({
             </Select>
           </Field>
           <Field
-            label="Contraseña"
+            label="Contraseña (opcional)"
             htmlFor="teacher-password"
-            hint="Mínimo 12 caracteres"
+            hint="Si la dejás vacía, se envía un enlace de activación por email"
           >
             <Input
               id="teacher-password"
-              required
               type="password"
+              autoComplete="new-password"
               value={form.password}
               onChange={(event) => update('password', event.target.value)}
             />

@@ -1,5 +1,38 @@
 import type { NotificationPublisher } from './notification-types.js';
 
+/** Activation invite with set-password link (S10-AUTH-02). */
+export async function notifyAccountActivationInvited(
+  publisher: NotificationPublisher | undefined,
+  input: {
+    userId: string;
+    email: string;
+    displayName: string;
+    roleLabel: string;
+    activateUrl: string;
+    expiresAtIso: string;
+  },
+): Promise<void> {
+  if (!publisher) return;
+  const when = new Date(input.expiresAtIso).toLocaleString('es-AR', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  });
+  await publisher.notify({
+    userId: input.userId,
+    email: input.email,
+    type: 'ACCOUNT_ACTIVATION_INVITED',
+    title: 'Activá tu cuenta',
+    body: `Hola ${input.displayName}: tu cuenta de ${input.roleLabel} está lista. Activála antes del ${when}: ${input.activateUrl}`,
+    payload: { expiresAt: input.expiresAtIso, roleLabel: input.roleLabel },
+    templateVars: {
+      displayName: input.displayName,
+      roleLabel: input.roleLabel,
+      activateUrl: input.activateUrl,
+      when,
+    },
+  });
+}
+
 /** Welcome after a new student / teacher / administrative account is created. */
 export async function notifyUserCreated(
   publisher: NotificationPublisher | undefined,

@@ -1,4 +1,8 @@
 import {
+  accountInvitationAcceptRequestSchema,
+  accountInvitationAcceptResponseSchema,
+  accountInvitationResendRequestSchema,
+  accountInvitationResendResponseSchema,
   loginRequestSchema,
   passwordForgotRequestSchema,
   passwordForgotResponseSchema,
@@ -7,11 +11,20 @@ import {
   type SessionResponse,
 } from '@academia/shared';
 import { Router } from 'express';
+import type { PermissionGrantStore } from '../../domain/authorization/has-permission.js';
+import { hasPermission } from '../../domain/authorization/has-permission.js';
+import type { AccountInvitationService } from '../../domain/identity/account-invitation-service.js';
 import type { AuthService } from '../../domain/identity/auth-service.js';
 import type { PasswordResetService } from '../../domain/identity/password-reset-service.js';
 import type { SessionCodec } from '../../domain/identity/session.js';
+import type { UserRepository } from '../../domain/identity/user-repository.js';
 import { serializeCookie } from '../../lib/cookies.js';
-import { BadRequestError, UnauthorizedError } from '../errors.js';
+import {
+  BadRequestError,
+  ForbiddenError,
+  NotFoundError,
+  UnauthorizedError,
+} from '../errors.js';
 import { authenticate } from '../middleware/authenticate.js';
 import { rateLimit } from '../middleware/rate-limit.js';
 
@@ -28,6 +41,10 @@ export interface AuthDependencies {
   cookie: SessionCookieSettings;
   /** S10-AUTH-01 — optional in tests that only exercise login. */
   passwordReset?: PasswordResetService;
+  /** S10-AUTH-02 — optional in tests that only exercise login. */
+  accountInvitations?: AccountInvitationService;
+  users?: UserRepository;
+  permissionGrants?: PermissionGrantStore;
 }
 
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
@@ -36,9 +53,12 @@ const FORGOT_WINDOW_MS = 15 * 60 * 1000;
 const FORGOT_MAX_ATTEMPTS = 5;
 const RESET_WINDOW_MS = 15 * 60 * 1000;
 const RESET_MAX_ATTEMPTS = 10;
+const ACCEPT_WINDOW_MS = 15 * 60 * 1000;
+const ACCEPT_MAX_ATTEMPTS = 10;
 
 /**
- * Session endpoints + password recovery (S10-AUTH-01).
+ * Session endpoints + password recovery (S10-AUTH-01) + activation invites
+ * (S10-AUTH-02).
  *
  * The session lives in an HttpOnly cookie so the token is unreachable from
  * JavaScript. The client is never given the token to store itself.
@@ -48,6 +68,9 @@ export function createAuthRouter({
   sessionCodec,
   cookie,
   passwordReset,
+  accountInvitations,
+  users,
+  permissionGrants,
 }: AuthDependencies): Router {
   const router = Router();
 
@@ -174,6 +197,114 @@ export function createAuthRouter({
           }
 
           res.status(200).json(passwordResetResponseSchema.parse({ ok: true }));
+        } catch (error) {
+          next(error);
+        }
+      })();
+    },
+  );
+
+  router.post(
+    '/auth/invitations/accept',
+    rateLimit({ windowMs: ACCEPT_WINDOW_MS, maxAttempts: ACCEPT_MAX_ATTEMPTS }),
+    (req, res, next) => {
+      void (async () => {
+        try {
+          if (!accountInvitations) {
+            throw new BadRequestError('Account activation is not available.');
+          }
+          const parsed = accountInvitationAcceptRequestSchema.safeParse(
+            req.body,
+          );
+          if (!parsed.success) {
+            throw new BadRequestError(
+              'A valid token and password (min 12 characters) are required.',
+            );
+          }
+
+          const outcome = await accountInvitations.acceptInvite(
+            parsed.data.token,
+            parsed.data.password,
+          );
+
+          if (outcome !== 'ok') {
+            throw new BadRequestError(
+              'This activation link is invalid or has expired. Request a new one.',
+            );
+          }
+
+          res
+            .status(200)
+            .json(accountInvitationAcceptResponseSchema.parse({ ok: true }));
+        } catch (error) {
+          next(error);
+        }
+      })();
+    },
+  );
+
+  router.post(
+    '/auth/invitations/resend',
+    authenticate({ authService, sessionCodec, cookieName: cookie.name }),
+    (req, res, next) => {
+      void (async () => {
+        try {
+          if (!accountInvitations || !users || !permissionGrants) {
+            throw new BadRequestError('Account activation is not available.');
+          }
+          const parsed = accountInvitationResendRequestSchema.safeParse(
+            req.body,
+          );
+          if (!parsed.success) {
+            throw new BadRequestError('A valid userId is required.');
+          }
+
+          const actor = req.user!;
+          const canResend =
+            (await hasPermission(
+              permissionGrants,
+              actor.role,
+              'students',
+              'create',
+            )) ||
+            (await hasPermission(
+              permissionGrants,
+              actor.role,
+              'teachers',
+              'create',
+            )) ||
+            (await hasPermission(permissionGrants, actor.role, 'users', 'create'));
+          if (!canResend) {
+            throw new ForbiddenError(
+              'You do not have permission to resend invitations.',
+            );
+          }
+
+          const target = await users.findById(parsed.data.userId);
+          if (!target) {
+            throw new NotFoundError('User not found.');
+          }
+          if (target.isActive) {
+            throw new BadRequestError('That account is already active.');
+          }
+          if (target.role !== 'STUDENT' && target.role !== 'TEACHER') {
+            throw new BadRequestError(
+              'Invitations are only supported for students and teachers.',
+            );
+          }
+
+          const roleLabel =
+            target.role === 'TEACHER' ? 'docente' : 'estudiante';
+          await accountInvitations.issueInvite({
+            userId: target.id,
+            email: target.email,
+            displayName: target.name?.trim() || target.email,
+            roleLabel,
+          });
+
+          res
+            .status(200)
+            .json(accountInvitationResendResponseSchema.parse({ ok: true }));
         } catch (error) {
           next(error);
         }
