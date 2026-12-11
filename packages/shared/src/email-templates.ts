@@ -44,6 +44,7 @@ export const EMAIL_TEMPLATE_PLACEHOLDERS = [
   '{{when}}',
   '{{meetingUrl}}',
   '{{resetUrl}}',
+  '{{activateUrl}}',
   '{{loginUrl}}',
 ] as const;
 

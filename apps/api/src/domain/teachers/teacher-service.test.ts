@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   createTeacher,
   TeacherConflictError,
-  TeacherValidationError,
   type TeacherStore,
 } from './teacher-service.js';
 
@@ -86,22 +85,28 @@ describe('createTeacher', () => {
     expect(teacher.effectiveTeacherPercentage).toBe(80);
   });
 
-  it('requires password for a brand-new account', async () => {
+  it('creates a pending invite account when password is omitted', async () => {
     const store = createStore();
 
-    await expect(
-      createTeacher(
-        store,
-        {
-          email: 'eva@academia.test',
-          firstName: 'Eva',
-          lastName: 'Ruiz',
-          level: 'C1',
-        },
-        vi.fn(async () => 'hashed'),
-        40,
-      ),
-    ).rejects.toBeInstanceOf(TeacherValidationError);
+    const teacher = await createTeacher(
+      store,
+      {
+        email: 'eva@academia.test',
+        firstName: 'Eva',
+        lastName: 'Ruiz',
+        level: 'C1',
+      },
+      vi.fn(async () => 'hashed'),
+      40,
+    );
+
+    expect(teacher.email).toBe('eva@academia.test');
+    expect(store.createWithNewUser).toHaveBeenCalledWith(
+      expect.objectContaining({
+        email: 'eva@academia.test',
+        userIsActive: false,
+      }),
+    );
   });
 
   it('rejects emails that belong to another role', async () => {

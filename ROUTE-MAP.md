@@ -444,7 +444,7 @@ TODO:
 
 ## Stage 10 — MVP Functional Closure — IN PROGRESS
 
-**Status:** S10-AUTH-01 done; remaining AUTH/TZ/meet/mail tickets planned
+**Status:** S10-AUTH-01 + S10-AUTH-02 done; remaining AUTH/TZ/meet/mail planned
 (`TODO.md` Stage 10).
 **Depends on:** Stage 1 session auth, notifications/Resend, Stage 4 calendar +
 Meet/Zoom (for later TZ/meet tickets).
@@ -457,15 +457,38 @@ Private / `noindex`. Do not expose tokens or account state via public metadata.
 | `[x]` | `POST /auth/password/reset` | Public; single-use token |
 | `[x]` | `/recuperar-contrasena` | Public; request reset email |
 | `[x]` | `/restablecer-contrasena` | Public; set new password via token |
-| `[ ]` | `POST /auth/invitations/accept` | Public; activation set-password |
-| `[ ]` | Invite resend (admin) | Director / admin with users.* |
-| `[ ]` | `/activar-cuenta` | Public activation UI |
+| `[x]` | `POST /auth/invitations/accept` | Public; activation set-password |
+| `[x]` | `POST /auth/invitations/resend` | students/teachers/users create |
+| `[x]` | `/activar-cuenta` | Public activation UI |
 | `[ ]` | `POST /auth/password/change` | Authenticated |
 | `[ ]` | Profile timezone get/patch | Authenticated (self) |
 | `[ ]` | Calendar/class UI show viewer TZ | Authenticated (S10-TZ-02) |
 
 Existing `[x]` session routes unchanged: `POST /auth/login`, `POST /auth/logout`,
 `GET /auth/me`.
+
+## Stage 11 — Membership Management & Student Reactivation — PLANNED
+
+**Status:** roadmap only (`TODO.md` Stage 11). Do not implement until S11-MEM-01.
+**Depends on:** Stage 1 auth, Stage 6 Finance (payments), existing Nivel Plata UI
+(`/dashboard/membership` UI-only today).
+**Boundary:** separate from Stage 10 and from org scopes (#56).
+
+Private / `noindex`. Catalog must not be a public marketing route.
+
+| Status | Route / API surface | Access intent |
+| --- | --- | --- |
+| `[~]` | `/dashboard/membership` | Exists as UI-only catalog; become student «Mi membresía» + admin-driven data (S11-MEM-02/03) |
+| `[ ]` | Admin membership plans API (CRUD / activate / reorder) | SUPER_ADMIN + DIRECTOR |
+| `[ ]` | Admin membership plans UI | SUPER_ADMIN + DIRECTOR |
+| `[ ]` | Student nav «Mi membresía» | STUDENT (active); inactive STUDENT in limited shell |
+| `[ ]` | Limited inactive-student shell (membership + checkout only) | Inactive STUDENT; no classes/materials |
+| `[ ]` | Membership checkout / subscribe | STUDENT; creates Charge/Payment (or dedicated subscription payment) |
+| `[ ]` | Reactivation after payment succeeded | System; access unlock only on confirmed payment |
+| `[ ]` | Plan/price history (read) | SUPER_ADMIN + DIRECTOR |
+
+Today’s staff nav label «Membresía» under Academia remains until Stage 11 renames
+student entry to «Mi membresía» and splits admin vs student surfaces.
 
 ## Organizational scopes (multi-director tracks) — PLANNED
 

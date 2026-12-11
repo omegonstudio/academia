@@ -141,6 +141,7 @@ model User {
 
   permissionChangeAudits PermissionChangeAudit[]
   passwordResetTokens    PasswordResetToken[]
+  accountInvitations     AccountInvitationToken[]
   student                Student?
   teacher                Teacher?
   administrativeProfile  AdministrativeProfile?
@@ -176,6 +177,25 @@ model PasswordResetToken {
   @@index([userId, createdAt])
   @@index([expiresAt])
   @@map("password_reset_tokens")
+}
+
+/// Single-use account activation invite (S10-AUTH-02). Store only the hash.
+model AccountInvitationToken {
+  id String @id @default(uuid()) @db.Uuid
+
+  userId String @map("user_id") @db.Uuid
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  /// SHA-256 hex of the secret token sent by email. Never store the raw token.
+  tokenHash String @unique @map("token_hash") @db.VarChar(64)
+
+  expiresAt DateTime  @map("expires_at")
+  usedAt    DateTime? @map("used_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  @@index([userId, createdAt])
+  @@index([expiresAt])
+  @@map("account_invitation_tokens")
 }
 
 /// In-app notification row. Email delivery is best-effort via Resend.

@@ -164,6 +164,56 @@ export function buildOpenApiPaths(): Record<string, Record<string, Operation>> {
       },
     },
 
+    '/auth/invitations/accept': {
+      post: {
+        tags: ['Auth'],
+        summary: 'Accept account activation invite',
+        description:
+          'Public. Consumes a single-use invitation token, sets the password, ' +
+          'and activates the user. Invalid/expired/used → generic 400. ' +
+          'Rate limited per IP (10 / 15m).',
+        operationId: 'acceptAccountInvitation',
+        requestBody: {
+          required: true,
+          ...jsonSchema('AccountInvitationAcceptRequest'),
+        },
+        responses: {
+          '200': {
+            description: 'Account activated',
+            ...jsonSchema('AccountInvitationAcceptResponse'),
+          },
+          '400': error('Invalid body or token'),
+          '429': error('Too many requests'),
+        },
+      },
+    },
+
+    '/auth/invitations/resend': {
+      post: {
+        tags: ['Auth'],
+        summary: 'Resend account activation invite',
+        description:
+          'Authenticated. Requires students.create, teachers.create, or users.create. ' +
+          'Only pending (inactive) STUDENT/TEACHER accounts.',
+        operationId: 'resendAccountInvitation',
+        security: session,
+        requestBody: {
+          required: true,
+          ...jsonSchema('AccountInvitationResendRequest'),
+        },
+        responses: {
+          '200': {
+            description: 'Invite resent',
+            ...jsonSchema('AccountInvitationResendResponse'),
+          },
+          '400': error('Invalid body or already active'),
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('User not found'),
+        },
+      },
+    },
+
     '/users/directors': {
       post: {
         tags: ['Users'],

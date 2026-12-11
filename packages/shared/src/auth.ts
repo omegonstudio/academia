@@ -82,3 +82,38 @@ export const passwordResetResponseSchema = z.object({
 });
 
 export type PasswordResetResponse = z.infer<typeof passwordResetResponseSchema>;
+
+/** Accept account activation invite (S10-AUTH-02). */
+export const accountInvitationAcceptRequestSchema = z.object({
+  token: z.string().trim().min(20).max(512),
+  password: z.string().min(12).max(256),
+});
+
+export type AccountInvitationAcceptRequest = z.infer<
+  typeof accountInvitationAcceptRequestSchema
+>;
+
+export const accountInvitationAcceptResponseSchema = z.object({
+  ok: z.literal(true),
+});
+
+export type AccountInvitationAcceptResponse = z.infer<
+  typeof accountInvitationAcceptResponseSchema
+>;
+
+/** Resend activation invite for a pending user (admin). */
+export const accountInvitationResendRequestSchema = z.object({
+  userId: z.string().uuid(),
+});
+
+export type AccountInvitationResendRequest = z.infer<
+  typeof accountInvitationResendRequestSchema
+>;
+
+export const accountInvitationResendResponseSchema = z.object({
+  ok: z.literal(true),
+});
+
+export type AccountInvitationResendResponse = z.infer<
+  typeof accountInvitationResendResponseSchema
+>;

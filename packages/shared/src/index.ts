@@ -33,6 +33,10 @@ export {
   passwordForgotResponseSchema,
   passwordResetRequestSchema,
   passwordResetResponseSchema,
+  accountInvitationAcceptRequestSchema,
+  accountInvitationAcceptResponseSchema,
+  accountInvitationResendRequestSchema,
+  accountInvitationResendResponseSchema,
   type LoginRequest,
   type SessionUser,
   type SessionResponse,
@@ -45,6 +49,10 @@ export {
   type PasswordForgotResponse,
   type PasswordResetRequest,
   type PasswordResetResponse,
+  type AccountInvitationAcceptRequest,
+  type AccountInvitationAcceptResponse,
+  type AccountInvitationResendRequest,
+  type AccountInvitationResendResponse,
 } from './auth.js';
 export {
   healthResponseSchema,

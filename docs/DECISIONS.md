@@ -1380,3 +1380,64 @@ an email is registered (anti-enumeration) and without storing plaintext tokens.
 **Consequence.** Invite activation (S10-AUTH-02) should reuse the same hashed
 token + TTL + anti-enumeration patterns. Change-password (S10-AUTH-03) is a
 separate authenticated flow.
+
+---
+
+## 59. Membership: Plan vs Subscription vs Payment vs Access (Stage 11)
+
+**Context.** Nivel Plata membership UI exists as hardcoded frontend data
+(`/dashboard/membership`, `membership-plans.ts`) with no API, no subscription
+entity, and no admin catalog. Finance already has `Charge`/`Payment` with
+immutable price snapshots (#44) for courses/enrollments/classes/online courses.
+Inactive users cannot log in today (`auth-service` rejects `!isActive`), but
+product needs inactive students to consult memberships and reactivate only after
+paid checkout — without unlocking classes/materials early.
+
+**Decision (architecture — Stage 11; not implemented yet).**
+Keep a **single administrable catalog**; separate clearly:
+
+| Concept | Meaning |
+| --- | --- |
+| **Plan** | What Academia offers and the current list price (billing period, discounts/savings copy, benefits, recommended, display order, active flag). |
+| **Subscription** | What each student contracted (plan id + **frozen** price/period/benefits applicable to that contract). |
+| **Payment** | Money movement / confirmation for that obligation (reuse Payment Domain → providers; do not trust UI selection alone). |
+| **Access state** | Whether the student may use classes/materials; reactivation flips only after **payment success**. |
+
+Rules:
+- Admin catalog edits must **not** rewrite historical subscriptions.
+- Do **not** duplicate catalogs (one source of truth for “current plans”).
+- Do **not** reuse Group `Enrollment` as commercial membership.
+- Prefer extending Finance snapshot patterns rather than inventing a second money
+  ledger.
+- Page is **private** (no public membership route). SUPER_ADMIN + DIRECTOR
+  administer; STUDENT consults; TEACHER out of scope unless later authorized.
+- Stage 11 stays separate from Stage 10 and from multi-director scopes (#56).
+
+**Consequence.** First implementation ticket is **S11-MEM-01** (audit/schema).
+S11-MEM-04 must define a limited inactive-session policy before reactivation UX
+can ship. Exact tables/DTOs are left to S11-MEM-01.
+
+---
+
+## 60. Account activation invites (S10-AUTH-02)
+
+**Context.** Creating students/teachers previously required an admin-chosen
+password. Product wants provision without sharing plaintext passwords: email a
+set-password link instead.
+
+**Decision.**
+- Persist `AccountInvitationToken` (SHA-256 hash only; **7-day** TTL).
+- Creating a new STUDENT/TEACHER **without** `password` creates a User with
+  `isActive=false` + placeholder password hash, keeps the profile `isActive` as
+  requested, and emails `ACCOUNT_ACTIVATION_INVITED` with `/activar-cuenta?token=`.
+- Creating **with** password keeps the ready-to-login path + `USER_CREATED`.
+- `POST /auth/invitations/accept` sets password, activates the user, single-use.
+- `POST /auth/invitations/resend` for pending STUDENT/TEACHER when the actor has
+  `students.create`, `teachers.create`, or `users.create`.
+- Separate table from password-reset tokens (same hashing pattern as #58).
+
+**Consequence.** Inactive invitees cannot use password recovery until activated.
+Apply migration `20261211200000_account_invitation_token` on QA/Prod deploy.
+
+---
+

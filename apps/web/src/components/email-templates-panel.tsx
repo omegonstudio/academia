@@ -14,6 +14,7 @@ const TYPE_LABELS: Record<NotificationType, string> = {
   CLASS_MEETING_LINK: 'Link de clase / Google Meet',
   PAYMENT_SUBMISSION_RECEIVED: 'Comprobante de pago recibido (staff)',
   PASSWORD_RESET_REQUESTED: 'Recuperación de contraseña',
+  ACCOUNT_ACTIVATION_INVITED: 'Activación de cuenta (invitación)',
 }
 
 export function EmailTemplatesPanel() {

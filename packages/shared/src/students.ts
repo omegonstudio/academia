@@ -51,9 +51,10 @@ export const studentResponseSchema = z.object({
 export type StudentResponse = z.infer<typeof studentResponseSchema>;
 
 /**
- * Create a registry student. If the email already belongs to a STUDENT user
- * without a profile, password is optional; otherwise password is required to
- * create the identity.
+ * Create a registry student.
+ * - Existing STUDENT user without profile: password optional.
+ * - New identity: omit password to send an activation invite (S10-AUTH-02);
+ *   if password is provided, the account is created ready to log in.
  */
 export const createStudentRequestSchema = z.object({
   email: emailSchema,
