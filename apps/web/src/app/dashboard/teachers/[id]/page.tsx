@@ -223,7 +223,8 @@ export default function TeacherDetailPage({
                   </p>
                   <p className="mt-2 text-sm font-medium">
                     {formatSplitPair(teacher.effectiveAcademyPercentage)}
-                    {teacher.academyPercentageOverride == null
+                    {teacher.academyPercentageOverride === null ||
+                    teacher.academyPercentageOverride === undefined
                       ? ' (config. academia)'
                       : ' (especial de este docente)'}
                   </p>

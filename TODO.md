@@ -697,6 +697,69 @@ Plan de ejecución: ramas cortas → PR → `dev` solo con CI/tests verdes
 ### Criterio de merge por rama
 Ver `docs/BRANCHING.md` § Merge gates. No mergear WIP.
 
+## Stage 10 — MVP Functional Closure — PLANNED (docs; implement ticket-by-ticket)
+
+### Objective
+Close everyday academy ops before Multi-Director (#56), advanced hubs, or LMS
+expansion: self-service accounts, international timezones, reliable Meet/Zoom
+coordination, trustworthy notifications, and a cross-module logic audit.
+
+### Out of scope
+- Organizational scopes (#56); advanced LMS; RRULE; native video; gamification.
+- Do not mix Stage 10 feature work with Prod DNS/ops cutover.
+
+### Audit baseline (2026-12-11)
+- Auth session (login/logout/me + login throttle) **done**; password recovery /
+  activation invites / change-password **missing**.
+- Academy IANA timezone + `ClassSession.startAt` timestamptz **done**; per-user
+  timezone + local display **missing** (Stage 4 deferred).
+- Meet/Zoom create/update/delete **done** (academy TZ); edge-case audit pending.
+- Notifications: `USER_CREATED`, `TEACHER_ASSIGNED`, `CLASS_MEETING_LINK`,
+  `PAYMENT_SUBMISSION_RECEIVED` **done**; class lifecycle / student payment /
+  security emails **missing or partial**.
+
+### P0 — Accounts & access
+- [ ] **S10-AUTH-01** Password recovery — request + single-use token + expiry +
+      reset + invalidate prior tokens + anti-enumeration + rate limit.
+      - Depends: Resend / notification publisher.
+      - Acceptance: same response for unknown email; expired token rejected;
+        prior tokens invalid after success; throttle on request endpoint.
+      - Tests: domain + HTTP + throttle.
+      - **First implementation ticket (approved).**
+- [ ] **S10-AUTH-02** Account activation invites (student/teacher) — provision
+      without emailing plaintext passwords; set-password link; expiry/resend.
+      - Depends: S10-AUTH-01 token patterns.
+- [ ] **S10-AUTH-03** Change password (current password check; security email;
+      session policy after rotate).
+      - Depends: notify hook.
+
+### P0 — Timezones & meetings
+- [ ] **S10-TZ-01** User timezone — browser IANA detect + profile persist +
+      manual edit + fallback `ACADEMY_TIMEZONE` /
+      `America/Argentina/Buenos_Aires`.
+- [ ] **S10-TZ-02** Display/scheduling in viewer TZ (calendar + class forms;
+      keep UTC storage). Depends: S10-TZ-01.
+- [ ] **S10-MEET-01** Audit Google Meet/Zoom datetime + update/cancel/duplicate;
+      fix only evidenced gaps. No RRULE.
+
+### P1 — Emails & notifications
+- [ ] **S10-MAIL-01** Audit publisher (dedupe, Resend failure isolation, env
+      URLs, no real mail in local/QA unless flagged).
+- [ ] **S10-MAIL-02** Missing events: class create/update/cancel; payment
+      succeeded (student); password changed; invite/recovery templates.
+
+### P1 — Business-logic audit & regression
+- [ ] **S10-AUDIT-01** Edge-case matrix (deactivate teacher/student, cancel
+      class+meeting, duplicate webhook, double enroll, concurrent class edit,
+      Resend/Meet failure) → small fix tickets only where gaps proven.
+- [ ] **S10-TEST-01** Regression: auth invites/recovery, TZ conversion,
+      meetings, notifications, enrollments, payments, permissions.
+
+### Acceptance (documentation phase — current)
+- [x] Stage 10 recorded in `TODO.md` with ordered tickets; first = S10-AUTH-01.
+- [x] Planned routes in `ROUTE-MAP.md`.
+- [ ] No AUTH-01 implementation until that ticket is explicitly started.
+
 ## Organizational scopes (multi-director tracks) — PLANNED (docs only)
 
 ### Objective

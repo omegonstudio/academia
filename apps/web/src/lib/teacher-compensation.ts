@@ -16,7 +16,7 @@ export function formatSplitPair(academyPercentage: number): string {
 export function overrideSelectValue(
   override: FrozenAcademyPercentage | null | undefined,
 ): string {
-  return override == null ? '' : String(override)
+  return override === null || override === undefined ? '' : String(override)
 }
 
 export function parseOverrideSelectValue(

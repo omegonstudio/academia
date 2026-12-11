@@ -129,7 +129,9 @@ export default function AdministrativesPage() {
         ? {
             salaryAmountMinor: salaryAmountMinor ?? null,
             salaryCurrency:
-              salaryAmountMinor == null ? null : salaryCurrency,
+              salaryAmountMinor === null || salaryAmountMinor === undefined
+                ? null
+                : salaryCurrency,
           }
         : {}),
     })

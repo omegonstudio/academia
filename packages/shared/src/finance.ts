@@ -61,7 +61,7 @@ export function resolveEffectiveAcademyPercentage(input: {
   override: FrozenAcademyPercentage | null | undefined;
   global: AcademyPercentage;
 }): FrozenAcademyPercentage {
-  if (input.override != null) {
+  if (input.override !== null && input.override !== undefined) {
     if (!isFrozenAcademyPercentage(input.override)) {
       throw new Error(
         `Invalid teacher academyPercentageOverride: ${String(input.override)}`,
