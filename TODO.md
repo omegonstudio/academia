@@ -844,44 +844,52 @@ catalogs or rewriting historical contracts.
 - **Separation (see `docs/DECISIONS.md` #59):** Plan (catalog) ≠ Subscription
   (student contract) ≠ Payment (money movement) ≠ Access state.
 
-### Audit snapshot (2026-12-11) — current codebase
+### Audit snapshot (2026-12-11 → extended 2026-12-12, S11-MEM-01)
 - **UI only:** `/dashboard/membership` + `apps/web/src/lib/membership-plans.ts`
-  (hardcoded monthly/quarterly/annual EUR). Local selection; no subscription API.
-- **Nav:** staff shell appends «Membresía» under Academia; Student Hub does **not**
-  yet expose «Mi membresía».
-- **No Prisma models** for MembershipPlan / Subscription / plan price history.
-- **Finance today:** `Charge` / `Payment` / `PaymentSubmission` for courses,
-  groups, class sessions, online courses — price snapshot on Charge (#44). Reuse
-  that freeze pattern for subscription contracts; do **not** overload Enrollment
-  (group seat) as commercial membership.
+  (hardcoded monthly/quarterly/annual EUR floats: 31 / 51.15 / 186). Local
+  selection; no subscription API. Components under
+  `apps/web/src/components/membership/*`.
+- **Nav:** staff shell appends «Membresía» under Academia
+  (`dashboard-shell.tsx`); `STUDENT_LINKS` / `TEACHER_LINKS` do **not** expose
+  membership; any authenticated role can open the URL (no role gate on page).
+- **No Prisma models** for MembershipPlan / Subscription (pre-MEM-02).
+- **Finance:** reuse `Charge` snapshot + `Payment` / `PaymentSubmission` (#44).
+  Do **not** overload Group `Enrollment`. `succeedPayment` today requires a
+  teacher for `RevenueAllocation` — membership Charges must skip teacher
+  allocation (#65).
 - **Auth gap:** `auth-service` rejects `!user.isActive` on login and session
-  reload — inactive students cannot enter a limited membership space today
-  (blocks S11-MEM-04 until explicitly designed).
-- Fase 3a TODO already marked UI-only; Stage 11 is the real domain/API work.
+  reload — blocks limited inactive shell until S11-MEM-04 (`accessScope`
+  preference in #65).
+- **Schema locked:** `docs/DECISIONS.md` #65 (`MembershipPlan`,
+  `MembershipSubscription`, `Charge.subscriptionId`, academy-retained payments).
 
 ### Deliverables (when prioritized)
 - Admin CRUD for plans: create/edit, activate/deactivate, prices, billing
   periods, discounts/savings, benefits, recommended flag, display order, copy.
 - Student «Mi membresía» + limited inactive shell.
 - Checkout → payment confirmation → reactivate access.
-- Price/catalog history without mutating existing subscriptions.
+- Price/catalog history without mutating existing subscriptions (MEM-06 / P2).
 
 ### TODOs
-- [ ] **S11-MEM-01** Audit current membership model vs Finance/Charge/Payment
-      (extend this snapshot; decide schema) — **P0 / first ticket**.
-- [ ] **S11-MEM-02** Admin plans & prices API + Director/SuperAdmin UI — **P1**.
+- [x] **S11-MEM-01** Audit membership vs Finance/Charge/Payment + schema
+      decision (#65) — **done 2026-12-12**.
+- [ ] **S11-MEM-02** Admin plans & prices API + Director/SuperAdmin UI — **P1**
+      (next). Seed from Nivel Plata numbers; minor units; SUPER_ADMIN+DIRECTOR
+      mutate; ADMINISTRATIVE read-only.
 - [ ] **S11-MEM-03** Student sidebar «Mi membresía» wired to catalog API — **P1**.
 - [ ] **S11-MEM-04** Limited access for inactive students (authz + shell) — **P1**.
+      Prefer `accessScope` over reusing invite/ban `User.isActive=false` (#65).
 - [ ] **S11-MEM-05** Checkout + reactivation only after payment success — **P1**.
+      Wire `Charge.subscriptionId`; skip teacher `RevenueAllocation`.
 - [ ] **S11-MEM-06** Plan/price change history & frozen contracts — **P2**.
 
-### Acceptance (documentation phase — current)
+### Acceptance
 - [x] Stage 11 recorded in `TODO.md` with ordered tickets; first = S11-MEM-01.
 - [x] Planned routes in `ROUTE-MAP.md`.
 - [x] Architecture decision #59 (Plan / Subscription / Payment / Access).
-- [x] Audit snapshot of current UI-only membership + Finance reuse notes.
-- [ ] No Stage 11 implementation until S11-MEM-01 is explicitly started.
-- [ ] Do not mix with Stage 10 or multi-director scopes (#56).
+- [x] Audit snapshot extended; schema decision #65.
+- [x] S11-MEM-01 closed — implementation may start at S11-MEM-02.
+- [ ] Do not mix with Stage 10 leftovers or multi-director scopes (#56).
 
 ### Dependencies
 - Stage 1 auth/session; Stage 6 Finance (Charge/Payment providers) for checkout.

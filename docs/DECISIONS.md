@@ -1513,3 +1513,85 @@ still reject past starts.
 
 ---
 
+## 65. Membership schema (S11-MEM-01) — Plan / Subscription / Charge link
+
+**Context.** Decision #59 fixed Plan ≠ Subscription ≠ Payment ≠ Access but left
+tables/DTOs to S11-MEM-01. Audit (2026-12-12) confirmed: UI-only
+`membership-plans.ts` (EUR float prices), no Prisma models, Finance
+`Charge`/`Payment` reusable with price freeze (#44), `Enrollment` must not be
+overloaded, `succeedPayment` today **requires** a teacher for
+`RevenueAllocation`, and `auth-service` hard-denies `!User.isActive` (blocks
+limited inactive shell until S11-MEM-04).
+
+**Decision.**
+
+### Tables (MVP)
+
+1. **`MembershipPlan`** — live administrable catalog (single source of truth).
+   - `code` unique (`monthly` | `quarterly` | `annual` initially), `name`,
+     `billingPeriod` (`MONTH` | `QUARTER` | `YEAR`).
+   - Embedded list price: `amountMinor` + `FinanceCurrency` (mutable).
+   - Display: `monthlyEquivalentMinor?`, `savingsPercent?`, `highlights` (JSON
+     string[]), `isRecommended`, `sortOrder`, `isActive`.
+   - **No** separate `PlanPrice` history table in MVP; S11-MEM-06 may add later.
+   - Shared benefits / pause-copy: optional `MembershipCatalogSettings`
+     singleton (or seed constants server-side) — frontend must not own prices.
+
+2. **`MembershipSubscription`** — student contract with **frozen** fields at
+   checkout (`frozenPlanCode/Name/BillingPeriod/AmountMinor/Currency/Highlights/
+   Benefits`), `status` (`PENDING_PAYMENT` | `ACTIVE` | `PAST_DUE` | `PAUSED` |
+   `CANCELLED` | `EXPIRED`), `currentPeriodStart/End`, pause/cancel timestamps,
+   `activatedAt` when Payment succeeds.
+   - At most one non-terminal subscription per student (domain + partial unique).
+
+3. **`Charge.subscriptionId`** (nullable FK) + create kind `MEMBERSHIP_PERIOD`.
+   Reuse existing `Payment` / `PaymentSubmission` / webhooks. Snapshot Charge
+   amount from frozen subscription (or current plan price on first contract).
+
+### Explicit non-goals / reuse rules
+
+- Do **not** reuse Group `Enrollment` as commercial membership.
+- Do **not** invent a second money ledger.
+- Admin catalog edits must **not** mutate existing Subscriptions or Charges.
+- Prices end-to-end in **minor units** (drop UI float euros as source of truth).
+
+### RevenueAllocation for membership
+
+Membership is an **academy-retained** catalog product (no assigned teacher).
+`succeedPayment` for Charges with `subscriptionId` set must **not** require
+`resolveTeacherIdForCharge` and must **not** create a teacher
+`RevenueAllocation` in MVP. Revisit only if product later splits membership
+revenue with teachers.
+
+### Access / auth (design locked for later tickets; not implemented here)
+
+- **Academic access** is derived: activated account + Student active +
+  Subscription `ACTIVE` (and in-period). Selection UI alone never grants access.
+- **S11-MEM-04 preference:** keep `User.isActive=false` for bans / soft-delete /
+  pending invites; commercial lapse uses `accessScope: FULL | MEMBERSHIP_ONLY`
+  (or equivalent) with `User.isActive=true` after first activation — exact
+  middleware lands in MEM-04.
+- Reactivation (MEM-05): only on Payment `SUCCEEDED` (or approved Submission →
+  succeed) for a membership Charge.
+
+### Authorization surface
+
+- Mutate plans: **SUPER_ADMIN + DIRECTOR** only.
+- ADMINISTRATIVE: may see staff membership nav / read-only catalog; **no** plan
+  mutations unless a future Administrative grant is added.
+- TEACHER: no membership admin or student-contract APIs (#59).
+- STUDENT: catalog + own subscription/checkout (MEM-03/05).
+
+### Pause / renewal (scope)
+
+- Schema may store `PAUSED` / `pausedUntil`; self-service pause/cancel APIs and
+  auto-renewal are **not** required for MEM-02. MVP checkout is manual per cycle
+  until MEM-05 (+ later renewal ticket).
+
+**Consequence.** S11-MEM-02 implements Plan CRUD + seed from current Nivel Plata
+numbers + admin UI. Subscription/Charge wiring starts with MEM-05 (after MEM-04
+auth policy). Open product copy (7-day refund, legacy price after cancel) stays
+server-enforced only when those flows ship.
+
+---
+

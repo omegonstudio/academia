@@ -480,12 +480,13 @@ Private / `noindex`. Catalog must not be a public marketing route.
 
 | Status | Route / API surface | Access intent |
 | --- | --- | --- |
-| `[~]` | `/dashboard/membership` | Exists as UI-only catalog; become student «Mi membresía» + admin-driven data (S11-MEM-02/03) |
-| `[ ]` | Admin membership plans API (CRUD / activate / reorder) | SUPER_ADMIN + DIRECTOR |
-| `[ ]` | Admin membership plans UI | SUPER_ADMIN + DIRECTOR |
-| `[ ]` | Student nav «Mi membresía» | STUDENT (active); inactive STUDENT in limited shell |
-| `[ ]` | Limited inactive-student shell (membership + checkout only) | Inactive STUDENT; no classes/materials |
-| `[ ]` | Membership checkout / subscribe | STUDENT; creates Charge/Payment (or dedicated subscription payment) |
+| `[~]` | `/dashboard/membership` | Exists as UI-only catalog; become student «Mi membresía» + admin-driven data (S11-MEM-02/03). Schema locked #65. |
+| `[ ]` | Admin membership plans API (CRUD / activate / reorder) | SUPER_ADMIN + DIRECTOR mutate; ADMINISTRATIVE read-only (S11-MEM-02) |
+| `[ ]` | Admin membership plans UI | SUPER_ADMIN + DIRECTOR (S11-MEM-02) |
+| `[ ]` | `GET /membership/catalog` | Authenticated catalog of active plans (MEM-02/03) |
+| `[ ]` | Student nav «Mi membresía» | STUDENT (active); inactive STUDENT in limited shell (MEM-03/04) |
+| `[ ]` | Limited inactive-student shell (membership + checkout only) | `accessScope=MEMBERSHIP_ONLY` (#65); no classes/materials (MEM-04) |
+| `[ ]` | Membership checkout / subscribe | STUDENT; `Charge.subscriptionId` + Payment; no teacher Allocation (MEM-05) |
 | `[ ]` | Reactivation after payment succeeded | System; access unlock only on confirmed payment |
 | `[ ]` | Plan/price history (read) | SUPER_ADMIN + DIRECTOR |
 
