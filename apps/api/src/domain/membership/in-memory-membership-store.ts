@@ -1,7 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { MembershipConflictError } from './membership-errors.js';
-import type { MembershipPlanStore } from './membership-store.js';
-import type { MembershipPlanRecord } from './membership-types.js';
+import type {
+  MembershipPlanStore,
+  MembershipSubscriptionStore,
+} from './membership-store.js';
+import {
+  isNonTerminalSubscriptionStatus,
+  type MembershipPlanRecord,
+  type MembershipSubscriptionRecord,
+} from './membership-types.js';
 
 function sorted(rows: Iterable<MembershipPlanRecord>): MembershipPlanRecord[] {
   return [...rows].sort(
@@ -16,10 +23,22 @@ function copy(row: MembershipPlanRecord): MembershipPlanRecord {
   return { ...row, highlights: [...row.highlights] };
 }
 
-export function createInMemoryMembershipStore(): MembershipPlanStore & {
-  clear(): void;
-} {
+function copySubscription(
+  row: MembershipSubscriptionRecord,
+): MembershipSubscriptionRecord {
+  return {
+    ...row,
+    frozenHighlights: [...row.frozenHighlights],
+    frozenBenefits: [...row.frozenBenefits],
+  };
+}
+
+export function createInMemoryMembershipStore(): MembershipPlanStore &
+  MembershipSubscriptionStore & {
+    clear(): void;
+  } {
   const rows = new Map<string, MembershipPlanRecord>();
+  const subscriptions = new Map<string, MembershipSubscriptionRecord>();
 
   function clearRecommendedExcept(id: string): void {
     for (const [key, row] of rows) {
@@ -32,6 +51,74 @@ export function createInMemoryMembershipStore(): MembershipPlanStore & {
   return {
     clear() {
       rows.clear();
+      subscriptions.clear();
+    },
+
+    async findSubscriptionById(id) {
+      const row = subscriptions.get(id);
+      return row ? copySubscription(row) : null;
+    },
+
+    async findOpenSubscriptionByStudent(studentId) {
+      for (const row of subscriptions.values()) {
+        if (
+          row.studentId === studentId &&
+          isNonTerminalSubscriptionStatus(row.status)
+        ) {
+          return copySubscription(row);
+        }
+      }
+      return null;
+    },
+
+    async listSubscriptionsByStudent(studentId) {
+      return [...subscriptions.values()]
+        .filter((row) => row.studentId === studentId)
+        .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+        .map(copySubscription);
+    },
+
+    async createSubscription(data) {
+      for (const row of subscriptions.values()) {
+        if (
+          row.studentId === data.studentId &&
+          isNonTerminalSubscriptionStatus(row.status)
+        ) {
+          throw new MembershipConflictError(
+            'The student already has an open membership subscription.',
+          );
+        }
+      }
+      const now = new Date();
+      const record: MembershipSubscriptionRecord = {
+        id: randomUUID(),
+        status: 'PENDING_PAYMENT',
+        ...data,
+        frozenHighlights: [...data.frozenHighlights],
+        frozenBenefits: [...data.frozenBenefits],
+        currentPeriodStart: null,
+        currentPeriodEnd: null,
+        activatedAt: null,
+        pausedAt: null,
+        pausedUntil: null,
+        cancelledAt: null,
+        createdAt: now,
+        updatedAt: now,
+      };
+      subscriptions.set(record.id, record);
+      return copySubscription(record);
+    },
+
+    async updateSubscription(id, patch) {
+      const existing = subscriptions.get(id);
+      if (!existing) return null;
+      const next: MembershipSubscriptionRecord = {
+        ...existing,
+        ...patch,
+        updatedAt: new Date(),
+      };
+      subscriptions.set(id, next);
+      return copySubscription(next);
     },
 
     async list() {

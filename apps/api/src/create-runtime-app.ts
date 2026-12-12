@@ -168,9 +168,8 @@ export async function createRuntimeApp(): Promise<RuntimeApp> {
   const onlineCourses = createOnlineCourseStore(database);
   const finance = createFinanceStore(database);
   const paymentSubmissions = createPrismaPaymentSubmissionStore(database);
-  const membership = createMembershipService(
-    createPrismaMembershipStore(database),
-  );
+  const membershipStore = createPrismaMembershipStore(database);
+  const membership = createMembershipService(membershipStore);
   const objectStorage = createObjectStorage(env);
   const notificationStore = createNotificationStore(database);
   const emailTemplates = createEmailTemplateStore(database);
@@ -457,6 +456,28 @@ export async function createRuntimeApp(): Promise<RuntimeApp> {
     membership: {
       authenticate: authOptions,
       membership,
+    },
+    studentMembership: {
+      authenticate: authOptions,
+      students: studentProfiles,
+      membership,
+      subscriptions: membershipStore,
+      finance,
+      paymentCredentials: {
+        mercadopagoAccessToken: env.MERCADOPAGO_ACCESS_TOKEN,
+        mercadopagoWebhookSecret: env.MERCADOPAGO_WEBHOOK_SECRET,
+        stripeSecretKey: env.STRIPE_SECRET_KEY,
+        stripeWebhookSecret: env.STRIPE_WEBHOOK_SECRET,
+        appPublicUrl:
+          env.APP_PUBLIC_URL ||
+          process.env['NEXT_PUBLIC_APP_URL'] ||
+          'http://localhost:3000',
+        apiPublicUrl: env.API_PUBLIC_URL || undefined,
+        requireWebhookSignature: env.NODE_ENV === 'production',
+        allowLiveMercadoPagoInDev: env.MERCADOPAGO_ALLOW_LIVE_IN_DEV,
+        nodeEnv: env.NODE_ENV,
+        forceStubs: env.NODE_ENV === 'test',
+      },
     },
     administrativePermissions: {
       authenticate: authOptions,

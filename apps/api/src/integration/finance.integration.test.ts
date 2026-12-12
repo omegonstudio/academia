@@ -255,13 +255,13 @@ describe('finance integration', () => {
     });
 
     const succeeded = await succeedPayment(store, payment.id);
-    expect(succeeded.allocation.academyAmountMinor).toBe(4000n);
-    expect(succeeded.allocation.teacherAmountMinor).toBe(6001n);
+    expect(succeeded.allocation!.academyAmountMinor).toBe(4000n);
+    expect(succeeded.allocation!.teacherAmountMinor).toBe(6001n);
     expect(
-      succeeded.allocation.academyAmountMinor +
-        succeeded.allocation.teacherAmountMinor,
+      succeeded.allocation!.academyAmountMinor +
+        succeeded.allocation!.teacherAmountMinor,
     ).toBe(10001n);
-    expect(succeeded.allocation.teacherId).toBe(seeded.teacherAId);
+    expect(succeeded.allocation!.teacherId).toBe(seeded.teacherAId);
 
     await updateFinanceSettings(store, {
       academyPercentage: 50,

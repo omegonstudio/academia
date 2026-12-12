@@ -1649,3 +1649,22 @@ it for commercial lapse would also lock the student out of checkout.
 but nothing sets `MEMBERSHIP_ONLY` automatically yet. MEM-05 owns the
 lapse/reactivation transitions, checkout, and `/students/me/membership*` routes.
 
+### S11-MEM-05 implementation notes (#65 / #66, 2026-12-12)
+
+- Membership `Charge` rows carry `subscriptionId` and no course/group/enrollment/
+  session; `succeedPayment` skips `resolveTeacherIdForCharge` and
+  `createAllocation` for them (option b of #65) and returns `allocation: null`.
+- Activation runs **inside** the `succeedPayment` transaction via
+  `FinanceStore.activateMembershipForCharge` (subscription → `ACTIVE`,
+  `Student.accessScope=FULL`); if it throws, the Payment/Charge roll back. Period =
+  payment time + billing period (a renewal while ACTIVE extends from the current end).
+- Checkout never touches `accessScope`. Same plan while `PENDING_PAYMENT` is
+  idempotent; another plan cancels the pending attempt (and its OPEN charge) unless a
+  Payment is PENDING/SUCCEEDED. ACTIVE/PAUSED → 409; PAST_DUE only resumes the same
+  plan's OPEN charge.
+- `/students/me/finance/**` stays blocked for `MEMBERSHIP_ONLY`, so payment uses
+  `POST /students/me/membership/charges/:chargeId/pay`, restricted to the caller's
+  membership Charges; PSP return URLs point to `/dashboard/membership`.
+- Known gaps (TODO MEM-05b/c/d): refunding a membership Payment (needs an ORIGINAL
+  allocation today), automatic lapse/renewal job, manual transfer receipts while
+  limited, `subscriptionId` in admin Finance DTOs.

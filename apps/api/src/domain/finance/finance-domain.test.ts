@@ -172,10 +172,10 @@ describe('finance domain', () => {
       });
       const result = await succeedPayment(store, payment.id);
 
-      expect(result.allocation.academyPercentage).toBe(40);
-      expect(result.allocation.academyAmountMinor).toBe(4000n);
-      expect(result.allocation.teacherAmountMinor).toBe(6000n);
-      expect(result.allocation.teacherId).toBe(teacherA);
+      expect(result.allocation!.academyPercentage).toBe(40);
+      expect(result.allocation!.academyAmountMinor).toBe(4000n);
+      expect(result.allocation!.teacherAmountMinor).toBe(6000n);
+      expect(result.allocation!.teacherId).toBe(teacherA);
       expect(result.charge.status).toBe('PAID');
       expect(result.payment.status).toBe('SUCCEEDED');
 
@@ -212,9 +212,9 @@ describe('finance domain', () => {
       });
       const result = await succeedPayment(store, payment.id);
 
-      expect(result.allocation.academyPercentage).toBe(20);
-      expect(result.allocation.academyAmountMinor).toBe(2000n);
-      expect(result.allocation.teacherAmountMinor).toBe(8000n);
+      expect(result.allocation!.academyPercentage).toBe(20);
+      expect(result.allocation!.academyAmountMinor).toBe(2000n);
+      expect(result.allocation!.teacherAmountMinor).toBe(8000n);
 
       store.setTeacherAcademyPercentageOverride(teacherA, 90);
       await updateFinanceSettings(store, {

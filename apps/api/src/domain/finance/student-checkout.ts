@@ -38,6 +38,8 @@ export async function startStudentCheckout(
     chargeId: string;
     createdByUserId: string;
     credentials?: PaymentProviderCredentials;
+    /** PSP return URLs; defaults to the student finance page when omitted. */
+    returnUrls?: { successUrl?: string; cancelUrl?: string };
   },
 ): Promise<StudentCheckoutResult> {
   const charge = await store.findChargeById(input.chargeId);
@@ -64,6 +66,7 @@ export async function startStudentCheckout(
       live,
       charge,
       input.credentials,
+      input.returnUrls,
     );
     return { payment: live, checkoutUrl };
   }
@@ -89,6 +92,8 @@ export async function startStudentCheckout(
     studentId: charge.studentId,
     idempotencyKey,
     notificationUrl,
+    successUrl: input.returnUrls?.successUrl,
+    cancelUrl: input.returnUrls?.cancelUrl,
   });
 
   const payment = await createPayment(store, {
@@ -122,6 +127,7 @@ async function resolveCheckoutUrlForPending(
     studentId: string;
   },
   credentials?: PaymentProviderCredentials,
+  returnUrls?: { successUrl?: string; cancelUrl?: string },
 ): Promise<string | null> {
   if (!payment.providerPaymentId) return null;
   const adapter = resolvePaymentProvider(payment.provider, credentials);
@@ -144,6 +150,8 @@ async function resolveCheckoutUrlForPending(
       studentId: charge.studentId,
       idempotencyKey: payment.idempotencyKey,
       notificationUrl,
+      successUrl: returnUrls?.successUrl,
+      cancelUrl: returnUrls?.cancelUrl,
     });
     return ref.checkoutUrl ?? null;
   } catch {

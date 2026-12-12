@@ -18,7 +18,7 @@ const ALLOWED_PREFIXES: readonly string[] = [
   // me / logout / timezone / password change.
   '/auth/',
   '/notifications/',
-  // Future checkout + subscription routes (MEM-05); stubbed allowlist.
+  // Own membership state, checkout and membership-charge pay (MEM-05).
   '/students/me/membership',
 ];
 

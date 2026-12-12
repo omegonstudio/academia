@@ -1,5 +1,8 @@
 import type {
   MembershipPlanCreateData,
+  MembershipSubscriptionCreateData,
+  MembershipSubscriptionPatch,
+  MembershipSubscriptionRecord,
   MembershipPlanPatch,
   MembershipPlanRecord,
 } from './membership-types.js';
@@ -28,4 +31,31 @@ export interface MembershipPlanStore {
    * permutation). Returns the list in the new order.
    */
   reorder(orderedIds: string[]): Promise<MembershipPlanRecord[]>;
+}
+
+/** Student subscriptions (S11-MEM-05). */
+export interface MembershipSubscriptionStore {
+  findSubscriptionById(id: string): Promise<MembershipSubscriptionRecord | null>;
+  /**
+   * The student's single non-terminal subscription
+   * (PENDING_PAYMENT | ACTIVE | PAST_DUE | PAUSED), if any.
+   */
+  findOpenSubscriptionByStudent(
+    studentId: string,
+  ): Promise<MembershipSubscriptionRecord | null>;
+  /** Newest first. */
+  listSubscriptionsByStudent(
+    studentId: string,
+  ): Promise<MembershipSubscriptionRecord[]>;
+  /**
+   * Throws MembershipConflictError when the student already has another
+   * non-terminal subscription (mirrors the partial unique index).
+   */
+  createSubscription(
+    data: MembershipSubscriptionCreateData,
+  ): Promise<MembershipSubscriptionRecord>;
+  updateSubscription(
+    id: string,
+    patch: MembershipSubscriptionPatch,
+  ): Promise<MembershipSubscriptionRecord | null>;
 }

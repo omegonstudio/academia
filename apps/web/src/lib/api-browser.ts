@@ -12,6 +12,8 @@ import {
   chargeResponseSchema,
   createMembershipPlanRequestSchema,
   membershipCatalogResponseSchema,
+  membershipCheckoutResponseSchema,
+  studentMembershipResponseSchema,
   membershipPlanListResponseSchema,
   membershipPlanResponseSchema,
   reorderMembershipPlansRequestSchema,
@@ -209,6 +211,8 @@ import {
   type Student,
   type StudentAttendanceItem,
   type StudentFinanceCheckoutResponse,
+  type MembershipCheckoutResponse,
+  type StudentMembershipResponse,
   type StudentFinanceResponse,
   type StudentOnlineCourseOutline,
   type StudentOnlineLessonDetail,
@@ -5708,4 +5712,87 @@ export async function upsertOnlineQuizBrowser(
       message: 'No pudimos conectar con el servidor.',
     };
   }
+}
+
+// —— Student membership checkout (S11-MEM-05) ——
+
+async function studentMembershipRequest<T>(
+  path: string,
+  init: RequestInit | undefined,
+  parse: (json: unknown) => T | null,
+  fallback: string,
+): Promise<BrowserApiResult<T>> {
+  try {
+    const response = await browserFetch(path, init);
+    if (!response.ok) {
+      return {
+        ok: false,
+        status: response.status,
+        message:
+          response.status === 409
+            ? 'Ya tenés una membresía en curso o un pago en proceso. Actualizá la página para ver su estado.'
+            : genericError(response.status, fallback),
+      };
+    }
+    const data = parse(await response.json());
+    if (data === null) {
+      return {
+        ok: false,
+        status: 500,
+        message: 'Respuesta inválida del servidor.',
+      };
+    }
+    return { ok: true, data };
+  } catch {
+    return {
+      ok: false,
+      status: 503,
+      message: 'No pudimos conectar con el servidor.',
+    };
+  }
+}
+
+/** Own subscription + access scope + open charge. STUDENT session only. */
+export function getStudentMembershipBrowser(): Promise<
+  BrowserApiResult<StudentMembershipResponse>
+> {
+  return studentMembershipRequest(
+    '/students/me/membership',
+    undefined,
+    (json) => {
+      const parsed = studentMembershipResponseSchema.safeParse(json);
+      return parsed.success ? parsed.data : null;
+    },
+    'No pudimos cargar tu membresía.',
+  );
+}
+
+/** Creates (or resumes) the PENDING subscription + OPEN charge for a plan. */
+export function checkoutMembershipBrowser(
+  planId: string,
+): Promise<BrowserApiResult<MembershipCheckoutResponse>> {
+  return studentMembershipRequest(
+    '/students/me/membership/checkout',
+    { method: 'POST', body: JSON.stringify({ planId }) },
+    (json) => {
+      const parsed = membershipCheckoutResponseSchema.safeParse(json);
+      return parsed.success ? parsed.data : null;
+    },
+    'No pudimos iniciar la contratación. Intentá de nuevo.',
+  );
+}
+
+/** Starts the provider checkout for an owned membership charge. */
+export function payMembershipChargeBrowser(
+  chargeId: string,
+): Promise<BrowserApiResult<StudentFinanceCheckoutResponse>> {
+  return studentMembershipRequest(
+    `/students/me/membership/charges/${encodeURIComponent(chargeId)}/pay`,
+    { method: 'POST' },
+    (json) => {
+      const parsed = studentFinanceCheckoutResponseSchema.safeParse(json);
+      return parsed.success ? parsed.data : null;
+    },
+    'No pudimos iniciar el pago. Intentá de nuevo.',
+  );
 }

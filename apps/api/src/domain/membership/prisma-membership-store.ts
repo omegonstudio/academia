@@ -1,7 +1,21 @@
 import type { Database } from '../../lib/prisma.js';
 import { MembershipConflictError } from './membership-errors.js';
-import type { MembershipPlanStore } from './membership-store.js';
-import type { MembershipPlanRecord } from './membership-types.js';
+import type {
+  MembershipPlanStore,
+  MembershipSubscriptionStore,
+} from './membership-store.js';
+import {
+  NON_TERMINAL_SUBSCRIPTION_STATUSES,
+  type MembershipPlanRecord,
+  type MembershipSubscriptionRecord,
+} from './membership-types.js';
+
+type TxClient = Parameters<Parameters<Database['$transaction']>[0]>[0];
+/** Root client or an interactive-transaction client. */
+type SubscriptionDb = Pick<Database | TxClient, 'membershipSubscription'>;
+type SubscriptionRow = Awaited<
+  ReturnType<Database['membershipSubscription']['findFirstOrThrow']>
+>;
 
 type PlanRow = Awaited<ReturnType<Database['membershipPlan']['findFirstOrThrow']>>;
 
@@ -29,6 +43,32 @@ function toRecord(row: PlanRow): MembershipPlanRecord {
   };
 }
 
+function toSubscriptionRecord(
+  row: SubscriptionRow,
+): MembershipSubscriptionRecord {
+  return {
+    id: row.id,
+    studentId: row.studentId,
+    planId: row.planId,
+    status: row.status,
+    frozenPlanCode: row.frozenPlanCode,
+    frozenPlanName: row.frozenPlanName,
+    frozenBillingPeriod: row.frozenBillingPeriod,
+    frozenAmountMinor: row.frozenAmountMinor,
+    frozenCurrency: row.frozenCurrency,
+    frozenHighlights: parseHighlights(row.frozenHighlights),
+    frozenBenefits: parseHighlights(row.frozenBenefits),
+    currentPeriodStart: row.currentPeriodStart,
+    currentPeriodEnd: row.currentPeriodEnd,
+    activatedAt: row.activatedAt,
+    pausedAt: row.pausedAt,
+    pausedUntil: row.pausedUntil,
+    cancelledAt: row.cancelledAt,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  };
+}
+
 const ORDER = [
   { sortOrder: 'asc' as const },
   { createdAt: 'asc' as const },
@@ -43,10 +83,90 @@ function isUniqueViolation(error: unknown): boolean {
   );
 }
 
+/**
+ * Subscription persistence bound to a root or transaction client, so Finance
+ * can activate a subscription inside the same transaction as the Payment.
+ */
+export function createPrismaMembershipSubscriptionStore(
+  db: SubscriptionDb,
+): MembershipSubscriptionStore {
+  return {
+    async findSubscriptionById(id) {
+      const row = await db.membershipSubscription.findUnique({ where: { id } });
+      return row ? toSubscriptionRecord(row) : null;
+    },
+
+    async findOpenSubscriptionByStudent(studentId) {
+      const row = await db.membershipSubscription.findFirst({
+        where: {
+          studentId,
+          status: { in: [...NON_TERMINAL_SUBSCRIPTION_STATUSES] },
+        },
+      });
+      return row ? toSubscriptionRecord(row) : null;
+    },
+
+    async listSubscriptionsByStudent(studentId) {
+      const rows = await db.membershipSubscription.findMany({
+        where: { studentId },
+        orderBy: { createdAt: 'desc' },
+      });
+      return rows.map(toSubscriptionRecord);
+    },
+
+    async createSubscription(data) {
+      try {
+        const row = await db.membershipSubscription.create({
+          data: {
+            studentId: data.studentId,
+            planId: data.planId,
+            status: 'PENDING_PAYMENT',
+            frozenPlanCode: data.frozenPlanCode,
+            frozenPlanName: data.frozenPlanName,
+            frozenBillingPeriod: data.frozenBillingPeriod,
+            frozenAmountMinor: data.frozenAmountMinor,
+            frozenCurrency: data.frozenCurrency,
+            frozenHighlights: data.frozenHighlights,
+            frozenBenefits: data.frozenBenefits,
+          },
+        });
+        return toSubscriptionRecord(row);
+      } catch (error) {
+        if (isUniqueViolation(error)) {
+          throw new MembershipConflictError(
+            'The student already has an open membership subscription.',
+          );
+        }
+        throw error;
+      }
+    },
+
+    async updateSubscription(id, patch) {
+      try {
+        const row = await db.membershipSubscription.update({
+          where: { id },
+          data: patch,
+        });
+        return toSubscriptionRecord(row);
+      } catch (error) {
+        if (
+          typeof error === 'object' &&
+          error !== null &&
+          (error as { code?: unknown }).code === 'P2025'
+        ) {
+          return null;
+        }
+        throw error;
+      }
+    },
+  };
+}
+
 export function createPrismaMembershipStore(
   database: Database,
-): MembershipPlanStore {
+): MembershipPlanStore & MembershipSubscriptionStore {
   return {
+    ...createPrismaMembershipSubscriptionStore(database),
     async list() {
       const rows = await database.membershipPlan.findMany({ orderBy: ORDER });
       return rows.map(toRecord);

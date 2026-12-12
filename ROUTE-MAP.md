@@ -471,7 +471,7 @@ Existing `[x]` session routes unchanged: `POST /auth/login`, `POST /auth/logout`
 
 ## Stage 11 — Membership Management & Student Reactivation — PLANNED
 
-**Status:** S11-MEM-01 done; S11-MEM-02 (plans catalog API + admin UI) implemented. MEM-03..06 still planned (`TODO.md` Stage 11).
+**Status:** S11-MEM-01..04 done; S11-MEM-05 (checkout + activation on payment) implemented, pending QA/integration run. MEM-06 + automatic lapse (MEM-05b) still planned (`TODO.md` Stage 11).
 **Depends on:** Stage 1 auth, Stage 6 Finance (payments), existing Nivel Plata UI
 (`/dashboard/membership` UI-only today).
 **Boundary:** separate from Stage 10 and from org scopes (#56).
@@ -480,7 +480,7 @@ Private / `noindex`. Catalog must not be a public marketing route.
 
 | Status | Route / API surface | Access intent |
 | --- | --- | --- |
-| `[~]` | `/dashboard/membership` | Catalog API + admin panel (MEM-02); student title/nav «Mi membresía» (MEM-03). Checkout/reactivation still MEM-05. Schema #65. |
+| `[~]` | `/dashboard/membership` | Catalog API + admin panel (MEM-02); student title/nav «Mi membresía» (MEM-03); student panel with state + «Contratar» / «Reactivar» / «Continuar pago» → checkout → provider (MEM-05). PSP return `?paid=1` shows «confirmando» until the backend reports ACTIVE. Schema #65. |
 | `[x]` | `GET /membership/catalog` | Any authenticated role; active plans only, sorted, + shared benefits. Prices as minor-unit strings. |
 | `[x]` | `GET /membership/plans`, `GET /membership/plans/:id` | SUPER_ADMIN, DIRECTOR, ADMINISTRATIVE (read-only; incl. inactive). TEACHER/STUDENT → 403. |
 | `[x]` | `POST /membership/plans` | SUPER_ADMIN + DIRECTOR. `code` unique + immutable (UI to create plans: not yet). |
@@ -489,12 +489,14 @@ Private / `noindex`. Catalog must not be a public marketing route.
 | `[x]` | `PATCH /membership/plans/reorder` | SUPER_ADMIN + DIRECTOR. Body `{ orderedIds }` must list every plan once. |
 | `[x]` | Admin membership plans UI (`/dashboard/membership` panel) | SUPER_ADMIN + DIRECTOR edit; ADMINISTRATIVE read-only (S11-MEM-02) |
 | `[x]` | Student nav «Mi membresía» | STUDENT → `/dashboard/membership` (MEM-03); MEMBERSHIP_ONLY students only see «Mi membresía» + «Configuración» (MEM-04) |
-| `[~]` | Limited inactive-student shell (membership + checkout only) | `Student.accessScope=MEMBERSHIP_ONLY` (#66). Web `AccessScopeGate` redirects every `/dashboard/**` except `/dashboard/membership` and `/dashboard/settings`. Scope is flipped manually until MEM-05 automates lapse/reactivation. |
-| `[x]` | API guard for `MEMBERSHIP_ONLY` students | `authenticate()` → 403 `ACADEMIC_ACCESS_PAUSED` outside allowlist: `/auth/*`, `GET /membership/catalog`, `/students/me/membership*` (stub for MEM-05), `/notifications*`. Staff always FULL. |
-| `[x]` | `PATCH /students/:id/access-scope` | SUPER_ADMIN + DIRECTOR only. Body `{ accessScope: 'FULL' \| 'MEMBERSHIP_ONLY' }`; does not touch `User.isActive`. QA/support until MEM-05. |
-| `[ ]` | `/students/me/membership*` (subscription + checkout) | STUDENT incl. MEMBERSHIP_ONLY; allowlisted in the guard already (MEM-05) |
-| `[ ]` | Membership checkout / subscribe | STUDENT; `Charge.subscriptionId` + Payment; no teacher Allocation (MEM-05) |
-| `[ ]` | Reactivation after payment succeeded | System; access unlock only on confirmed payment |
+| `[~]` | Limited inactive-student shell (membership + checkout only) | `Student.accessScope=MEMBERSHIP_ONLY` (#66). Web `AccessScopeGate` redirects every `/dashboard/**` except `/dashboard/membership` and `/dashboard/settings`. Reactivation (→ FULL) is automatic on payment SUCCEEDED (MEM-05); lapse (→ MEMBERSHIP_ONLY) is still manual/staff until MEM-05b. |
+| `[x]` | API guard for `MEMBERSHIP_ONLY` students | `authenticate()` → 403 `ACADEMIC_ACCESS_PAUSED` outside allowlist: `/auth/*`, `GET /membership/catalog`, `/students/me/membership*` (MEM-05 routes), `/notifications*`. Staff always FULL. |
+| `[x]` | `PATCH /students/:id/access-scope` | SUPER_ADMIN + DIRECTOR only. Body `{ accessScope: 'FULL' \| 'MEMBERSHIP_ONLY' }`; does not touch `User.isActive`. QA/support (payment success flips to FULL automatically since MEM-05). |
+| `[x]` | `GET /students/me/membership` | STUDENT only (incl. MEMBERSHIP_ONLY; TEACHER/staff 403). `{ accessScope, subscription \| null, openCharge \| null }`. |
+| `[x]` | `POST /students/me/membership/checkout` | STUDENT only. Body `{ planId }`. Creates `PENDING_PAYMENT` subscription (frozen price) + OPEN Charge (`subscriptionId`, no teacher). 201 new / 200 idempotent same plan; 409 if ACTIVE/PAUSED/PAST_DUE-other or payment in flight. Never grants access. |
+| `[x]` | `POST /students/me/membership/charges/:chargeId/pay` | STUDENT only; only own membership Charges (else 404). Same provider flow as `/students/me/finance/charges/:chargeId/pay` (blocked for MEMBERSHIP_ONLY), PSP return → `/dashboard/membership?paid=1`. |
+| `[x]` | Reactivation after payment succeeded | System: `succeedPayment` on a membership Charge → subscription `ACTIVE` + `Student.accessScope=FULL` in the same transaction; no RevenueAllocation (MEM-05). |
+| `[ ]` | Automatic lapse / renewal charges | System job; `lapseSubscriptionToMembershipOnly` helper exists (MEM-05b) |
 | `[ ]` | Plan/price history (read) | SUPER_ADMIN + DIRECTOR |
 
 Staff keep «Membresía» under Academia; students use «Mi membresía». TEACHER has

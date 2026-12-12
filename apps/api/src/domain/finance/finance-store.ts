@@ -44,6 +44,7 @@ export interface FinanceStore {
     teacherId?: string;
     courseId?: string;
     classSessionId?: string;
+    subscriptionId?: string;
     status?: ChargeStatus;
     currency?: FinanceCurrency;
   }): Promise<ChargeRecord[]>;
@@ -63,6 +64,8 @@ export interface FinanceStore {
     groupId: string | null;
     enrollmentId: string | null;
     classSessionId: string | null;
+    /** Membership Charge link (#65). Omitted/null for class charges. */
+    subscriptionId?: string | null;
     description: string | null;
     createdByUserId: string;
     periodStart: Date | null;
@@ -196,6 +199,13 @@ export interface FinanceStore {
   loadEnrollmentFinanceContext(
     enrollmentId: string,
   ): Promise<EnrollmentFinanceContext | null>;
+
+  /**
+   * Activates the MembershipSubscription linked to a PAID membership Charge
+   * and sets Student.accessScope=FULL. Runs inside the `succeedPayment`
+   * transaction so a failure rolls back the Payment (S11-MEM-05, #65/#66).
+   */
+  activateMembershipForCharge(charge: ChargeRecord): Promise<void>;
 
   /** Resolve Group.teacherId for an existing charge's commercial context. */
   resolveTeacherIdForCharge(charge: ChargeRecord): Promise<string | null>;
