@@ -78,6 +78,21 @@ export function createInMemoryMembershipStore(): MembershipPlanStore &
         .map(copySubscription);
     },
 
+    async listSubscriptionsDueForLapse(now) {
+      return [...subscriptions.values()]
+        .filter(
+          (row) =>
+            (row.status === 'ACTIVE' || row.status === 'PAST_DUE') &&
+            row.currentPeriodEnd !== null &&
+            row.currentPeriodEnd.getTime() <= now.getTime(),
+        )
+        .sort(
+          (a, b) =>
+            a.currentPeriodEnd!.getTime() - b.currentPeriodEnd!.getTime(),
+        )
+        .map(copySubscription);
+    },
+
     async createSubscription(data) {
       for (const row of subscriptions.values()) {
         if (

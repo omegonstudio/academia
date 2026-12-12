@@ -326,4 +326,111 @@ describe('Student membership checkout (S11-MEM-05, #65/#66)', () => {
     expect(state.body.accessScope).toBe('FULL');
     expect(state.body.subscription.status).toBe('PENDING_PAYMENT');
   });
+
+  describe('POST /membership/subscriptions/lapse-expired (MEM-05b)', () => {
+    const PATH = '/membership/subscriptions/lapse-expired';
+
+    async function activate(email: string, periodEnd: Date, plan = 'monthly') {
+      const { student, cookie } = await seedStudent(email);
+      const checkout = await request(fixture.app)
+        .post('/students/me/membership/checkout')
+        .set('Cookie', cookie)
+        .send({ planId: await planId(plan) });
+      const pay = await request(fixture.app)
+        .post(
+          `/students/me/membership/charges/${checkout.body.charge.id}/pay`,
+        )
+        .set('Cookie', cookie);
+      await succeedPayment(fixture.finance, pay.body.payment.id);
+      const subscriptionId = checkout.body.subscription.id as string;
+      await fixture.membershipPlans.updateSubscription(subscriptionId, {
+        currentPeriodEnd: periodEnd,
+      });
+      return { student, cookie, subscriptionId };
+    }
+
+    it('requires authentication and SUPER_ADMIN/DIRECTOR', async () => {
+      expect((await request(fixture.app).post(PATH)).status).toBe(401);
+      for (const role of ['TEACHER', 'ADMINISTRATIVE'] as const) {
+        const cookie = await seedStaff(role);
+        expect(
+          (await request(fixture.app).post(PATH).set('Cookie', cookie)).status,
+          role,
+        ).toBe(403);
+      }
+      const { cookie } = await seedStudent('lapse-student@academia.test');
+      expect(
+        (await request(fixture.app).post(PATH).set('Cookie', cookie)).status,
+      ).toBe(403);
+    });
+
+    it('DIRECTOR lapses only expired subscriptions; idempotent; student can reactivate', async () => {
+      const expired = await activate(
+        'lapse-expired@academia.test',
+        new Date(Date.now() - 60_000),
+      );
+      const live = await activate(
+        'lapse-live@academia.test',
+        new Date(Date.now() + 86_400_000),
+      );
+      expect(
+        (await fixture.studentRegistry.findById(expired.student.id))
+          ?.accessScope,
+      ).toBe('FULL');
+
+      const director = await seedStaff('DIRECTOR');
+      const res = await request(fixture.app).post(PATH).set('Cookie', director);
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({
+        lapsed: 1,
+        subscriptionIds: [expired.subscriptionId],
+      });
+
+      expect(
+        (await fixture.membershipPlans.findSubscriptionById(
+          expired.subscriptionId,
+        ))?.status,
+      ).toBe('EXPIRED');
+      expect(
+        (await fixture.studentRegistry.findById(expired.student.id))
+          ?.accessScope,
+      ).toBe('MEMBERSHIP_ONLY');
+      expect(
+        (await fixture.membershipPlans.findSubscriptionById(
+          live.subscriptionId,
+        ))?.status,
+      ).toBe('ACTIVE');
+      expect(
+        (await fixture.studentRegistry.findById(live.student.id))?.accessScope,
+      ).toBe('FULL');
+
+      // The lapsed student is limited again but keeps the membership shell.
+      const blocked = await request(fixture.app)
+        .get('/classes')
+        .set('Cookie', expired.cookie);
+      expect(blocked.status).toBe(403);
+      expect(blocked.body.error.code).toBe('ACADEMIC_ACCESS_PAUSED');
+      const state = await request(fixture.app)
+        .get('/students/me/membership')
+        .set('Cookie', expired.cookie);
+      expect(state.status).toBe(200);
+      expect(state.body.subscription.status).toBe('EXPIRED');
+      const reactivate = await request(fixture.app)
+        .post('/students/me/membership/checkout')
+        .set('Cookie', expired.cookie)
+        .send({ planId: await planId('monthly') });
+      expect(reactivate.status).toBe(201);
+
+      const again = await request(fixture.app).post(PATH).set('Cookie', director);
+      expect(again.status).toBe(200);
+      expect(again.body).toEqual({ lapsed: 0, subscriptionIds: [] });
+    });
+
+    it('SUPER_ADMIN can trigger it too', async () => {
+      const cookie = await seedStaff('SUPER_ADMIN');
+      const res = await request(fixture.app).post(PATH).set('Cookie', cookie);
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({ lapsed: 0, subscriptionIds: [] });
+    });
+  });
 });

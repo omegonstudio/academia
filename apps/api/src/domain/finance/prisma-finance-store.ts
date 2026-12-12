@@ -14,7 +14,10 @@ import {
   isFrozenAcademyPercentage,
 } from '@academia/shared';
 import type { Database } from '../../lib/prisma.js';
-import { activateSubscriptionOnPaymentSucceeded } from '../membership/membership-checkout.js';
+import {
+  activateSubscriptionOnPaymentSucceeded,
+  revokeSubscriptionOnPaymentRefunded,
+} from '../membership/membership-checkout.js';
 import { createPrismaMembershipSubscriptionStore } from '../membership/prisma-membership-store.js';
 import {
   FinanceConflictError,
@@ -762,6 +765,21 @@ function createFinanceStoreForDb(
 
     async activateMembershipForCharge(charge) {
       await activateSubscriptionOnPaymentSucceeded(
+        {
+          subscriptions: createPrismaMembershipSubscriptionStore(db),
+          setStudentAccessScope: async (studentId, accessScope) => {
+            await db.student.update({
+              where: { id: studentId },
+              data: { accessScope },
+            });
+          },
+        },
+        charge,
+      );
+    },
+
+    async revokeMembershipForCharge(charge) {
+      await revokeSubscriptionOnPaymentRefunded(
         {
           subscriptions: createPrismaMembershipSubscriptionStore(db),
           setStudentAccessScope: async (studentId, accessScope) => {

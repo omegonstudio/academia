@@ -285,8 +285,8 @@ describe('finance integration', () => {
       reason: 'test',
       createdByUserId: seeded.director.id,
     });
-    expect(refunded.reversalAllocation.amountMinor).toBe(-10001n);
-    expect(refunded.originalAllocation.amountMinor).toBe(10001n);
+    expect(refunded.reversalAllocation?.amountMinor).toBe(-10001n);
+    expect(refunded.originalAllocation?.amountMinor).toBe(10001n);
 
     const owed = await calculateTeacherOwed(store, {
       teacherId: seeded.teacherAId,

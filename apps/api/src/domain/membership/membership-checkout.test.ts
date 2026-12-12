@@ -4,13 +4,17 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { createInMemoryFinanceStore } from '../finance/in-memory-finance-store.js';
 import { createChargeForClassSession } from '../finance/charge-service.js';
 import { createPayment, succeedPayment } from '../finance/payment-service.js';
+import { confirmTotalRefund } from '../finance/refund-service.js';
+import { FinanceValidationError } from '../finance/finance-errors.js';
 import { createInMemoryMembershipStore } from './in-memory-membership-store.js';
 import {
   activateSubscriptionOnPaymentSucceeded,
   addBillingPeriod,
   checkoutMembership,
   getStudentMembershipState,
+  lapseExpiredMemberships,
   lapseSubscriptionToMembershipOnly,
+  revokeSubscriptionOnPaymentRefunded,
   type MembershipActivationPorts,
 } from './membership-checkout.js';
 import { MembershipConflictError } from './membership-errors.js';
@@ -36,6 +40,9 @@ function setup() {
   };
   finance.setMembershipActivator(async (charge) => {
     await activateSubscriptionOnPaymentSucceeded(ports, charge);
+  });
+  finance.setMembershipRevoker(async (charge) => {
+    await revokeSubscriptionOnPaymentRefunded(ports, charge);
   });
   const deps = { plans, subscriptions: store, finance };
   return { store, plans, finance, scopes, ports, deps };
@@ -333,6 +340,199 @@ describe('succeedPayment on membership charges (S11-MEM-05)', () => {
   });
 });
 
+async function paidMembership(
+  ctx: ReturnType<typeof setup>,
+  code: string,
+  key: string,
+) {
+  const plan = await planByCode(ctx.plans, code);
+  const { subscription, charge } = await checkoutMembership(ctx.deps, {
+    studentId: STUDENT_ID,
+    planId: plan.id,
+    actorUserId: ACTOR,
+  });
+  const payment = await createPayment(ctx.finance, {
+    chargeId: charge.id,
+    provider: 'STRIPE',
+    idempotencyKey: key,
+  });
+  await succeedPayment(ctx.finance, payment.id);
+  return { subscription, charge, payment };
+}
+
+describe('confirmTotalRefund on membership payments (S11-MEM-05c)', () => {
+  it('refunds without allocations, cancels the subscription and limits the student', async () => {
+    const ctx = setup();
+    const { subscription, charge, payment } = await paidMembership(
+      ctx,
+      'quarterly',
+      'mem-refund-1',
+    );
+    expect(ctx.scopes.get(STUDENT_ID)).toBe('FULL');
+
+    const result = await confirmTotalRefund(ctx.finance, {
+      paymentId: payment.id,
+      reason: 'arrepentimiento',
+      createdByUserId: ACTOR,
+    });
+
+    expect(result.payment.status).toBe('REFUNDED');
+    expect(result.refund).toMatchObject({
+      paymentId: payment.id,
+      amountMinor: charge.amountMinor,
+      currency: charge.currency,
+    });
+    expect(result.originalAllocation).toBeNull();
+    expect(result.reversalAllocation).toBeNull();
+    expect(await ctx.finance.listAllocations({})).toHaveLength(0);
+
+    const cancelled = await ctx.store.findSubscriptionById(subscription.id);
+    expect(cancelled?.status).toBe('CANCELLED');
+    expect(cancelled?.cancelledAt).toBeInstanceOf(Date);
+    expect(ctx.scopes.get(STUDENT_ID)).toBe('MEMBERSHIP_ONLY');
+    expect(ctx.scopes.get(OTHER_STUDENT_ID)).toBe('MEMBERSHIP_ONLY');
+
+    // Second refund is rejected and the student can check out again.
+    await expect(
+      confirmTotalRefund(ctx.finance, { paymentId: payment.id }),
+    ).rejects.toBeTruthy();
+    const monthly = await planByCode(ctx.plans, 'monthly');
+    const again = await checkoutMembership(ctx.deps, {
+      studentId: STUDENT_ID,
+      planId: monthly.id,
+      actorUserId: ACTOR,
+    });
+    expect(again.created).toBe(true);
+  });
+
+  it('does not downgrade a student who already re-subscribed (terminal old subscription)', async () => {
+    const ctx = setup();
+    const first = await paidMembership(ctx, 'monthly', 'mem-refund-old');
+    await lapseSubscriptionToMembershipOnly(ctx.ports, first.subscription.id);
+    await paidMembership(ctx, 'annual', 'mem-refund-new');
+    expect(ctx.scopes.get(STUDENT_ID)).toBe('FULL');
+
+    const result = await confirmTotalRefund(ctx.finance, {
+      paymentId: first.payment.id,
+    });
+    expect(result.payment.status).toBe('REFUNDED');
+    expect(
+      (await ctx.store.findSubscriptionById(first.subscription.id))?.status,
+    ).toBe('EXPIRED');
+    expect(ctx.scopes.get(STUDENT_ID)).toBe('FULL');
+  });
+
+  it('rolls the refund back when the access reversal fails', async () => {
+    const ctx = setup();
+    const { subscription, payment } = await paidMembership(
+      ctx,
+      'monthly',
+      'mem-refund-rollback',
+    );
+    ctx.finance.setMembershipRevoker(async () => {
+      throw new FinanceValidationError('boom');
+    });
+    await expect(
+      confirmTotalRefund(ctx.finance, { paymentId: payment.id }),
+    ).rejects.toBeInstanceOf(FinanceValidationError);
+    expect((await ctx.finance.findPaymentById(payment.id))?.status).toBe(
+      'SUCCEEDED',
+    );
+    expect(await ctx.finance.findRefundByPaymentId(payment.id)).toBeNull();
+    expect(
+      (await ctx.store.findSubscriptionById(subscription.id))?.status,
+    ).toBe('ACTIVE');
+    expect(ctx.scopes.get(STUDENT_ID)).toBe('FULL');
+  });
+
+  it('keeps class refunds unchanged: REVERSAL allocation, access scope untouched', async () => {
+    const ctx = setup();
+    const classSessionId = randomUUID();
+    ctx.finance.seedClassSession({
+      classSessionId,
+      groupId: randomUUID(),
+      courseId: randomUUID(),
+      serviceType: 'ONE_TO_ONE_60',
+      teacherId: randomUUID(),
+      courseAmountMinor: 10000n,
+      courseCurrency: 'ARS',
+      studentEnrolled: true,
+      studentId: STUDENT_ID,
+    });
+    const charge = await createChargeForClassSession(ctx.finance, {
+      classSessionId,
+      studentId: STUDENT_ID,
+      createdByUserId: ACTOR,
+    });
+    const payment = await createPayment(ctx.finance, {
+      chargeId: charge.id,
+      provider: 'MERCADOPAGO',
+      idempotencyKey: 'class-refund-regression',
+    });
+    await succeedPayment(ctx.finance, payment.id);
+
+    const result = await confirmTotalRefund(ctx.finance, {
+      paymentId: payment.id,
+    });
+    expect(result.originalAllocation).not.toBeNull();
+    expect(result.reversalAllocation?.kind).toBe('REVERSAL');
+    expect(result.reversalAllocation?.amountMinor).toBe(-10000n);
+    expect(ctx.scopes.get(STUDENT_ID)).toBe('MEMBERSHIP_ONLY');
+  });
+
+  it('still requires an ORIGINAL allocation for class payments', async () => {
+    const ctx = setup();
+    const classSessionId = randomUUID();
+    ctx.finance.seedClassSession({
+      classSessionId,
+      groupId: randomUUID(),
+      courseId: randomUUID(),
+      serviceType: 'ONE_TO_ONE_60',
+      teacherId: randomUUID(),
+      courseAmountMinor: 10000n,
+      courseCurrency: 'ARS',
+      studentEnrolled: true,
+      studentId: STUDENT_ID,
+    });
+    const charge = await createChargeForClassSession(ctx.finance, {
+      classSessionId,
+      studentId: STUDENT_ID,
+      createdByUserId: ACTOR,
+    });
+    const payment = await createPayment(ctx.finance, {
+      chargeId: charge.id,
+      provider: 'MERCADOPAGO',
+      idempotencyKey: 'class-refund-no-original',
+    });
+    await succeedPayment(ctx.finance, payment.id);
+
+    // Simulate a legacy class Payment whose ORIGINAL allocation is missing.
+    const withoutOriginal = {
+      ...ctx.finance,
+      runInTransaction: <T>(fn: (tx: typeof ctx.finance) => Promise<T>) =>
+        ctx.finance.runInTransaction((tx) =>
+          fn({
+            ...tx,
+            findAllocationByPaymentAndKind: async (
+              paymentId: string,
+              kind: 'ORIGINAL' | 'REVERSAL',
+            ) =>
+              kind === 'ORIGINAL'
+                ? null
+                : tx.findAllocationByPaymentAndKind(paymentId, kind),
+          } as typeof ctx.finance),
+        ),
+    } as typeof ctx.finance;
+
+    await expect(
+      confirmTotalRefund(withoutOriginal, { paymentId: payment.id }),
+    ).rejects.toBeInstanceOf(FinanceValidationError);
+    expect((await ctx.finance.findPaymentById(payment.id))?.status).toBe(
+      'SUCCEEDED',
+    );
+  });
+});
+
 describe('lapseSubscriptionToMembershipOnly', () => {
   it('expires an ACTIVE subscription, limits the student and allows reactivation', async () => {
     const ctx = setup();
@@ -390,5 +590,140 @@ describe('lapseSubscriptionToMembershipOnly', () => {
     await expect(
       lapseSubscriptionToMembershipOnly(ctx.ports, subscription.id),
     ).rejects.toBeInstanceOf(MembershipConflictError);
+  });
+});
+
+describe('lapseExpiredMemberships (MEM-05b)', () => {
+  const NOW = new Date('2027-01-15T12:00:00Z');
+
+  async function activeSubscription(
+    ctx: ReturnType<typeof setup>,
+    studentId: string,
+    periodEnd: Date | null,
+    key: string,
+  ) {
+    const monthly = await planByCode(ctx.plans, 'monthly');
+    const result = await checkoutMembership(ctx.deps, {
+      studentId,
+      planId: monthly.id,
+      actorUserId: ACTOR,
+    });
+    const payment = await createPayment(ctx.finance, {
+      chargeId: result.charge.id,
+      provider: 'STRIPE',
+      idempotencyKey: key,
+    });
+    await succeedPayment(ctx.finance, payment.id);
+    await ctx.store.updateSubscription(result.subscription.id, {
+      currentPeriodEnd: periodEnd,
+    });
+    return result.subscription.id;
+  }
+
+  it('lapses only ended periods; in-period ACTIVE rows stay untouched', async () => {
+    const ctx = setup();
+    const expiredId = await activeSubscription(
+      ctx,
+      STUDENT_ID,
+      new Date('2027-01-15T11:59:59Z'),
+      'lapse-batch-1',
+    );
+    const liveId = await activeSubscription(
+      ctx,
+      OTHER_STUDENT_ID,
+      new Date('2027-01-15T12:00:01Z'),
+      'lapse-batch-2',
+    );
+
+    const result = await lapseExpiredMemberships(
+      { ...ctx.ports, subscriptions: ctx.store },
+      NOW,
+    );
+    expect(result).toEqual({ lapsed: 1, subscriptionIds: [expiredId] });
+    expect((await ctx.store.findSubscriptionById(expiredId))?.status).toBe(
+      'EXPIRED',
+    );
+    expect(ctx.scopes.get(STUDENT_ID)).toBe('MEMBERSHIP_ONLY');
+    expect((await ctx.store.findSubscriptionById(liveId))?.status).toBe(
+      'ACTIVE',
+    );
+    expect(ctx.scopes.get(OTHER_STUDENT_ID)).toBe('FULL');
+  });
+
+  it('treats currentPeriodEnd === now as ended and includes PAST_DUE', async () => {
+    const ctx = setup();
+    const id = await activeSubscription(ctx, STUDENT_ID, NOW, 'lapse-edge-1');
+    await ctx.store.updateSubscription(id, { status: 'PAST_DUE' });
+
+    const result = await lapseExpiredMemberships(
+      { ...ctx.ports, subscriptions: ctx.store },
+      NOW,
+    );
+    expect(result.subscriptionIds).toEqual([id]);
+    expect((await ctx.store.findSubscriptionById(id))?.status).toBe('EXPIRED');
+    expect(ctx.scopes.get(STUDENT_ID)).toBe('MEMBERSHIP_ONLY');
+  });
+
+  it('is idempotent and ignores PENDING_PAYMENT, PAUSED and null periods', async () => {
+    const ctx = setup();
+    const expiredId = await activeSubscription(
+      ctx,
+      STUDENT_ID,
+      new Date('2027-01-01T00:00:00Z'),
+      'lapse-idem-1',
+    );
+    const pausedId = await activeSubscription(
+      ctx,
+      OTHER_STUDENT_ID,
+      new Date('2027-01-01T00:00:00Z'),
+      'lapse-idem-2',
+    );
+    await ctx.store.updateSubscription(pausedId, { status: 'PAUSED' });
+    const monthly = await planByCode(ctx.plans, 'monthly');
+    const pending = await checkoutMembership(ctx.deps, {
+      studentId: randomUUID(),
+      planId: monthly.id,
+      actorUserId: ACTOR,
+    });
+
+    const ports = { ...ctx.ports, subscriptions: ctx.store };
+    const first = await lapseExpiredMemberships(ports, NOW);
+    expect(first.subscriptionIds).toEqual([expiredId]);
+    const second = await lapseExpiredMemberships(ports, NOW);
+    expect(second).toEqual({ lapsed: 0, subscriptionIds: [] });
+    expect((await ctx.store.findSubscriptionById(pausedId))?.status).toBe(
+      'PAUSED',
+    );
+    expect(
+      (await ctx.store.findSubscriptionById(pending.subscription.id))?.status,
+    ).toBe('PENDING_PAYMENT');
+  });
+
+  it('skips a subscription renewed after it was listed', async () => {
+    const ctx = setup();
+    const id = await activeSubscription(
+      ctx,
+      STUDENT_ID,
+      new Date('2027-01-01T00:00:00Z'),
+      'lapse-race-1',
+    );
+    const racing = {
+      ...ctx.store,
+      listSubscriptionsDueForLapse: async (at: Date) => {
+        const rows = await ctx.store.listSubscriptionsDueForLapse(at);
+        // A renewal payment lands between the listing and the lapse.
+        await ctx.store.updateSubscription(id, {
+          currentPeriodEnd: new Date('2027-03-01T00:00:00Z'),
+        });
+        return rows;
+      },
+    };
+    const result = await lapseExpiredMemberships(
+      { ...ctx.ports, subscriptions: racing },
+      NOW,
+    );
+    expect(result.lapsed).toBe(0);
+    expect((await ctx.store.findSubscriptionById(id))?.status).toBe('ACTIVE');
+    expect(ctx.scopes.get(STUDENT_ID)).toBe('FULL');
   });
 });

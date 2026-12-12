@@ -4,9 +4,16 @@ import {
   createPayment,
   succeedPayment,
 } from '../domain/finance/payment-service.js';
-import { checkoutMembership } from '../domain/membership/membership-checkout.js';
+import { confirmTotalRefund } from '../domain/finance/refund-service.js';
+import {
+  checkoutMembership,
+  lapseExpiredMemberships,
+} from '../domain/membership/membership-checkout.js';
 import { MembershipNotFoundError } from '../domain/membership/membership-errors.js';
-import { createPrismaMembershipStore } from '../domain/membership/prisma-membership-store.js';
+import {
+  createPrismaMembershipStore,
+  createPrismaMembershipSubscriptionStore,
+} from '../domain/membership/prisma-membership-store.js';
 import { createPrismaClient, type Database } from '../lib/prisma.js';
 import { hashPassword } from '../lib/password.js';
 
@@ -40,6 +47,7 @@ describe('membership checkout integration (S11-MEM-05)', () => {
 
   async function cleanup() {
     const studentFilter = { student: { user: { email: { startsWith: PREFIX } } } };
+    await database.refund.deleteMany({ where: { payment: studentFilter } });
     await database.payment.deleteMany({ where: studentFilter });
     await database.charge.deleteMany({ where: studentFilter });
     await database.membershipSubscription.deleteMany({ where: studentFilter });
@@ -157,5 +165,114 @@ describe('membership checkout integration (S11-MEM-05)', () => {
     expect((await finance.findChargeById(charge.id))?.status).toBe('OPEN');
     const row = await database.student.findUnique({ where: { id: student.id } });
     expect(row?.accessScope).toBe('MEMBERSHIP_ONLY');
+  });
+
+  it('lapses an ended period to EXPIRED + MEMBERSHIP_ONLY atomically (MEM-05b)', async () => {
+    const { user, student, plan, store, finance, deps } = await seed();
+    const { subscription, charge } = await checkoutMembership(deps, {
+      studentId: student.id,
+      planId: plan.id,
+      actorUserId: user.id,
+    });
+    const payment = await createPayment(finance, {
+      chargeId: charge.id,
+      provider: 'STRIPE',
+      idempotencyKey: `${PREFIX}-pay-lapse`,
+    });
+    await succeedPayment(finance, payment.id);
+    expect(
+      (await database.student.findUnique({ where: { id: student.id } }))
+        ?.accessScope,
+    ).toBe('FULL');
+
+    const ports = {
+      subscriptions: store,
+      setStudentAccessScope: async (
+        studentId: string,
+        accessScope: 'FULL' | 'MEMBERSHIP_ONLY',
+      ) => {
+        await database.student.update({
+          where: { id: studentId },
+          data: { accessScope },
+        });
+      },
+      runAtomically: <T>(
+        work: (tx: {
+          subscriptions: ReturnType<
+            typeof createPrismaMembershipSubscriptionStore
+          >;
+          setStudentAccessScope: (
+            studentId: string,
+            accessScope: 'FULL' | 'MEMBERSHIP_ONLY',
+          ) => Promise<void>;
+        }) => Promise<T>,
+      ) =>
+        database.$transaction((tx) =>
+          work({
+            subscriptions: createPrismaMembershipSubscriptionStore(tx),
+            setStudentAccessScope: async (studentId, accessScope) => {
+              await tx.student.update({
+                where: { id: studentId },
+                data: { accessScope },
+              });
+            },
+          }),
+        ),
+    };
+
+    // In period: untouched.
+    expect(await lapseExpiredMemberships(ports, new Date())).toEqual({
+      lapsed: 0,
+      subscriptionIds: [],
+    });
+
+    const later = new Date(Date.now() + 400 * 24 * 60 * 60 * 1000);
+    const result = await lapseExpiredMemberships(ports, later);
+    expect(result).toEqual({ lapsed: 1, subscriptionIds: [subscription.id] });
+    expect((await store.findSubscriptionById(subscription.id))?.status).toBe(
+      'EXPIRED',
+    );
+    expect(
+      (await database.student.findUnique({ where: { id: student.id } }))
+        ?.accessScope,
+    ).toBe('MEMBERSHIP_ONLY');
+    expect(await lapseExpiredMemberships(ports, later)).toEqual({
+      lapsed: 0,
+      subscriptionIds: [],
+    });
+  });
+
+  it('refunds a membership payment without allocation and reverses access atomically (MEM-05c)', async () => {
+    const { user, student, plan, store, finance, deps } = await seed();
+    const { subscription, charge } = await checkoutMembership(deps, {
+      studentId: student.id,
+      planId: plan.id,
+      actorUserId: user.id,
+    });
+    const payment = await createPayment(finance, {
+      chargeId: charge.id,
+      provider: 'STRIPE',
+      idempotencyKey: `${PREFIX}-pay-refund`,
+    });
+    await succeedPayment(finance, payment.id);
+
+    const result = await confirmTotalRefund(finance, {
+      paymentId: payment.id,
+      reason: 'integration',
+      createdByUserId: user.id,
+    });
+    expect(result.payment.status).toBe('REFUNDED');
+    expect(result.originalAllocation).toBeNull();
+    expect(result.reversalAllocation).toBeNull();
+    expect(
+      await database.revenueAllocation.count({ where: { chargeId: charge.id } }),
+    ).toBe(0);
+    expect((await store.findSubscriptionById(subscription.id))?.status).toBe(
+      'CANCELLED',
+    );
+    expect(
+      (await database.student.findUnique({ where: { id: student.id } }))
+        ?.accessScope,
+    ).toBe('MEMBERSHIP_ONLY');
   });
 });

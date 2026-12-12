@@ -48,7 +48,10 @@ import { createInMemoryPaymentSubmissionStore } from '../domain/finance/in-memor
 import type { InMemoryFinanceStore } from '../domain/finance/in-memory-finance-store.js';
 import type { PaymentProviderCredentials } from '../domain/finance/payment-provider.js';
 import { createInMemoryMembershipStore } from '../domain/membership/in-memory-membership-store.js';
-import { activateSubscriptionOnPaymentSucceeded } from '../domain/membership/membership-checkout.js';
+import {
+  activateSubscriptionOnPaymentSucceeded,
+  revokeSubscriptionOnPaymentRefunded,
+} from '../domain/membership/membership-checkout.js';
 import { createMembershipService } from '../domain/membership/membership-service.js';
 import { createInMemoryNotificationStore } from '../domain/notifications/in-memory-notification-store.js';
 import { createInMemoryEmailTemplateStore } from '../domain/notifications/in-memory-email-template-store.js';
@@ -565,6 +568,17 @@ export async function buildTestApp({
       charge,
     ).then(() => undefined),
   );
+  finance.setMembershipRevoker((charge) =>
+    revokeSubscriptionOnPaymentRefunded(
+      {
+        subscriptions: membershipPlans,
+        setStudentAccessScope: async (studentId, accessScope) => {
+          await studentRegistry.updateAccessScope(studentId, accessScope);
+        },
+      },
+      charge,
+    ).then(() => undefined),
+  );
   const notificationStore = createInMemoryNotificationStore();
   const emailTemplateStore = createInMemoryEmailTemplateStore();
   const storage = createInMemoryObjectStorage();
@@ -757,6 +771,12 @@ export async function buildTestApp({
     membership: {
       authenticate: authOptions,
       membership,
+      lapse: {
+        subscriptions: membershipPlans,
+        setStudentAccessScope: async (studentId, accessScope) => {
+          await studentRegistry.updateAccessScope(studentId, accessScope);
+        },
+      },
     },
     studentMembership: {
       authenticate: authOptions,

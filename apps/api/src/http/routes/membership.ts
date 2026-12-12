@@ -1,11 +1,13 @@
 import {
   createMembershipPlanRequestSchema,
+  lapseExpiredMembershipsResponseSchema,
   membershipCatalogResponseSchema,
   membershipPlanListResponseSchema,
   membershipPlanResponseSchema,
   parseMoneyMinor,
   reorderMembershipPlansRequestSchema,
   updateMembershipPlanRequestSchema,
+  type LapseExpiredMembershipsResponse,
   type MembershipCatalogResponse,
   type MembershipPlanListResponse,
   type MembershipPlanResponse,
@@ -13,6 +15,10 @@ import {
 } from '@academia/shared';
 import { Router } from 'express';
 import { z } from 'zod';
+import {
+  lapseExpiredMemberships,
+  type MembershipLapsePorts,
+} from '../../domain/membership/membership-checkout.js';
 import {
   MembershipConflictError,
   MembershipNotFoundError,
@@ -35,6 +41,9 @@ import {
 export interface MembershipDependencies {
   authenticate: AuthenticateOptions;
   membership: MembershipService;
+  /** Ports for the commercial lapse job (MEM-05b). */
+  lapse: MembershipLapsePorts;
+  now?: () => Date;
 }
 
 const uuidSchema = z.string().uuid();
@@ -81,6 +90,8 @@ function mapMembershipError(error: unknown): never {
 export function createMembershipRouter({
   authenticate: authOptions,
   membership,
+  lapse,
+  now = () => new Date(),
 }: MembershipDependencies): Router {
   const router = Router();
 
@@ -143,6 +154,27 @@ export function createMembershipRouter({
       }
     })().catch(next);
   });
+
+  // MEM-05b: manual/ops trigger for the commercial lapse. Idempotent. A
+  // scheduled job (cron / GitHub Action / platform scheduler) can call this in
+  // production with a SUPER_ADMIN/DIRECTOR session until a native job exists.
+  router.post(
+    '/membership/subscriptions/lapse-expired',
+    authenticate(authOptions),
+    (req, res, next) => {
+      void (async () => {
+        try {
+          assertCanMutate(req.user!);
+          const result = await lapseExpiredMemberships(lapse, now());
+          const body: LapseExpiredMembershipsResponse = result;
+          lapseExpiredMembershipsResponseSchema.parse(body);
+          res.status(200).json(body);
+        } catch (error) {
+          mapMembershipError(error);
+        }
+      })().catch(next);
+    },
+  );
 
   // Registered before `/:id` so "reorder" is never parsed as an id.
   router.patch(

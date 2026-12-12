@@ -1936,7 +1936,10 @@ export function buildOpenApiPaths(): Record<string, Record<string, Operation>> {
         summary: 'Confirm total refund',
         description:
           '`requirePermission(finance, update)`. Total refund only (MVP). ' +
-          'Creates REVERSAL allocation with negative minors.',
+          'Class/enrollment Payments: creates REVERSAL allocation with negative minors. ' +
+          'Membership Payments (charge.subscriptionId): no allocation; the ' +
+          'subscription becomes CANCELLED and Student.accessScope MEMBERSHIP_ONLY ' +
+          'in the same transaction (MEM-05c).',
         operationId: 'createPaymentRefund',
         security: session,
         parameters: [idParam('id', 'Payment id')],
@@ -3258,6 +3261,25 @@ export function buildOpenApiPaths(): Record<string, Record<string, Operation>> {
           '401': error('Unauthenticated'),
           '403': error('Forbidden'),
           '404': error('Not found'),
+        },
+      },
+    },
+
+    '/membership/subscriptions/lapse-expired': {
+      post: {
+        tags: ['Membership'],
+        summary: 'Lapse expired membership subscriptions',
+        description:
+          'SUPER_ADMIN or DIRECTOR only (manual/ops trigger; a scheduled job can call it in production). ACTIVE / PAST_DUE subscriptions with currentPeriodEnd <= now become EXPIRED and their student MEMBERSHIP_ONLY. Idempotent; in-period subscriptions are untouched (MEM-05b).',
+        operationId: 'lapseExpiredMemberships',
+        security: session,
+        responses: {
+          '200': {
+            description: 'Lapsed subscriptions',
+            ...jsonSchema('LapseExpiredMembershipsResponse'),
+          },
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
         },
       },
     },

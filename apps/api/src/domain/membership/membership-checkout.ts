@@ -315,3 +315,124 @@ export async function lapseSubscriptionToMembershipOnly(
   await ports.setStudentAccessScope(subscription.studentId, 'MEMBERSHIP_ONLY');
   return updated;
 }
+
+/**
+ * Called by Finance when a membership Payment is totally refunded (MEM-05c).
+ * No-op when the Charge is not a membership Charge. A live subscription
+ * (ACTIVE / PAST_DUE / PAUSED / PENDING_PAYMENT) becomes `CANCELLED` and the
+ * student returns to the `MEMBERSHIP_ONLY` shell (same as a lapse). Terminal
+ * subscriptions (`CANCELLED` / `EXPIRED`) are left untouched — including the
+ * student scope — so refunding an old Payment never downgrades a student who
+ * has since re-subscribed. Idempotent.
+ */
+export async function revokeSubscriptionOnPaymentRefunded(
+  ports: MembershipActivationPorts,
+  charge: Pick<ChargeRecord, 'id' | 'studentId' | 'subscriptionId'>,
+  now: Date = new Date(),
+): Promise<MembershipSubscriptionRecord | null> {
+  if (!charge.subscriptionId) return null;
+
+  const subscription = await ports.subscriptions.findSubscriptionById(
+    charge.subscriptionId,
+  );
+  if (!subscription || subscription.studentId !== charge.studentId) {
+    throw new FinanceValidationError(
+      'Membership subscription for this Charge was not found.',
+    );
+  }
+  if (subscription.status === 'CANCELLED' || subscription.status === 'EXPIRED') {
+    return subscription;
+  }
+
+  const cancelled = await ports.subscriptions.updateSubscription(
+    subscription.id,
+    {
+      status: 'CANCELLED',
+      cancelledAt: now,
+      pausedAt: null,
+      pausedUntil: null,
+    },
+  );
+  if (!cancelled) {
+    throw new FinanceValidationError('Membership subscription not found.');
+  }
+  await ports.setStudentAccessScope(subscription.studentId, 'MEMBERSHIP_ONLY');
+  return cancelled;
+}
+
+export interface MembershipLapsePorts extends MembershipActivationPorts {
+  subscriptions: Pick<
+    MembershipSubscriptionStore,
+    | 'findSubscriptionById'
+    | 'updateSubscription'
+    | 'listSubscriptionsDueForLapse'
+  >;
+  /**
+   * Optional: runs one lapse (subscription status + student scope) atomically.
+   * Persistent adapters should provide it so a failure can never leave an
+   * EXPIRED subscription whose student still has `FULL` access.
+   */
+  runAtomically?<T>(
+    work: (ports: MembershipActivationPorts) => Promise<T>,
+  ): Promise<T>;
+}
+
+export interface LapseExpiredMembershipsResult {
+  lapsed: number;
+  subscriptionIds: string[];
+}
+
+/**
+ * Automatic commercial lapse (MEM-05b, #66): every ACTIVE / PAST_DUE
+ * subscription whose `currentPeriodEnd <= now` becomes `EXPIRED` and its
+ * student `MEMBERSHIP_ONLY`. Idempotent: lapsed rows are terminal and are no
+ * longer returned by `listSubscriptionsDueForLapse`. A row that changed state
+ * between the listing and the lapse (concurrent run / payment) is skipped.
+ *
+ * Not scheduled yet: exposed via `POST /membership/subscriptions/lapse-expired`
+ * so a future cron / scheduled job can call it.
+ */
+export async function lapseExpiredMemberships(
+  ports: MembershipLapsePorts,
+  now: Date = new Date(),
+): Promise<LapseExpiredMembershipsResult> {
+  const due = await ports.subscriptions.listSubscriptionsDueForLapse(now);
+  const subscriptionIds: string[] = [];
+
+  // Re-reads the row so a renewal payment that landed after the listing wins.
+  const lapseIfStillDue = async (
+    target: MembershipActivationPorts,
+    id: string,
+  ): Promise<boolean> => {
+    const current = await target.subscriptions.findSubscriptionById(id);
+    if (
+      !current ||
+      current.currentPeriodEnd === null ||
+      current.currentPeriodEnd.getTime() > now.getTime()
+    ) {
+      return false;
+    }
+    await lapseSubscriptionToMembershipOnly(target, id, 'EXPIRED');
+    return true;
+  };
+
+  for (const subscription of due) {
+    try {
+      const lapsed = ports.runAtomically
+        ? await ports.runAtomically((tx) =>
+            lapseIfStillDue(tx, subscription.id),
+          )
+        : await lapseIfStillDue(ports, subscription.id);
+      if (lapsed) subscriptionIds.push(subscription.id);
+    } catch (error) {
+      if (
+        error instanceof MembershipConflictError ||
+        error instanceof MembershipValidationError
+      ) {
+        continue;
+      }
+      throw error;
+    }
+  }
+  return { lapsed: subscriptionIds.length, subscriptionIds };
+}

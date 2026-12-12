@@ -3,6 +3,7 @@ import {
   membershipCatalogResponseSchema,
   membershipCheckoutRequestSchema,
   membershipCheckoutResponseSchema,
+  lapseExpiredMembershipsResponseSchema,
   studentMembershipResponseSchema,
   membershipPlanListResponseSchema,
   membershipPlanResponseSchema,
@@ -452,6 +453,9 @@ export const openApiComponents = {
     ),
     MembershipCheckoutResponse: zodToOpenApiSchema(
       membershipCheckoutResponseSchema,
+    ),
+    LapseExpiredMembershipsResponse: zodToOpenApiSchema(
+      lapseExpiredMembershipsResponseSchema,
     ),
     CreateMembershipPlanRequest: zodToOpenApiSchema(
       createMembershipPlanRequestSchema,
