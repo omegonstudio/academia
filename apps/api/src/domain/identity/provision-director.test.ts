@@ -71,6 +71,7 @@ describe('provisionDirector', () => {
       name: 'Ana Directora',
       role: 'DIRECTOR',
     timezone: null,
+    accessScope: 'FULL',
     });
     expect(result.user).not.toHaveProperty('passwordHash');
 

@@ -1,6 +1,4 @@
-import type {
-  StudentLevel,
-} from '@academia/shared';
+import type { AccessScope, StudentLevel } from '@academia/shared';
 import { normalizeEmail } from '../identity/user-repository.js';
 import type { Database } from '../../lib/prisma.js';
 import type { StudentRecord, StudentStore } from './student-service.js';
@@ -12,6 +10,7 @@ function mapRow(row: {
   lastName: string;
   level: string;
   isActive: boolean;
+  accessScope: AccessScope;
   createdAt: Date;
   updatedAt: Date;
   user: { email: string };
@@ -24,6 +23,7 @@ function mapRow(row: {
     lastName: row.lastName,
     level: row.level as StudentLevel,
     isActive: row.isActive,
+    accessScope: row.accessScope,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
@@ -164,6 +164,15 @@ export function createStudentStore(database: Database): StudentStore {
         }
 
         return student;
+      });
+      return mapRow(updated);
+    },
+
+    async updateAccessScope(id, accessScope) {
+      const updated = await database.student.update({
+        where: { id },
+        data: { accessScope },
+        include: studentInclude,
       });
       return mapRow(updated);
     },

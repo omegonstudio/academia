@@ -1,6 +1,9 @@
 /**
- * UI reference data for Academia — Nivel Plata membership plans.
- * Prices are configurable here (not inlined in JSX). No payment wiring yet.
+ * Nivel Plata membership plans — UI model + offline reference data.
+ *
+ * Source of truth is the API catalog (`GET /membership/catalog`, DECISIONS
+ * #65); `MEMBERSHIP_PLANS` below is only the fallback shown when the catalog
+ * cannot be loaded. No payment wiring yet.
  */
 
 export const MEMBERSHIP_PLAN_IDS = ['monthly', 'quarterly', 'annual'] as const;
@@ -9,12 +12,15 @@ export type MembershipPlanId = (typeof MEMBERSHIP_PLAN_IDS)[number];
 
 export type MembershipBillingPeriod = 'month' | 'quarter' | 'year';
 
+export type MembershipCurrency = 'EUR' | 'USD' | 'ARS';
+
 export type MembershipPlan = {
-  id: MembershipPlanId;
+  /** Plan code (`monthly` | `quarterly` | `annual` | admin-defined). */
+  id: string;
   name: string;
-  /** Amount charged each billing cycle (EUR). */
+  /** Amount charged each billing cycle, in major units of `currency`. */
   price: number;
-  currency: 'EUR';
+  currency: MembershipCurrency;
   billingPeriod: MembershipBillingPeriod;
   /** Shown as the primary price when billing is not monthly. */
   monthlyEquivalent?: number;
@@ -96,15 +102,23 @@ export const MEMBERSHIP_PLANS: readonly MembershipPlan[] = [
   },
 ] as const;
 
-const EUR_FORMATTER = new Intl.NumberFormat('es-ES', {
-  style: 'currency',
-  currency: 'EUR',
-  minimumFractionDigits: 0,
-  maximumFractionDigits: 2,
-});
+const FORMATTERS = new Map<MembershipCurrency, Intl.NumberFormat>();
 
-export function formatMembershipPrice(amount: number): string {
-  return EUR_FORMATTER.format(amount);
+export function formatMembershipPrice(
+  amount: number,
+  currency: MembershipCurrency = 'EUR',
+): string {
+  let formatter = FORMATTERS.get(currency);
+  if (!formatter) {
+    formatter = new Intl.NumberFormat('es-ES', {
+      style: 'currency',
+      currency,
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 2,
+    });
+    FORMATTERS.set(currency, formatter);
+  }
+  return formatter.format(amount);
 }
 
 export function membershipBillingLabel(plan: MembershipPlan): string {
@@ -112,9 +126,9 @@ export function membershipBillingLabel(plan: MembershipPlan): string {
     case 'month':
       return 'Facturación mensual';
     case 'quarter':
-      return `${formatMembershipPrice(plan.price)} cada 3 meses`;
+      return `${formatMembershipPrice(plan.price, plan.currency)} cada 3 meses`;
     case 'year':
-      return `${formatMembershipPrice(plan.price)} facturados anualmente`;
+      return `${formatMembershipPrice(plan.price, plan.currency)} facturados anualmente`;
   }
 }
 

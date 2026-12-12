@@ -50,6 +50,7 @@ describe('requirePermission', () => {
           name: null,
           role: 'SUPER_ADMIN',
           timezone: null,
+          accessScope: 'FULL',
         },
       },
     );
@@ -69,6 +70,7 @@ describe('requirePermission', () => {
           name: 'Dir',
           role: 'DIRECTOR',
           timezone: null,
+          accessScope: 'FULL',
         },
       },
     );
@@ -88,6 +90,7 @@ describe('requirePermission', () => {
           name: null,
           role: 'ADMINISTRATIVE',
           timezone: null,
+          accessScope: 'FULL',
         },
       },
     );
@@ -111,6 +114,7 @@ describe('requirePermission', () => {
           name: null,
           role: 'ADMINISTRATIVE',
           timezone: null,
+          accessScope: 'FULL',
         },
       },
     );
@@ -130,6 +134,7 @@ describe('requirePermission', () => {
           name: null,
           role: 'TEACHER',
           timezone: null,
+          accessScope: 'FULL',
         },
       },
     );
@@ -144,6 +149,7 @@ describe('requirePermission', () => {
           name: null,
           role: 'STUDENT',
           timezone: null,
+          accessScope: 'FULL',
         },
       },
     );
@@ -161,6 +167,7 @@ describe('requirePermission', () => {
           name: null,
           role: 'ADMINISTRATIVE',
           timezone: null,
+          accessScope: 'FULL',
         },
         headers: { 'x-permissions': 'students:update' },
         body: { permissions: [{ module: 'students', action: 'update' }] },

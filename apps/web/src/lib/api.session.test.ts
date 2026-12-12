@@ -25,6 +25,7 @@ describe('getSession', () => {
       name: 'Super Admin',
       role: 'SUPER_ADMIN',
       timezone: null,
+      accessScope: 'FULL',
     };
     vi.stubGlobal(
       'fetch',

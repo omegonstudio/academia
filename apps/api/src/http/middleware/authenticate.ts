@@ -3,7 +3,12 @@ import type { RequestHandler } from 'express';
 import type { AuthService } from '../../domain/identity/auth-service.js';
 import type { SessionCodec } from '../../domain/identity/session.js';
 import { parseCookies } from '../../lib/cookies.js';
-import { ForbiddenError, UnauthorizedError } from '../errors.js';
+import {
+  AcademicAccessPausedError,
+  ForbiddenError,
+  UnauthorizedError,
+} from '../errors.js';
+import { isAcademicAccessBlocked } from './access-scope.js';
 
 export interface AuthenticateOptions {
   authService: AuthService;
@@ -16,6 +21,10 @@ export interface AuthenticateOptions {
  *
  * The user is reloaded from the database on every request rather than trusted
  * from the token, so deactivation and role changes apply immediately.
+ *
+ * MEMBERSHIP_ONLY students (commercial lapse, #66) are stopped here for every
+ * route outside the membership/session allowlist, so new academic routes are
+ * blocked by default.
  */
 export function authenticate({
   authService,
@@ -33,6 +42,10 @@ export function authenticate({
 
         const user = await authService.loadActiveUser(claims.userId);
         if (!user) throw new UnauthorizedError('Session is no longer valid.');
+
+        if (isAcademicAccessBlocked(user, `${req.baseUrl}${req.path}`)) {
+          throw new AcademicAccessPausedError();
+        }
 
         req.user = user;
         next();

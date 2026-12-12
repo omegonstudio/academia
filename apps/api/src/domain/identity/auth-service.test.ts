@@ -34,8 +34,70 @@ describe('auth service', () => {
       email: 'directora@academia.test',
       name: 'Directora',
       role: 'DIRECTOR',
-    timezone: null,
+      timezone: null,
+      accessScope: 'FULL',
     });
+  });
+
+  it('derives accessScope: staff always FULL, students use persisted scope, default FULL', async () => {
+    const passwordHash = await hashPassword(PASSWORD);
+    users.seed({
+      id: 'student-default',
+      email: 'default@academia.test',
+      name: null,
+      role: 'STUDENT',
+      isActive: true,
+      passwordHash,
+    });
+    users.seed({
+      id: 'student-lapsed',
+      email: 'lapsed@academia.test',
+      name: null,
+      role: 'STUDENT',
+      isActive: true,
+      passwordHash,
+      accessScope: 'MEMBERSHIP_ONLY',
+    });
+    users.seed({
+      id: 'teacher-stray',
+      email: 'teacher@academia.test',
+      name: null,
+      role: 'TEACHER',
+      isActive: true,
+      passwordHash,
+      accessScope: 'MEMBERSHIP_ONLY',
+    });
+
+    expect(
+      (await service.authenticate('default@academia.test', PASSWORD))
+        ?.accessScope,
+    ).toBe('FULL');
+    expect(
+      (await service.authenticate('lapsed@academia.test', PASSWORD))
+        ?.accessScope,
+    ).toBe('MEMBERSHIP_ONLY');
+    expect((await service.loadActiveUser('student-lapsed'))?.accessScope).toBe(
+      'MEMBERSHIP_ONLY',
+    );
+    expect((await service.loadActiveUser('teacher-stray'))?.accessScope).toBe(
+      'FULL',
+    );
+  });
+
+  it('keeps an inactive MEMBERSHIP_ONLY student unable to log in', async () => {
+    users.seed({
+      id: 'student-banned',
+      email: 'banned@academia.test',
+      name: null,
+      role: 'STUDENT',
+      isActive: false,
+      passwordHash: await hashPassword(PASSWORD),
+      accessScope: 'MEMBERSHIP_ONLY',
+    });
+    await expect(
+      service.authenticate('banned@academia.test', PASSWORD),
+    ).resolves.toBeNull();
+    await expect(service.loadActiveUser('student-banned')).resolves.toBeNull();
   });
 
   it('accepts the email in any casing or with surrounding space', async () => {

@@ -844,51 +844,79 @@ catalogs or rewriting historical contracts.
 - **Separation (see `docs/DECISIONS.md` #59):** Plan (catalog) ≠ Subscription
   (student contract) ≠ Payment (money movement) ≠ Access state.
 
-### Audit snapshot (2026-12-11) — current codebase
+### Audit snapshot (2026-12-11 → extended 2026-12-12, S11-MEM-01)
 - **UI only:** `/dashboard/membership` + `apps/web/src/lib/membership-plans.ts`
-  (hardcoded monthly/quarterly/annual EUR). Local selection; no subscription API.
-- **Nav:** staff shell appends «Membresía» under Academia; Student Hub does **not**
-  yet expose «Mi membresía».
-- **No Prisma models** for MembershipPlan / Subscription / plan price history.
-- **Finance today:** `Charge` / `Payment` / `PaymentSubmission` for courses,
-  groups, class sessions, online courses — price snapshot on Charge (#44). Reuse
-  that freeze pattern for subscription contracts; do **not** overload Enrollment
-  (group seat) as commercial membership.
+  (hardcoded monthly/quarterly/annual EUR floats: 31 / 51.15 / 186). Local
+  selection; no subscription API. Components under
+  `apps/web/src/components/membership/*`.
+- **Nav:** staff shell appends «Membresía» under Academia
+  (`dashboard-shell.tsx`); `STUDENT_LINKS` / `TEACHER_LINKS` do **not** expose
+  membership; any authenticated role can open the URL (no role gate on page).
+- **No Prisma models** for MembershipPlan / Subscription (pre-MEM-02).
+- **Finance:** reuse `Charge` snapshot + `Payment` / `PaymentSubmission` (#44).
+  Do **not** overload Group `Enrollment`. `succeedPayment` today requires a
+  teacher for `RevenueAllocation` — membership Charges must skip teacher
+  allocation (#65).
 - **Auth gap:** `auth-service` rejects `!user.isActive` on login and session
-  reload — inactive students cannot enter a limited membership space today
-  (blocks S11-MEM-04 until explicitly designed).
-- Fase 3a TODO already marked UI-only; Stage 11 is the real domain/API work.
+  reload — resolved by `Student.accessScope` (MEM-04, #66); commercial lapse
+  never uses `User.isActive=false`.
+- **Schema locked:** `docs/DECISIONS.md` #65 (`MembershipPlan`,
+  `MembershipSubscription`, `Charge.subscriptionId`, academy-retained payments).
 
 ### Deliverables (when prioritized)
 - Admin CRUD for plans: create/edit, activate/deactivate, prices, billing
   periods, discounts/savings, benefits, recommended flag, display order, copy.
 - Student «Mi membresía» + limited inactive shell.
 - Checkout → payment confirmation → reactivate access.
-- Price/catalog history without mutating existing subscriptions.
+- Price/catalog history without mutating existing subscriptions (MEM-06 / P2).
 
 ### TODOs
-- [ ] **S11-MEM-01** Audit current membership model vs Finance/Charge/Payment
-      (extend this snapshot; decide schema) — **P0 / first ticket**.
-- [ ] **S11-MEM-02** Admin plans & prices API + Director/SuperAdmin UI — **P1**.
-- [ ] **S11-MEM-03** Student sidebar «Mi membresía» wired to catalog API — **P1**.
-- [ ] **S11-MEM-04** Limited access for inactive students (authz + shell) — **P1**.
+- [x] **S11-MEM-01** Audit membership vs Finance/Charge/Payment + schema
+      decision (#65) — **done 2026-12-12**.
+- [~] **S11-MEM-02** Admin plans & prices API + Director/SuperAdmin UI — **P1**.
+      Implemented 2026-12-12: Prisma `MembershipPlan` + `MembershipSubscription`
+      (+ `Charge.subscriptionId`, unused until MEM-05), migration
+      `20261212010000_membership_plans`, shared `membership.ts`, domain
+      `domain/membership/` (lazy + `db:seed` default plans, create-if-missing),
+      routes `/membership/*`, OpenAPI, web admin panel on `/dashboard/membership`
+      (catalog-fed student cards, static fallback). Prices in minor-unit strings;
+      SUPER_ADMIN+DIRECTOR mutate; ADMINISTRATIVE read-only.
+      **Pending to close:** apply migration on QA/Neon (unpooled) + manual QA;
+      optional create-plan UI (API exists); benefits still a server constant.
+- [x] **S11-MEM-03** Student sidebar «Mi membresía» wired to catalog API —
+      **done 2026-12-12**. `STUDENT_LINKS` → «Mi membresía»; staff Academia →
+      «Membresía»; TEACHER sin nav + mensaje en página; catálogo ya vía API
+      (MEM-02).
+- [~] **S11-MEM-04** Limited access for inactive students (authz + shell) — **P1**.
+      Implemented 2026-12-12 (#66): `Student.accessScope` (`FULL` default |
+      `MEMBERSHIP_ONLY`), migration `20261212120000_student_access_scope`,
+      `SessionUser.accessScope` (server-derived; staff always FULL; no
+      Subscription ≠ lapsed), central guard in `authenticate()` → 403
+      `ACADEMIC_ACCESS_PAUSED` with allowlist (`/auth/*`, `/membership/catalog`,
+      `/students/me/membership*`, `/notifications*`), staff-only
+      `PATCH /students/:id/access-scope` (SUPER_ADMIN + DIRECTOR), web
+      `AccessScopeGate` + limited nav + persistent alert. `User.isActive` unchanged.
+      **Pending to close:** apply migration on QA/Neon (unpooled) + manual QA;
+      MEM-05 must flip scope automatically (lapse → `MEMBERSHIP_ONLY`, Payment
+      `SUCCEEDED` → `FULL`) and add `/students/me/membership*` routes.
 - [ ] **S11-MEM-05** Checkout + reactivation only after payment success — **P1**.
+      Wire `Charge.subscriptionId`; skip teacher `RevenueAllocation`.
 - [ ] **S11-MEM-06** Plan/price change history & frozen contracts — **P2**.
 
-### Acceptance (documentation phase — current)
+### Acceptance
 - [x] Stage 11 recorded in `TODO.md` with ordered tickets; first = S11-MEM-01.
 - [x] Planned routes in `ROUTE-MAP.md`.
 - [x] Architecture decision #59 (Plan / Subscription / Payment / Access).
-- [x] Audit snapshot of current UI-only membership + Finance reuse notes.
-- [ ] No Stage 11 implementation until S11-MEM-01 is explicitly started.
-- [ ] Do not mix with Stage 10 or multi-director scopes (#56).
+- [x] Audit snapshot extended; schema decision #65.
+- [x] S11-MEM-01 closed — implementation may start at S11-MEM-02.
+- [ ] Do not mix with Stage 10 leftovers or multi-director scopes (#56).
 
 ### Dependencies
 - Stage 1 auth/session; Stage 6 Finance (Charge/Payment providers) for checkout.
 - Existing Nivel Plata UI components (reuse visual language; replace hardcoded
   data source).
-- Explicit auth policy change for inactive students (S11-MEM-04) before limited
-  shell can work.
+- Auto flip of `accessScope` on lapse / payment success belongs to S11-MEM-05
+  (#66); the guard + manual PATCH exist since MEM-04.
 
 ## Organizational scopes (multi-director tracks) — PLANNED (docs only)
 

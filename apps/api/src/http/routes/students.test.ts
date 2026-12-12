@@ -111,6 +111,7 @@ describe('POST /users/students', () => {
       name: 'Lucía Estudiante',
       role: 'STUDENT',
     timezone: null,
+    accessScope: 'FULL',
     });
 
     const login = await request(fixture.app).post('/auth/login').send({

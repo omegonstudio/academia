@@ -21,6 +21,7 @@ function createStore(
       lastName: input.lastName,
       level: input.level,
       isActive: input.isActive,
+      accessScope: 'FULL' as const,
       createdAt: new Date('2026-01-01T00:00:00.000Z'),
       updatedAt: new Date('2026-01-01T00:00:00.000Z'),
     })),
@@ -28,6 +29,9 @@ function createStore(
       throw new Error('unused');
     }),
     update: vi.fn(async () => {
+      throw new Error('unused');
+    }),
+    updateAccessScope: vi.fn(async () => {
       throw new Error('unused');
     }),
     softDelete: vi.fn(async () => {

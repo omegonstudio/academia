@@ -71,6 +71,10 @@ import {
   type FinanceDependencies,
 } from './routes/finance.js';
 import {
+  createMembershipRouter,
+  type MembershipDependencies,
+} from './routes/membership.js';
+import {
   createNotificationsRouter,
   type NotificationsDependencies,
 } from './routes/notifications.js';
@@ -114,6 +118,7 @@ export interface AppDependencies {
   onlineCourses: OnlineCoursesDependencies;
   publicOnlineCourses: PublicOnlineCoursesDependencies;
   finance: FinanceDependencies;
+  membership: MembershipDependencies;
   administrativePermissions: AdministrativePermissionsDependencies;
   notifications: NotificationsDependencies;
   emailTemplates: EmailTemplatesDependencies;
@@ -150,6 +155,7 @@ export function createApp({
   onlineCourses,
   publicOnlineCourses,
   finance,
+  membership,
   administrativePermissions,
   notifications,
   emailTemplates,
@@ -205,6 +211,7 @@ export function createApp({
   app.use(createPublicOnlineCoursesRouter(publicOnlineCourses));
   app.use(createOnlineCoursesRouter(onlineCourses));
   app.use(createFinanceRouter(finance));
+  app.use(createMembershipRouter(membership));
   app.use(createAdministrativePermissionsRouter(administrativePermissions));
   app.use(createNotificationsRouter(notifications));
   app.use(createEmailTemplatesRouter(emailTemplates));

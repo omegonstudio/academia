@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { accessScopeSchema } from './auth.js';
 
 /** CEFR-style levels for Spanish academy placement. */
 export const STUDENT_LEVELS = [
@@ -32,6 +33,8 @@ export const studentSchema = z.object({
   lastName: namePartSchema,
   level: studentLevelSchema,
   isActive: z.boolean(),
+  /** Commercial access scope (#66); default FULL. */
+  accessScope: accessScopeSchema,
   createdAt: z.string().datetime(),
   updatedAt: z.string().datetime(),
 });
@@ -84,3 +87,12 @@ export const updateStudentRequestSchema = z
   );
 
 export type UpdateStudentRequest = z.infer<typeof updateStudentRequestSchema>;
+
+/** SUPER_ADMIN / DIRECTOR only: flip a student's commercial access scope (S11-MEM-04). */
+export const updateStudentAccessScopeRequestSchema = z.object({
+  accessScope: accessScopeSchema,
+});
+
+export type UpdateStudentAccessScopeRequest = z.infer<
+  typeof updateStudentAccessScopeRequestSchema
+>;

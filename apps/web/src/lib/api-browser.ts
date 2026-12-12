@@ -10,6 +10,12 @@ import {
   attendanceResponseSchema,
   chargeListResponseSchema,
   chargeResponseSchema,
+  createMembershipPlanRequestSchema,
+  membershipCatalogResponseSchema,
+  membershipPlanListResponseSchema,
+  membershipPlanResponseSchema,
+  reorderMembershipPlansRequestSchema,
+  updateMembershipPlanRequestSchema,
   classNoteListResponseSchema,
   classNoteResponseSchema,
   classSessionCalendarResponseSchema,
@@ -222,6 +228,10 @@ import {
   type UpdateOnlineCourseModuleRequest,
   type UpdateOnlineCourseRequest,
   type UpdateOnlineLessonProgressRequest,
+  type CreateMembershipPlanRequest,
+  type MembershipCatalogResponse,
+  type MembershipPlan,
+  type UpdateMembershipPlanRequest,
   type UpdateOnlineLessonRequest,
   type UpdateStudentRequest,
   type UpdateTeacherRequest,
@@ -3943,6 +3953,160 @@ export async function updateEmailTemplateBrowser(
       message: 'No pudimos conectar con el servidor.',
     };
   }
+}
+
+// —— Membership catalog (S11-MEM-02) ——
+
+function membershipError(status: number, fallback: string): string {
+  if (status === 403) return 'No tenés permiso para administrar planes.';
+  if (status === 409) {
+    return 'Ya existe un plan con ese código o no se puede dejar el catálogo sin planes activos.';
+  }
+  return genericError(status, fallback);
+}
+
+async function membershipRequest<T>(
+  path: string,
+  init: RequestInit | undefined,
+  parse: (json: unknown) => T | null,
+  fallback: string,
+): Promise<BrowserApiResult<T>> {
+  try {
+    const response = await browserFetch(path, init);
+    if (!response.ok) {
+      return {
+        ok: false,
+        status: response.status,
+        message: membershipError(response.status, fallback),
+      };
+    }
+    const data = parse(await response.json());
+    if (data === null) {
+      return {
+        ok: false,
+        status: 500,
+        message: 'Respuesta inválida del servidor.',
+      };
+    }
+    return { ok: true, data };
+  } catch {
+    return {
+      ok: false,
+      status: 503,
+      message: 'No pudimos conectar con el servidor.',
+    };
+  }
+}
+
+function parseMembershipPlanList(json: unknown): MembershipPlan[] | null {
+  const parsed = membershipPlanListResponseSchema.safeParse(json);
+  return parsed.success ? parsed.data.plans : null;
+}
+
+function parseMembershipPlan(json: unknown): MembershipPlan | null {
+  const parsed = membershipPlanResponseSchema.safeParse(json);
+  return parsed.success ? parsed.data.plan : null;
+}
+
+/** Active plans + benefits. Any authenticated role. */
+export function getMembershipCatalogBrowser(): Promise<
+  BrowserApiResult<MembershipCatalogResponse>
+> {
+  return membershipRequest(
+    '/membership/catalog',
+    undefined,
+    (json) => {
+      const parsed = membershipCatalogResponseSchema.safeParse(json);
+      return parsed.success ? parsed.data : null;
+    },
+    'No pudimos cargar los planes.',
+  );
+}
+
+/** All plans incl. inactive. SUPER_ADMIN / DIRECTOR / ADMINISTRATIVE. */
+export function listMembershipPlansBrowser(): Promise<
+  BrowserApiResult<MembershipPlan[]>
+> {
+  return membershipRequest(
+    '/membership/plans',
+    undefined,
+    parseMembershipPlanList,
+    'No pudimos cargar los planes de membresía.',
+  );
+}
+
+export function createMembershipPlanBrowser(
+  body: CreateMembershipPlanRequest,
+): Promise<BrowserApiResult<MembershipPlan>> {
+  const validated = createMembershipPlanRequestSchema.safeParse(body);
+  if (!validated.success) {
+    return Promise.resolve({
+      ok: false,
+      status: 400,
+      message: 'Revisá los datos del plan.',
+    });
+  }
+  return membershipRequest(
+    '/membership/plans',
+    { method: 'POST', body: JSON.stringify(validated.data) },
+    parseMembershipPlan,
+    'No pudimos crear el plan.',
+  );
+}
+
+export function updateMembershipPlanBrowser(
+  id: string,
+  body: UpdateMembershipPlanRequest,
+): Promise<BrowserApiResult<MembershipPlan>> {
+  const validated = updateMembershipPlanRequestSchema.safeParse(body);
+  if (!validated.success) {
+    return Promise.resolve({
+      ok: false,
+      status: 400,
+      message: 'Revisá los datos del plan (nombre, precios y ahorro).',
+    });
+  }
+  return membershipRequest(
+    `/membership/plans/${encodeURIComponent(id)}`,
+    { method: 'PATCH', body: JSON.stringify(validated.data) },
+    parseMembershipPlan,
+    'No pudimos guardar el plan.',
+  );
+}
+
+export function setMembershipPlanActiveBrowser(
+  id: string,
+  active: boolean,
+): Promise<BrowserApiResult<MembershipPlan>> {
+  return membershipRequest(
+    `/membership/plans/${encodeURIComponent(id)}/${active ? 'activate' : 'deactivate'}`,
+    { method: 'POST' },
+    parseMembershipPlan,
+    active
+      ? 'No pudimos activar el plan.'
+      : 'No pudimos desactivar el plan.',
+  );
+}
+
+export function reorderMembershipPlansBrowser(
+  orderedIds: string[],
+): Promise<BrowserApiResult<MembershipPlan[]>> {
+  const validated = reorderMembershipPlansRequestSchema.safeParse({
+    orderedIds,
+  });
+  if (!validated.success) {
+    return Promise.resolve({
+      ok: false,
+      status: 400,
+      message: 'Orden inválido.',
+    });
+  }
+  return membershipRequest(
+    '/membership/plans/reorder',
+    { method: 'PATCH', body: JSON.stringify(validated.data) },
+    parseMembershipPlanList,
+    'No pudimos reordenar los planes.',
+  );
 }
 
 // —— Online courses (async) ——

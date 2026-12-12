@@ -1,5 +1,6 @@
 import {
   createStudentRequestSchema,
+  updateStudentAccessScopeRequestSchema,
   updateStudentRequestSchema,
   type SessionUser,
   type StudentListResponse,
@@ -17,6 +18,7 @@ import {
   StudentNotFoundError,
   StudentValidationError,
   updateStudent,
+  updateStudentAccessScope,
   type StudentStore,
 } from '../../domain/students/student-service.js';
 import type { AccountInvitationService } from '../../domain/identity/account-invitation-service.js';
@@ -186,6 +188,51 @@ export function createStudentRegistryRouter({
           }
 
           const student = await updateStudent(students, id, parsed.data);
+          const body: StudentResponse = { student };
+          res.status(200).json(body);
+        } catch (error) {
+          if (error instanceof StudentNotFoundError) {
+            next(new NotFoundError(error.message));
+            return;
+          }
+          next(error);
+        }
+      })();
+    },
+  );
+
+  /**
+   * Flip commercial access scope (S11-MEM-04, #66). SUPER_ADMIN / DIRECTOR only.
+   * Used for QA now; MEM-05 will flip automatically on lapse / payment.
+   */
+  router.patch(
+    '/students/:id/access-scope',
+    authenticate(authOptions),
+    (req, res, next) => {
+      void (async () => {
+        try {
+          const user = req.user!;
+          if (user.role !== 'SUPER_ADMIN' && user.role !== 'DIRECTOR') {
+            throw new ForbiddenError();
+          }
+          const rawId = req.params['id'];
+          const id = typeof rawId === 'string' ? rawId : rawId?.[0];
+          if (!id) throw new BadRequestError('Student id is required.');
+
+          const parsed = updateStudentAccessScopeRequestSchema.safeParse(
+            req.body,
+          );
+          if (!parsed.success) {
+            throw new BadRequestError(
+              "accessScope must be 'FULL' or 'MEMBERSHIP_ONLY'.",
+            );
+          }
+
+          const student = await updateStudentAccessScope(
+            students,
+            id,
+            parsed.data.accessScope,
+          );
           const body: StudentResponse = { student };
           res.status(200).json(body);
         } catch (error) {

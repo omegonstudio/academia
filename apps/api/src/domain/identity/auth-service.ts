@@ -1,10 +1,22 @@
-import type { SessionUser } from '@academia/shared';
+import type { AccessScope, SessionUser } from '@academia/shared';
 import { hashPassword, verifyPassword } from '../../lib/password.js';
 import type { AuthenticatableUser, UserRepository } from './user-repository.js';
 
 export interface AuthService {
   authenticate(email: string, password: string): Promise<SessionUser | null>;
   loadActiveUser(id: string): Promise<SessionUser | null>;
+}
+
+/**
+ * Non-students are always FULL; students use their persisted scope (default
+ * FULL). A missing Subscription never implies MEMBERSHIP_ONLY (#66).
+ */
+export function deriveAccessScope(user: {
+  role: SessionUser['role'];
+  accessScope?: AccessScope;
+}): AccessScope {
+  if (user.role !== 'STUDENT') return 'FULL';
+  return user.accessScope ?? 'FULL';
 }
 
 function toSessionUser(user: AuthenticatableUser): SessionUser {
@@ -14,6 +26,7 @@ function toSessionUser(user: AuthenticatableUser): SessionUser {
     name: user.name,
     role: user.role,
     timezone: user.timezone ?? null,
+    accessScope: deriveAccessScope(user),
   };
 }
 

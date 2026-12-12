@@ -37,6 +37,7 @@ describe('auth routes', () => {
         name: 'Directora',
         role: 'DIRECTOR',
       timezone: null,
+      accessScope: 'FULL',
       });
 
       const cookie = cookieFrom(response.headers['set-cookie'], SESSION_COOKIE);

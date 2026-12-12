@@ -34,7 +34,7 @@ cableados a API real (Fase 3). Sin DEV bypass. `lib/academy-data.ts` eliminado (
 | ------ | ------------ | ---------------------------------------------------------------------- |
 | `[x]`  | `/login`     | Real `POST /api/auth/login` (credentials include). No DEV bypass. `noindex`. Redirects to `/dashboard` if session exists. |
 | `[x]`  | `/dashboard` | Gated by server `getSession()` → `/login`. Shell identity from `/auth/me`. Hub operativo vía módulos Fase 3. |
-| `[x]`  | `/dashboard/membership` | UI planes Nivel Plata (mensual/trimestral/anual). Selección local; sin pagos ni API de suscripción. |
+| `[x]`  | `/dashboard/membership` | Planes Nivel Plata desde `GET /membership/catalog` (fallback a precios de referencia si falla). Selección local; sin pagos ni suscripción (MEM-05). SUPER_ADMIN/DIRECTOR ven además el panel «Administrar planes» (editar precio/nombre/destacados, activar/desactivar, reordenar); ADMINISTRATIVE lo ve solo lectura. |
 | `[x]`  | `/dashboard/students` | API real `GET/POST /students`. Session gate via layout. |
 | `[x]`  | `/dashboard/students/[id]` | API real `GET/PATCH/DELETE`; teacher via `/students/:id/teacher`. |
 | `[x]`  | `/dashboard/teachers` | API real `GET/POST /teachers` (+ level, availability, academy % override #55). |
@@ -471,7 +471,7 @@ Existing `[x]` session routes unchanged: `POST /auth/login`, `POST /auth/logout`
 
 ## Stage 11 — Membership Management & Student Reactivation — PLANNED
 
-**Status:** roadmap only (`TODO.md` Stage 11). Do not implement until S11-MEM-01.
+**Status:** S11-MEM-01 done; S11-MEM-02 (plans catalog API + admin UI) implemented. MEM-03..06 still planned (`TODO.md` Stage 11).
 **Depends on:** Stage 1 auth, Stage 6 Finance (payments), existing Nivel Plata UI
 (`/dashboard/membership` UI-only today).
 **Boundary:** separate from Stage 10 and from org scopes (#56).
@@ -480,17 +480,25 @@ Private / `noindex`. Catalog must not be a public marketing route.
 
 | Status | Route / API surface | Access intent |
 | --- | --- | --- |
-| `[~]` | `/dashboard/membership` | Exists as UI-only catalog; become student «Mi membresía» + admin-driven data (S11-MEM-02/03) |
-| `[ ]` | Admin membership plans API (CRUD / activate / reorder) | SUPER_ADMIN + DIRECTOR |
-| `[ ]` | Admin membership plans UI | SUPER_ADMIN + DIRECTOR |
-| `[ ]` | Student nav «Mi membresía» | STUDENT (active); inactive STUDENT in limited shell |
-| `[ ]` | Limited inactive-student shell (membership + checkout only) | Inactive STUDENT; no classes/materials |
-| `[ ]` | Membership checkout / subscribe | STUDENT; creates Charge/Payment (or dedicated subscription payment) |
+| `[~]` | `/dashboard/membership` | Catalog API + admin panel (MEM-02); student title/nav «Mi membresía» (MEM-03). Checkout/reactivation still MEM-05. Schema #65. |
+| `[x]` | `GET /membership/catalog` | Any authenticated role; active plans only, sorted, + shared benefits. Prices as minor-unit strings. |
+| `[x]` | `GET /membership/plans`, `GET /membership/plans/:id` | SUPER_ADMIN, DIRECTOR, ADMINISTRATIVE (read-only; incl. inactive). TEACHER/STUDENT → 403. |
+| `[x]` | `POST /membership/plans` | SUPER_ADMIN + DIRECTOR. `code` unique + immutable (UI to create plans: not yet). |
+| `[x]` | `PATCH /membership/plans/:id` | SUPER_ADMIN + DIRECTOR. Edits name/price/currency/equivalent/savings/highlights/recommended; never mutates subscriptions or charges. |
+| `[x]` | `POST /membership/plans/:id/activate` · `/deactivate` | SUPER_ADMIN + DIRECTOR. Idempotent; last active plan cannot be deactivated (409). |
+| `[x]` | `PATCH /membership/plans/reorder` | SUPER_ADMIN + DIRECTOR. Body `{ orderedIds }` must list every plan once. |
+| `[x]` | Admin membership plans UI (`/dashboard/membership` panel) | SUPER_ADMIN + DIRECTOR edit; ADMINISTRATIVE read-only (S11-MEM-02) |
+| `[x]` | Student nav «Mi membresía» | STUDENT → `/dashboard/membership` (MEM-03); MEMBERSHIP_ONLY students only see «Mi membresía» + «Configuración» (MEM-04) |
+| `[~]` | Limited inactive-student shell (membership + checkout only) | `Student.accessScope=MEMBERSHIP_ONLY` (#66). Web `AccessScopeGate` redirects every `/dashboard/**` except `/dashboard/membership` and `/dashboard/settings`. Scope is flipped manually until MEM-05 automates lapse/reactivation. |
+| `[x]` | API guard for `MEMBERSHIP_ONLY` students | `authenticate()` → 403 `ACADEMIC_ACCESS_PAUSED` outside allowlist: `/auth/*`, `GET /membership/catalog`, `/students/me/membership*` (stub for MEM-05), `/notifications*`. Staff always FULL. |
+| `[x]` | `PATCH /students/:id/access-scope` | SUPER_ADMIN + DIRECTOR only. Body `{ accessScope: 'FULL' \| 'MEMBERSHIP_ONLY' }`; does not touch `User.isActive`. QA/support until MEM-05. |
+| `[ ]` | `/students/me/membership*` (subscription + checkout) | STUDENT incl. MEMBERSHIP_ONLY; allowlisted in the guard already (MEM-05) |
+| `[ ]` | Membership checkout / subscribe | STUDENT; `Charge.subscriptionId` + Payment; no teacher Allocation (MEM-05) |
 | `[ ]` | Reactivation after payment succeeded | System; access unlock only on confirmed payment |
 | `[ ]` | Plan/price history (read) | SUPER_ADMIN + DIRECTOR |
 
-Today’s staff nav label «Membresía» under Academia remains until Stage 11 renames
-student entry to «Mi membresía» and splits admin vs student surfaces.
+Staff keep «Membresía» under Academia; students use «Mi membresía». TEACHER has
+no membership nav (soft gate on page).
 
 ## Organizational scopes (multi-director tracks) — PLANNED
 

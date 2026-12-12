@@ -31,6 +31,8 @@ import { createMaterialStore } from './domain/materials/material-store.js';
 import { createOnlineCourseStore } from './domain/online-courses/online-course-store.js';
 import { getOrCreateFinanceSettings } from './domain/finance/finance-settings-service.js';
 import { createFinanceStore } from './domain/finance/prisma-finance-store.js';
+import { createPrismaMembershipStore } from './domain/membership/prisma-membership-store.js';
+import { createMembershipService } from './domain/membership/membership-service.js';
 import { createPrismaPaymentSubmissionStore } from './domain/finance/prisma-payment-submission-store.js';
 import { createAccountInvitationService } from './domain/identity/account-invitation-service.js';
 import { registerAfterPaymentSucceeded } from './domain/finance/payment-service.js';
@@ -166,6 +168,9 @@ export async function createRuntimeApp(): Promise<RuntimeApp> {
   const onlineCourses = createOnlineCourseStore(database);
   const finance = createFinanceStore(database);
   const paymentSubmissions = createPrismaPaymentSubmissionStore(database);
+  const membership = createMembershipService(
+    createPrismaMembershipStore(database),
+  );
   const objectStorage = createObjectStorage(env);
   const notificationStore = createNotificationStore(database);
   const emailTemplates = createEmailTemplateStore(database);
@@ -448,6 +453,10 @@ export async function createRuntimeApp(): Promise<RuntimeApp> {
         nodeEnv: env.NODE_ENV,
         forceStubs: env.NODE_ENV === 'test',
       },
+    },
+    membership: {
+      authenticate: authOptions,
+      membership,
     },
     administrativePermissions: {
       authenticate: authOptions,

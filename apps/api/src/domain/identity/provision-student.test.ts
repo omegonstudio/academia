@@ -71,6 +71,7 @@ describe('provisionStudent', () => {
       name: 'Lucía Estudiante',
       role: 'STUDENT',
     timezone: null,
+    accessScope: 'FULL',
     });
 
     const hash = store.hashes.get('estudiante@academia.test');

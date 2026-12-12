@@ -16,6 +16,18 @@ export const loginRequestSchema = z.object({
 export type LoginRequest = z.infer<typeof loginRequestSchema>;
 
 /**
+ * Commercial/academic access scope (S11-MEM-04, DECISIONS #66). Independent of
+ * `User.isActive`: MEMBERSHIP_ONLY students can log in but only reach the
+ * membership + checkout shell. Non-students are always FULL.
+ */
+export const ACCESS_SCOPES = ['FULL', 'MEMBERSHIP_ONLY'] as const;
+export const accessScopeSchema = z.enum(ACCESS_SCOPES);
+export type AccessScope = z.infer<typeof accessScopeSchema>;
+
+/** Stable API error code returned when a MEMBERSHIP_ONLY session hits an academic route. */
+export const ACADEMIC_ACCESS_PAUSED_CODE = 'ACADEMIC_ACCESS_PAUSED';
+
+/**
  * The authenticated identity exposed to clients. This shape is deliberately
  * minimal: it must never carry a password hash, a token or internal metadata.
  */
@@ -26,6 +38,8 @@ export const sessionUserSchema = z.object({
   role: roleSchema,
   /** Persisted IANA preference; null → fall back to academy timezone. */
   timezone: ianaTimeZoneSchema.nullable(),
+  /** Server-derived; never trusted from the client (#66). */
+  accessScope: accessScopeSchema,
 });
 
 export type SessionUser = z.infer<typeof sessionUserSchema>;

@@ -57,3 +57,8 @@ export function useViewerTimezone(): string {
   }
   return value.user.timezone ?? value.academyTimezone;
 }
+
+/** Server-derived commercial access scope (#66). Staff are always FULL. */
+export function useAccessScope(): SessionUser['accessScope'] {
+  return useSessionUser().accessScope;
+}

@@ -1,4 +1,4 @@
-import type { Role } from '@academia/shared';
+import type { AccessScope, Role } from '@academia/shared';
 import {
   canManageAdministrativePermissionsUi,
   canProvisionAdministrativeUi,
@@ -21,8 +21,44 @@ const STUDENT_LINKS: readonly ShellNavLink[] = [
   { label: 'Materiales', href: '/dashboard/student/materials' },
   { label: 'Asistencia', href: '/dashboard/student/attendance' },
   { label: 'Finanzas', href: '/dashboard/student/finance' },
+  { label: 'Mi membresía', href: '/dashboard/membership' },
   { label: 'Configuración', href: '/dashboard/settings' },
 ];
+
+/** Limited shell for commercially lapsed students (S11-MEM-04, #66). */
+const STUDENT_MEMBERSHIP_ONLY_LINKS: readonly ShellNavLink[] = [
+  { label: 'Mi membresía', href: '/dashboard/membership' },
+  { label: 'Configuración', href: '/dashboard/settings' },
+];
+
+/** Where MEMBERSHIP_ONLY students land when they hit a paused route. */
+export const MEMBERSHIP_ONLY_HOME = '/dashboard/membership';
+
+/** Visible copy for the paused-access notice (also announced via role="alert"). */
+export const ACADEMIC_ACCESS_PAUSED_TITLE = 'Acceso académico pausado';
+export const ACADEMIC_ACCESS_PAUSED_MESSAGE =
+  'Tu acceso académico está pausado. Mientras tanto podés ver los planes de membresía y gestionar tu cuenta. Elegí un plan para reactivar tus clases y materiales.';
+
+/** True for a STUDENT session restricted to membership + settings. */
+export function isMembershipOnlyStudent(user: {
+  role: Role;
+  accessScope?: AccessScope;
+}): boolean {
+  return user.role === 'STUDENT' && user.accessScope === 'MEMBERSHIP_ONLY';
+}
+
+/**
+ * Dashboard paths a MEMBERSHIP_ONLY student may render. Everything else
+ * redirects to the membership page. The API enforces the same boundary.
+ */
+export function isMembershipOnlyPathAllowed(pathname: string): boolean {
+  return (
+    pathname === '/dashboard/membership' ||
+    pathname.startsWith('/dashboard/membership/') ||
+    pathname === '/dashboard/settings' ||
+    pathname.startsWith('/dashboard/settings/')
+  );
+}
 
 const TEACHER_LINKS: readonly ShellNavLink[] = [
   { label: 'Inicio', href: '/dashboard/teacher' },
@@ -42,6 +78,7 @@ const ACADEMIA_LINKS: readonly ShellNavLink[] = [
   { label: 'Cursos', href: '/dashboard/courses' },
   { label: 'Cursos online', href: '/dashboard/online-courses' },
   { label: 'Grupos', href: '/dashboard/groups' },
+  { label: 'Membresía', href: '/dashboard/membership' },
 ];
 
 const CLASS_LINKS: readonly ShellNavLink[] = [
@@ -58,9 +95,20 @@ const FINANCE_LINKS: readonly ShellNavLink[] = [
  * STUDENT gets a self-scoped hub; other roles keep operational nav.
  * API remains the authority for authorization.
  */
-export function dashboardNavSections(role: Role): ShellNavSection[] {
+export function dashboardNavSections(
+  role: Role,
+  accessScope: AccessScope = 'FULL',
+): ShellNavSection[] {
   if (role === 'STUDENT') {
-    return [{ title: 'Mi espacio', links: STUDENT_LINKS }];
+    return [
+      {
+        title: 'Mi espacio',
+        links:
+          accessScope === 'MEMBERSHIP_ONLY'
+            ? STUDENT_MEMBERSHIP_ONLY_LINKS
+            : STUDENT_LINKS,
+      },
+    ];
   }
 
   if (role === 'TEACHER') {

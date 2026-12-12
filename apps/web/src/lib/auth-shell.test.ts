@@ -4,6 +4,9 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   dashboardNavSections,
+  isMembershipOnlyPathAllowed,
+  isMembershipOnlyStudent,
+  MEMBERSHIP_ONLY_HOME,
   loginErrorMessage,
   sessionDisplayName,
   sessionInitials,
@@ -34,13 +37,44 @@ describe('dashboardNavSections', () => {
       '/dashboard/student/materials',
       '/dashboard/student/attendance',
       '/dashboard/student/finance',
+      '/dashboard/membership',
       '/dashboard/settings',
     ]);
+    expect(
+      dashboardNavSections('STUDENT')
+        .flatMap((section) => section.links)
+        .find((link) => link.href === '/dashboard/membership')?.label,
+    ).toBe('Mi membresía');
     expect(hrefs).not.toContain('/dashboard/finance');
     expect(hrefs).not.toContain('/dashboard/students');
   });
 
-  it('gives TEACHER a self-scoped hub without admin finance links', () => {
+  it('limits MEMBERSHIP_ONLY students to Mi membresía + Configuración', () => {
+    const links = dashboardNavSections('STUDENT', 'MEMBERSHIP_ONLY').flatMap(
+      (section) => section.links,
+    );
+    expect(links.map((link) => link.href)).toEqual([
+      '/dashboard/membership',
+      '/dashboard/settings',
+    ]);
+    expect(links.map((link) => link.label)).toEqual([
+      'Mi membresía',
+      'Configuración',
+    ]);
+  });
+
+  it('keeps the full student hub for FULL scope and ignores scope for staff', () => {
+    expect(
+      dashboardNavSections('STUDENT', 'FULL').flatMap((s) => s.links),
+    ).toHaveLength(8);
+    expect(
+      dashboardNavSections('DIRECTOR', 'MEMBERSHIP_ONLY').flatMap(
+        (s) => s.links,
+      ).length,
+    ).toBe(dashboardNavSections('DIRECTOR').flatMap((s) => s.links).length);
+  });
+
+  it('gives TEACHER a self-scoped hub without admin finance or membership', () => {
     const hrefs = dashboardNavSections('TEACHER')
       .flatMap((section) => section.links)
       .map((link) => link.href);
@@ -55,6 +89,7 @@ describe('dashboardNavSections', () => {
     ]);
     expect(hrefs).not.toContain('/dashboard/finance');
     expect(hrefs).not.toContain('/dashboard/students');
+    expect(hrefs).not.toContain('/dashboard/membership');
   });
 
   it('shows Permisos and Administrativos for SUPER_ADMIN and DIRECTOR', () => {
@@ -68,13 +103,16 @@ describe('dashboardNavSections', () => {
     }
   });
 
-  it('includes Finanzas for staff roles except self-scoped hubs', () => {
+  it('includes Finanzas and Membresía for staff roles except self-scoped hubs', () => {
     for (const role of ROLES) {
       if (role === 'STUDENT' || role === 'TEACHER') continue;
-      const hrefs = dashboardNavSections(role)
-        .flatMap((section) => section.links)
-        .map((link) => link.href);
+      const links = dashboardNavSections(role).flatMap((section) => section.links);
+      const hrefs = links.map((link) => link.href);
       expect(hrefs).toContain('/dashboard/finance');
+      expect(hrefs).toContain('/dashboard/membership');
+      expect(
+        links.find((link) => link.href === '/dashboard/membership')?.label,
+      ).toBe('Membresía');
     }
   });
 
@@ -95,6 +133,36 @@ describe('dashboardNavSections', () => {
       expect(hrefs).not.toContain('/dashboard/administratives');
       expect(hrefs).toContain('/dashboard/settings');
       expect(hrefs).toContain('/dashboard');
+    }
+  });
+});
+
+describe('MEMBERSHIP_ONLY shell guards', () => {
+  it('detects only MEMBERSHIP_ONLY students', () => {
+    expect(
+      isMembershipOnlyStudent({ role: 'STUDENT', accessScope: 'MEMBERSHIP_ONLY' }),
+    ).toBe(true);
+    expect(isMembershipOnlyStudent({ role: 'STUDENT', accessScope: 'FULL' })).toBe(
+      false,
+    );
+    expect(
+      isMembershipOnlyStudent({ role: 'DIRECTOR', accessScope: 'MEMBERSHIP_ONLY' }),
+    ).toBe(false);
+  });
+
+  it('allows membership + settings and redirects everything else', () => {
+    expect(MEMBERSHIP_ONLY_HOME).toBe('/dashboard/membership');
+    expect(isMembershipOnlyPathAllowed('/dashboard/membership')).toBe(true);
+    expect(isMembershipOnlyPathAllowed('/dashboard/settings')).toBe(true);
+    for (const path of [
+      '/dashboard',
+      '/dashboard/student',
+      '/dashboard/student/classes',
+      '/dashboard/student/materials',
+      '/dashboard/student/finance',
+      '/dashboard/membershipx',
+    ]) {
+      expect(isMembershipOnlyPathAllowed(path), path).toBe(false);
     }
   });
 });
