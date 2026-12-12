@@ -907,7 +907,10 @@ catalogs or rewriting historical contracts.
       flight), `succeedPayment` membership branch (no teacher / no
       `RevenueAllocation`; `SucceedPaymentResult.allocation` is `null`), activation
       `FinanceStore.activateMembershipForCharge` **inside the same DB transaction**
-      → subscription `ACTIVE` + `Student.accessScope=FULL`, `ChargeRecord.subscriptionId`
+      → subscription `ACTIVE` + `Student.accessScope=FULL`, `ChargeRecord.subscriptionId`.
+      Migration `20261212130000_charge_membership_commercial_unit` extends
+      `charges_commercial_unit_check` so membership Charges (subscription + period)
+      are valid commercial units.
       + `listCharges({subscriptionId})`, routes `GET /students/me/membership`,
       `POST /students/me/membership/checkout`,
       `POST /students/me/membership/charges/:chargeId/pay` (allowlisted for
