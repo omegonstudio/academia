@@ -471,7 +471,7 @@ Existing `[x]` session routes unchanged: `POST /auth/login`, `POST /auth/logout`
 
 ## Stage 11 — Membership Management & Student Reactivation — PLANNED
 
-**Status:** S11-MEM-01..04 done; S11-MEM-05 (checkout + activation on payment) implemented, pending QA/integration run. MEM-06 + automatic lapse (MEM-05b) still planned (`TODO.md` Stage 11).
+**Status:** S11-MEM-01..04 done; S11-MEM-05 (checkout + activation on payment) implemented, pending QA/integration run. MEM-06 still planned; automatic lapse (MEM-05b) available as manual/ops endpoint (no scheduler yet) (`TODO.md` Stage 11).
 **Depends on:** Stage 1 auth, Stage 6 Finance (payments), existing Nivel Plata UI
 (`/dashboard/membership` UI-only today).
 **Boundary:** separate from Stage 10 and from org scopes (#56).
@@ -489,14 +489,15 @@ Private / `noindex`. Catalog must not be a public marketing route.
 | `[x]` | `PATCH /membership/plans/reorder` | SUPER_ADMIN + DIRECTOR. Body `{ orderedIds }` must list every plan once. |
 | `[x]` | Admin membership plans UI (`/dashboard/membership` panel) | SUPER_ADMIN + DIRECTOR edit; ADMINISTRATIVE read-only (S11-MEM-02) |
 | `[x]` | Student nav «Mi membresía» | STUDENT → `/dashboard/membership` (MEM-03); MEMBERSHIP_ONLY students only see «Mi membresía» + «Configuración» (MEM-04) |
-| `[~]` | Limited inactive-student shell (membership + checkout only) | `Student.accessScope=MEMBERSHIP_ONLY` (#66). Web `AccessScopeGate` redirects every `/dashboard/**` except `/dashboard/membership` and `/dashboard/settings`. Reactivation (→ FULL) is automatic on payment SUCCEEDED (MEM-05); lapse (→ MEMBERSHIP_ONLY) is still manual/staff until MEM-05b. |
+| `[~]` | Limited inactive-student shell (membership + checkout only) | `Student.accessScope=MEMBERSHIP_ONLY` (#66). Web `AccessScopeGate` redirects every `/dashboard/**` except `/dashboard/membership` and `/dashboard/settings`. Reactivation (→ FULL) is automatic on payment SUCCEEDED (MEM-05); lapse (→ MEMBERSHIP_ONLY) runs via `POST /membership/subscriptions/lapse-expired` (MEM-05b; no scheduler yet) or staff PATCH. |
 | `[x]` | API guard for `MEMBERSHIP_ONLY` students | `authenticate()` → 403 `ACADEMIC_ACCESS_PAUSED` outside allowlist: `/auth/*`, `GET /membership/catalog`, `/students/me/membership*` (MEM-05 routes), `/notifications*`. Staff always FULL. |
 | `[x]` | `PATCH /students/:id/access-scope` | SUPER_ADMIN + DIRECTOR only. Body `{ accessScope: 'FULL' \| 'MEMBERSHIP_ONLY' }`; does not touch `User.isActive`. QA/support (payment success flips to FULL automatically since MEM-05). |
 | `[x]` | `GET /students/me/membership` | STUDENT only (incl. MEMBERSHIP_ONLY; TEACHER/staff 403). `{ accessScope, subscription \| null, openCharge \| null }`. |
 | `[x]` | `POST /students/me/membership/checkout` | STUDENT only. Body `{ planId }`. Creates `PENDING_PAYMENT` subscription (frozen price) + OPEN Charge (`subscriptionId`, no teacher). 201 new / 200 idempotent same plan; 409 if ACTIVE/PAUSED/PAST_DUE-other or payment in flight. Never grants access. |
 | `[x]` | `POST /students/me/membership/charges/:chargeId/pay` | STUDENT only; only own membership Charges (else 404). Same provider flow as `/students/me/finance/charges/:chargeId/pay` (blocked for MEMBERSHIP_ONLY), PSP return → `/dashboard/membership?paid=1`. |
 | `[x]` | Reactivation after payment succeeded | System: `succeedPayment` on a membership Charge → subscription `ACTIVE` + `Student.accessScope=FULL` in the same transaction; no RevenueAllocation (MEM-05). |
-| `[ ]` | Automatic lapse / renewal charges | System job; `lapseSubscriptionToMembershipOnly` helper exists (MEM-05b) |
+| `[~]` | `POST /membership/subscriptions/lapse-expired` | SUPER_ADMIN + DIRECTOR only (TEACHER/ADMINISTRATIVE/STUDENT → 403). Ops trigger for the commercial lapse (MEM-05b): ACTIVE/PAST_DUE with `currentPeriodEnd <= now` → `EXPIRED` + `Student.accessScope=MEMBERSHIP_ONLY`; in-period rows untouched. Idempotent; returns `{ lapsed, subscriptionIds }`. A production scheduled job (cron / GitHub Action / platform scheduler) can call it; the scheduler itself is a follow-up. |
+| `[ ]` | Renewal charges / `PAST_DUE` transition | System job (auto-renewal out of scope of MEM-05b) |
 | `[ ]` | Plan/price history (read) | SUPER_ADMIN + DIRECTOR |
 
 Staff keep «Membresía» under Academia; students use «Mi membresía». TEACHER has

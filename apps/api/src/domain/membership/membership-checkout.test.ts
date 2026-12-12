@@ -10,6 +10,7 @@ import {
   addBillingPeriod,
   checkoutMembership,
   getStudentMembershipState,
+  lapseExpiredMemberships,
   lapseSubscriptionToMembershipOnly,
   type MembershipActivationPorts,
 } from './membership-checkout.js';
@@ -390,5 +391,140 @@ describe('lapseSubscriptionToMembershipOnly', () => {
     await expect(
       lapseSubscriptionToMembershipOnly(ctx.ports, subscription.id),
     ).rejects.toBeInstanceOf(MembershipConflictError);
+  });
+});
+
+describe('lapseExpiredMemberships (MEM-05b)', () => {
+  const NOW = new Date('2027-01-15T12:00:00Z');
+
+  async function activeSubscription(
+    ctx: ReturnType<typeof setup>,
+    studentId: string,
+    periodEnd: Date | null,
+    key: string,
+  ) {
+    const monthly = await planByCode(ctx.plans, 'monthly');
+    const result = await checkoutMembership(ctx.deps, {
+      studentId,
+      planId: monthly.id,
+      actorUserId: ACTOR,
+    });
+    const payment = await createPayment(ctx.finance, {
+      chargeId: result.charge.id,
+      provider: 'STRIPE',
+      idempotencyKey: key,
+    });
+    await succeedPayment(ctx.finance, payment.id);
+    await ctx.store.updateSubscription(result.subscription.id, {
+      currentPeriodEnd: periodEnd,
+    });
+    return result.subscription.id;
+  }
+
+  it('lapses only ended periods; in-period ACTIVE rows stay untouched', async () => {
+    const ctx = setup();
+    const expiredId = await activeSubscription(
+      ctx,
+      STUDENT_ID,
+      new Date('2027-01-15T11:59:59Z'),
+      'lapse-batch-1',
+    );
+    const liveId = await activeSubscription(
+      ctx,
+      OTHER_STUDENT_ID,
+      new Date('2027-01-15T12:00:01Z'),
+      'lapse-batch-2',
+    );
+
+    const result = await lapseExpiredMemberships(
+      { ...ctx.ports, subscriptions: ctx.store },
+      NOW,
+    );
+    expect(result).toEqual({ lapsed: 1, subscriptionIds: [expiredId] });
+    expect((await ctx.store.findSubscriptionById(expiredId))?.status).toBe(
+      'EXPIRED',
+    );
+    expect(ctx.scopes.get(STUDENT_ID)).toBe('MEMBERSHIP_ONLY');
+    expect((await ctx.store.findSubscriptionById(liveId))?.status).toBe(
+      'ACTIVE',
+    );
+    expect(ctx.scopes.get(OTHER_STUDENT_ID)).toBe('FULL');
+  });
+
+  it('treats currentPeriodEnd === now as ended and includes PAST_DUE', async () => {
+    const ctx = setup();
+    const id = await activeSubscription(ctx, STUDENT_ID, NOW, 'lapse-edge-1');
+    await ctx.store.updateSubscription(id, { status: 'PAST_DUE' });
+
+    const result = await lapseExpiredMemberships(
+      { ...ctx.ports, subscriptions: ctx.store },
+      NOW,
+    );
+    expect(result.subscriptionIds).toEqual([id]);
+    expect((await ctx.store.findSubscriptionById(id))?.status).toBe('EXPIRED');
+    expect(ctx.scopes.get(STUDENT_ID)).toBe('MEMBERSHIP_ONLY');
+  });
+
+  it('is idempotent and ignores PENDING_PAYMENT, PAUSED and null periods', async () => {
+    const ctx = setup();
+    const expiredId = await activeSubscription(
+      ctx,
+      STUDENT_ID,
+      new Date('2027-01-01T00:00:00Z'),
+      'lapse-idem-1',
+    );
+    const pausedId = await activeSubscription(
+      ctx,
+      OTHER_STUDENT_ID,
+      new Date('2027-01-01T00:00:00Z'),
+      'lapse-idem-2',
+    );
+    await ctx.store.updateSubscription(pausedId, { status: 'PAUSED' });
+    const monthly = await planByCode(ctx.plans, 'monthly');
+    const pending = await checkoutMembership(ctx.deps, {
+      studentId: randomUUID(),
+      planId: monthly.id,
+      actorUserId: ACTOR,
+    });
+
+    const ports = { ...ctx.ports, subscriptions: ctx.store };
+    const first = await lapseExpiredMemberships(ports, NOW);
+    expect(first.subscriptionIds).toEqual([expiredId]);
+    const second = await lapseExpiredMemberships(ports, NOW);
+    expect(second).toEqual({ lapsed: 0, subscriptionIds: [] });
+    expect((await ctx.store.findSubscriptionById(pausedId))?.status).toBe(
+      'PAUSED',
+    );
+    expect(
+      (await ctx.store.findSubscriptionById(pending.subscription.id))?.status,
+    ).toBe('PENDING_PAYMENT');
+  });
+
+  it('skips a subscription renewed after it was listed', async () => {
+    const ctx = setup();
+    const id = await activeSubscription(
+      ctx,
+      STUDENT_ID,
+      new Date('2027-01-01T00:00:00Z'),
+      'lapse-race-1',
+    );
+    const racing = {
+      ...ctx.store,
+      listSubscriptionsDueForLapse: async (at: Date) => {
+        const rows = await ctx.store.listSubscriptionsDueForLapse(at);
+        // A renewal payment lands between the listing and the lapse.
+        await ctx.store.updateSubscription(id, {
+          currentPeriodEnd: new Date('2027-03-01T00:00:00Z'),
+        });
+        return rows;
+      },
+    };
+    const result = await lapseExpiredMemberships(
+      { ...ctx.ports, subscriptions: racing },
+      NOW,
+    );
+    expect(result.lapsed).toBe(0);
+    expect((await ctx.store.findSubscriptionById(id))?.status).toBe('ACTIVE');
+    expect(ctx.scopes.get(STUDENT_ID)).toBe('FULL');
   });
 });

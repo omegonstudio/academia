@@ -921,10 +921,18 @@ catalogs or rewriting historical contracts.
       **Pending to close:** QA validation with real Stripe test checkout + webhook
       (`?paid=1` return), run `membership-checkout.integration.test.ts` against
       Postgres, and the items below.
-      - [ ] **MEM-05b** Automatic lapse (period end / `PAST_DUE` → `EXPIRED` +
-            `MEMBERSHIP_ONLY`) and renewal charges (job/cron) — reuse
-            `lapseSubscriptionToMembershipOnly`. Until then scope flips only on
-            payment (→ FULL) or staff `PATCH /students/:id/access-scope`.
+      - [~] **MEM-05b** Automatic lapse (period end / `PAST_DUE` → `EXPIRED` +
+            `MEMBERSHIP_ONLY`). **Done (2026-12-12):** domain
+            `lapseExpiredMemberships(ports, now)` (reuses
+            `lapseSubscriptionToMembershipOnly`; idempotent, re-checks the period
+            right before lapsing, per-row atomic in Prisma),
+            `listSubscriptionsDueForLapse(now)` in the store (in-memory + Prisma),
+            `POST /membership/subscriptions/lapse-expired` (SUPER_ADMIN + DIRECTOR,
+            manual/ops trigger), domain + HTTP tests (+ Prisma integration case,
+            **needs a DB run in CI/QA**). **Pending:** a real scheduler (cron /
+            GitHub Action / platform job calling the endpoint with a service
+            session, or a native job), `PAST_DUE` transition + renewal charges
+            (auto-renewal), notification to the student on lapse.
       - [ ] **MEM-05c** Refund of a membership Payment: `confirmTotalRefund` requires
             an ORIGINAL allocation, so it returns 400 for membership Payments today.
             Needs a membership refund path (reverse access + 7-day policy copy).
@@ -947,7 +955,8 @@ catalogs or rewriting historical contracts.
 - Existing Nivel Plata UI components (reuse visual language; replace hardcoded
   data source).
 - Flip of `accessScope` on payment success is implemented in S11-MEM-05 (#66);
-  the automatic lapse job is still pending (MEM-05b). Guard + manual PATCH exist
+  the automatic lapse is available as a manual/ops endpoint (MEM-05b); the
+  scheduler is still pending. Guard + manual PATCH exist
   since MEM-04.
 
 ## Organizational scopes (multi-director tracks) — PLANNED (docs only)

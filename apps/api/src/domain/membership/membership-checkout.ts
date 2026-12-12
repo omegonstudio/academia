@@ -315,3 +315,80 @@ export async function lapseSubscriptionToMembershipOnly(
   await ports.setStudentAccessScope(subscription.studentId, 'MEMBERSHIP_ONLY');
   return updated;
 }
+
+export interface MembershipLapsePorts extends MembershipActivationPorts {
+  subscriptions: Pick<
+    MembershipSubscriptionStore,
+    | 'findSubscriptionById'
+    | 'updateSubscription'
+    | 'listSubscriptionsDueForLapse'
+  >;
+  /**
+   * Optional: runs one lapse (subscription status + student scope) atomically.
+   * Persistent adapters should provide it so a failure can never leave an
+   * EXPIRED subscription whose student still has `FULL` access.
+   */
+  runAtomically?<T>(
+    work: (ports: MembershipActivationPorts) => Promise<T>,
+  ): Promise<T>;
+}
+
+export interface LapseExpiredMembershipsResult {
+  lapsed: number;
+  subscriptionIds: string[];
+}
+
+/**
+ * Automatic commercial lapse (MEM-05b, #66): every ACTIVE / PAST_DUE
+ * subscription whose `currentPeriodEnd <= now` becomes `EXPIRED` and its
+ * student `MEMBERSHIP_ONLY`. Idempotent: lapsed rows are terminal and are no
+ * longer returned by `listSubscriptionsDueForLapse`. A row that changed state
+ * between the listing and the lapse (concurrent run / payment) is skipped.
+ *
+ * Not scheduled yet: exposed via `POST /membership/subscriptions/lapse-expired`
+ * so a future cron / scheduled job can call it.
+ */
+export async function lapseExpiredMemberships(
+  ports: MembershipLapsePorts,
+  now: Date = new Date(),
+): Promise<LapseExpiredMembershipsResult> {
+  const due = await ports.subscriptions.listSubscriptionsDueForLapse(now);
+  const subscriptionIds: string[] = [];
+
+  // Re-reads the row so a renewal payment that landed after the listing wins.
+  const lapseIfStillDue = async (
+    target: MembershipActivationPorts,
+    id: string,
+  ): Promise<boolean> => {
+    const current = await target.subscriptions.findSubscriptionById(id);
+    if (
+      !current ||
+      current.currentPeriodEnd === null ||
+      current.currentPeriodEnd.getTime() > now.getTime()
+    ) {
+      return false;
+    }
+    await lapseSubscriptionToMembershipOnly(target, id, 'EXPIRED');
+    return true;
+  };
+
+  for (const subscription of due) {
+    try {
+      const lapsed = ports.runAtomically
+        ? await ports.runAtomically((tx) =>
+            lapseIfStillDue(tx, subscription.id),
+          )
+        : await lapseIfStillDue(ports, subscription.id);
+      if (lapsed) subscriptionIds.push(subscription.id);
+    } catch (error) {
+      if (
+        error instanceof MembershipConflictError ||
+        error instanceof MembershipValidationError
+      ) {
+        continue;
+      }
+      throw error;
+    }
+  }
+  return { lapsed: subscriptionIds.length, subscriptionIds };
+}

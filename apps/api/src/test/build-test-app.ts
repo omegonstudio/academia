@@ -757,6 +757,12 @@ export async function buildTestApp({
     membership: {
       authenticate: authOptions,
       membership,
+      lapse: {
+        subscriptions: membershipPlans,
+        setStudentAccessScope: async (studentId, accessScope) => {
+          await studentRegistry.updateAccessScope(studentId, accessScope);
+        },
+      },
     },
     studentMembership: {
       authenticate: authOptions,

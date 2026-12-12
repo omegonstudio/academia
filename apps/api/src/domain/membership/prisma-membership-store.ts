@@ -114,6 +114,17 @@ export function createPrismaMembershipSubscriptionStore(
       return rows.map(toSubscriptionRecord);
     },
 
+    async listSubscriptionsDueForLapse(now) {
+      const rows = await db.membershipSubscription.findMany({
+        where: {
+          status: { in: ['ACTIVE', 'PAST_DUE'] },
+          currentPeriodEnd: { not: null, lte: now },
+        },
+        orderBy: { currentPeriodEnd: 'asc' },
+      });
+      return rows.map(toSubscriptionRecord);
+    },
+
     async createSubscription(data) {
       try {
         const row = await db.membershipSubscription.create({

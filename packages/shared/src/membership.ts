@@ -230,3 +230,13 @@ export const membershipCheckoutResponseSchema = z.object({
 export type MembershipCheckoutResponse = z.infer<
   typeof membershipCheckoutResponseSchema
 >;
+
+/** POST /membership/subscriptions/lapse-expired (MEM-05b) */
+export const lapseExpiredMembershipsResponseSchema = z.object({
+  lapsed: z.number().int().nonnegative(),
+  subscriptionIds: z.array(z.string().uuid()),
+});
+
+export type LapseExpiredMembershipsResponse = z.infer<
+  typeof lapseExpiredMembershipsResponseSchema
+>;

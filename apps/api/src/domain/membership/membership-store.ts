@@ -48,6 +48,14 @@ export interface MembershipSubscriptionStore {
     studentId: string,
   ): Promise<MembershipSubscriptionRecord[]>;
   /**
+   * ACTIVE / PAST_DUE subscriptions whose `currentPeriodEnd <= now`
+   * (commercial lapse candidates, MEM-05b). PENDING_PAYMENT, PAUSED and
+   * terminal rows never qualify. Oldest period end first.
+   */
+  listSubscriptionsDueForLapse(
+    now: Date,
+  ): Promise<MembershipSubscriptionRecord[]>;
+  /**
    * Throws MembershipConflictError when the student already has another
    * non-terminal subscription (mirrors the partial unique index).
    */

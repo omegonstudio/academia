@@ -3262,6 +3262,25 @@ export function buildOpenApiPaths(): Record<string, Record<string, Operation>> {
       },
     },
 
+    '/membership/subscriptions/lapse-expired': {
+      post: {
+        tags: ['Membership'],
+        summary: 'Lapse expired membership subscriptions',
+        description:
+          'SUPER_ADMIN or DIRECTOR only (manual/ops trigger; a scheduled job can call it in production). ACTIVE / PAST_DUE subscriptions with currentPeriodEnd <= now become EXPIRED and their student MEMBERSHIP_ONLY. Idempotent; in-period subscriptions are untouched (MEM-05b).',
+        operationId: 'lapseExpiredMemberships',
+        security: session,
+        responses: {
+          '200': {
+            description: 'Lapsed subscriptions',
+            ...jsonSchema('LapseExpiredMembershipsResponse'),
+          },
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+        },
+      },
+    },
+
     '/membership/plans/{id}/activate': {
       post: {
         tags: ['Membership'],

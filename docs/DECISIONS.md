@@ -1668,3 +1668,17 @@ lapse/reactivation transitions, checkout, and `/students/me/membership*` routes.
 - Known gaps (TODO MEM-05b/c/d): refunding a membership Payment (needs an ORIGINAL
   allocation today), automatic lapse/renewal job, manual transfer receipts while
   limited, `subscriptionId` in admin Finance DTOs.
+
+### S11-MEM-05b — commercial lapse (#66, 2026-12-12)
+
+- `lapseExpiredMemberships(ports, now)` expires every ACTIVE / PAST_DUE subscription
+  with `currentPeriodEnd <= now` (→ `EXPIRED`, `Student.accessScope=MEMBERSHIP_ONLY`),
+  reusing `lapseSubscriptionToMembershipOnly`. PENDING_PAYMENT, PAUSED and terminal
+  rows never lapse. Idempotent (EXPIRED is terminal); each row re-reads the period
+  right before lapsing so a renewal payment that landed meanwhile wins, and Prisma
+  runs subscription + scope in one transaction per row.
+- Exposed as `POST /membership/subscriptions/lapse-expired` (SUPER_ADMIN +
+  DIRECTOR). There is no scheduler yet: production can call it from a scheduled
+  job (cron / GitHub Action / platform scheduler) using a privileged session; a
+  native job or token-based service auth is a follow-up. The `MEMBERSHIP_ONLY`
+  allowlist and checkout/reactivation flows are unchanged.

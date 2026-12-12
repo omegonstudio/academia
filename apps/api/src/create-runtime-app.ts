@@ -31,7 +31,10 @@ import { createMaterialStore } from './domain/materials/material-store.js';
 import { createOnlineCourseStore } from './domain/online-courses/online-course-store.js';
 import { getOrCreateFinanceSettings } from './domain/finance/finance-settings-service.js';
 import { createFinanceStore } from './domain/finance/prisma-finance-store.js';
-import { createPrismaMembershipStore } from './domain/membership/prisma-membership-store.js';
+import {
+  createPrismaMembershipStore,
+  createPrismaMembershipSubscriptionStore,
+} from './domain/membership/prisma-membership-store.js';
 import { createMembershipService } from './domain/membership/membership-service.js';
 import { createPrismaPaymentSubmissionStore } from './domain/finance/prisma-payment-submission-store.js';
 import { createAccountInvitationService } from './domain/identity/account-invitation-service.js';
@@ -456,6 +459,24 @@ export async function createRuntimeApp(): Promise<RuntimeApp> {
     membership: {
       authenticate: authOptions,
       membership,
+      lapse: {
+        subscriptions: membershipStore,
+        setStudentAccessScope: async (studentId, accessScope) => {
+          await studentProfiles.updateAccessScope(studentId, accessScope);
+        },
+        runAtomically: (work) =>
+          database.$transaction((tx) =>
+            work({
+              subscriptions: createPrismaMembershipSubscriptionStore(tx),
+              setStudentAccessScope: async (studentId, accessScope) => {
+                await tx.student.update({
+                  where: { id: studentId },
+                  data: { accessScope },
+                });
+              },
+            }),
+          ),
+      },
     },
     studentMembership: {
       authenticate: authOptions,
