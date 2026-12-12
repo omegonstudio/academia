@@ -333,7 +333,7 @@ Payment MANUAL still explicit).
 | ------ | ----- | ----- |
 | `[x]` | `GET/PATCH /finance/settings` | PATCH: SUPER_ADMIN/DIRECTOR only |
 | `[x]` | `GET/POST /finance/charges`, `GET /finance/charges/:id` | ownership + finance.*; POST admin backfill (idempotent) |
-| `[x]` | `GET/POST /finance/payments`, succeed MANUAL, refunds | Freeze on SUCCEEDED |
+| `[x]` | `GET/POST /finance/payments`, succeed MANUAL, refunds | Freeze on SUCCEEDED. `POST /finance/payments/:id/refunds` on a membership Payment (MEM-05c): no allocation; subscription → CANCELLED + `accessScope=MEMBERSHIP_ONLY` (7-day policy not enforced) |
 | `[x]` | `GET /finance/allocations` (+ `:id`) | read-only immutable |
 | `[x]` | `GET/POST /finance/settlements`, mark-paid | OPEN → MARKED_PAID |
 | `[x]` | `POST\|GET /finance/webhooks/mercado-pago` | Native MP notification → fetch Payment → validate amount/currency/`external_reference`; `x-signature` required when secret set (always in production); idempotent WebhookEvent |

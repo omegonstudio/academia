@@ -4,6 +4,7 @@ import {
   createPayment,
   succeedPayment,
 } from '../domain/finance/payment-service.js';
+import { confirmTotalRefund } from '../domain/finance/refund-service.js';
 import {
   checkoutMembership,
   lapseExpiredMemberships,
@@ -46,6 +47,7 @@ describe('membership checkout integration (S11-MEM-05)', () => {
 
   async function cleanup() {
     const studentFilter = { student: { user: { email: { startsWith: PREFIX } } } };
+    await database.refund.deleteMany({ where: { payment: studentFilter } });
     await database.payment.deleteMany({ where: studentFilter });
     await database.charge.deleteMany({ where: studentFilter });
     await database.membershipSubscription.deleteMany({ where: studentFilter });
@@ -238,5 +240,39 @@ describe('membership checkout integration (S11-MEM-05)', () => {
       lapsed: 0,
       subscriptionIds: [],
     });
+  });
+
+  it('refunds a membership payment without allocation and reverses access atomically (MEM-05c)', async () => {
+    const { user, student, plan, store, finance, deps } = await seed();
+    const { subscription, charge } = await checkoutMembership(deps, {
+      studentId: student.id,
+      planId: plan.id,
+      actorUserId: user.id,
+    });
+    const payment = await createPayment(finance, {
+      chargeId: charge.id,
+      provider: 'STRIPE',
+      idempotencyKey: `${PREFIX}-pay-refund`,
+    });
+    await succeedPayment(finance, payment.id);
+
+    const result = await confirmTotalRefund(finance, {
+      paymentId: payment.id,
+      reason: 'integration',
+      createdByUserId: user.id,
+    });
+    expect(result.payment.status).toBe('REFUNDED');
+    expect(result.originalAllocation).toBeNull();
+    expect(result.reversalAllocation).toBeNull();
+    expect(
+      await database.revenueAllocation.count({ where: { chargeId: charge.id } }),
+    ).toBe(0);
+    expect((await store.findSubscriptionById(subscription.id))?.status).toBe(
+      'CANCELLED',
+    );
+    expect(
+      (await database.student.findUnique({ where: { id: student.id } }))
+        ?.accessScope,
+    ).toBe('MEMBERSHIP_ONLY');
   });
 });

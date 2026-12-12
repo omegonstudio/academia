@@ -933,9 +933,21 @@ catalogs or rewriting historical contracts.
             GitHub Action / platform job calling the endpoint with a service
             session, or a native job), `PAST_DUE` transition + renewal charges
             (auto-renewal), notification to the student on lapse.
-      - [ ] **MEM-05c** Refund of a membership Payment: `confirmTotalRefund` requires
-            an ORIGINAL allocation, so it returns 400 for membership Payments today.
-            Needs a membership refund path (reverse access + 7-day policy copy).
+      - [~] **MEM-05c** Refund of a membership Payment. **Done (2026-12-12):**
+            `confirmTotalRefund` branches on `charge.subscriptionId`: Refund +
+            Payment → `REFUNDED` with **no** RevenueAllocation (`originalAllocation` /
+            `reversalAllocation` are `null`); in the same transaction
+            `FinanceStore.revokeMembershipForCharge` (→ domain
+            `revokeSubscriptionOnPaymentRefunded`) sets the subscription to
+            `CANCELLED` and `Student.accessScope=MEMBERSHIP_ONLY`; a failure rolls
+            the refund back. Terminal (`CANCELLED`/`EXPIRED`) subscriptions are left
+            untouched so an old refund never downgrades a re-subscribed student.
+            Class/enrollment refunds unchanged (still require ORIGINAL + create
+            REVERSAL). Domain tests + Prisma integration case (**needs a DB run in
+            CI/QA**). **Pending:** enforce the 7-day refund policy (QUARTER/YEAR) —
+            deliberately NOT enforced in the MVP (staff decide), no UI refund
+            button for students; PSP-side refund call (the refund only records the
+            ledger, as for class payments); notify the student.
       - [ ] **MEM-05d** Manual transfer receipts for membership while
             `MEMBERSHIP_ONLY` (`/students/me/finance/submissions` is blocked by the
             guard; staff can approve a MANUAL payment → same activation path).

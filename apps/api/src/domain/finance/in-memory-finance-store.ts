@@ -67,6 +67,10 @@ export interface InMemoryFinanceStore extends FinanceStore {
   setMembershipActivator(
     activator: ((charge: ChargeRecord) => Promise<void>) | null,
   ): void;
+  /** Wires membership refund reversal (subscription + accessScope). */
+  setMembershipRevoker(
+    revoker: ((charge: ChargeRecord) => Promise<void>) | null,
+  ): void;
   setTeacherAcademyPercentageOverride(
     teacherId: string,
     academyPercentage: number | null,
@@ -121,6 +125,8 @@ export function createInMemoryFinanceStore(): InMemoryFinanceStore {
   >();
 
   let membershipActivator: ((charge: ChargeRecord) => Promise<void>) | null =
+    null;
+  let membershipRevoker: ((charge: ChargeRecord) => Promise<void>) | null =
     null;
 
   let depth = 0;
@@ -194,6 +200,19 @@ export function createInMemoryFinanceStore(): InMemoryFinanceStore {
         );
       }
       await membershipActivator(charge);
+    },
+
+    setMembershipRevoker(revoker) {
+      membershipRevoker = revoker;
+    },
+
+    async revokeMembershipForCharge(charge) {
+      if (!membershipRevoker) {
+        throw new FinanceValidationError(
+          'Membership revocation is not configured.',
+        );
+      }
+      await membershipRevoker(charge);
     },
 
     setGroupTeacher(groupId, teacherId) {

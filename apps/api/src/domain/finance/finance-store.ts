@@ -207,6 +207,13 @@ export interface FinanceStore {
    */
   activateMembershipForCharge(charge: ChargeRecord): Promise<void>;
 
+  /**
+   * Reverses membership access for a totally refunded membership Charge:
+   * subscription → CANCELLED, Student.accessScope → MEMBERSHIP_ONLY.
+   * Runs inside the `confirmTotalRefund` transaction (S11-MEM-05c).
+   */
+  revokeMembershipForCharge(charge: ChargeRecord): Promise<void>;
+
   /** Resolve Group.teacherId for an existing charge's commercial context. */
   resolveTeacherIdForCharge(charge: ChargeRecord): Promise<string | null>;
 

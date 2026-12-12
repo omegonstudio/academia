@@ -1665,8 +1665,8 @@ lapse/reactivation transitions, checkout, and `/students/me/membership*` routes.
 - `/students/me/finance/**` stays blocked for `MEMBERSHIP_ONLY`, so payment uses
   `POST /students/me/membership/charges/:chargeId/pay`, restricted to the caller's
   membership Charges; PSP return URLs point to `/dashboard/membership`.
-- Known gaps (TODO MEM-05b/c/d): refunding a membership Payment (needs an ORIGINAL
-  allocation today), automatic lapse/renewal job, manual transfer receipts while
+- Known gaps (TODO MEM-05b/c/d): refunding a membership Payment (done in MEM-05c,
+  see below), automatic lapse/renewal job, manual transfer receipts while
   limited, `subscriptionId` in admin Finance DTOs.
 
 ### S11-MEM-05b — commercial lapse (#66, 2026-12-12)
@@ -1682,3 +1682,20 @@ lapse/reactivation transitions, checkout, and `/students/me/membership*` routes.
   job (cron / GitHub Action / platform scheduler) using a privileged session; a
   native job or token-based service auth is a follow-up. The `MEMBERSHIP_ONLY`
   allowlist and checkout/reactivation flows are unchanged.
+
+### S11-MEM-05c — membership refund (#65 / #66, 2026-12-12)
+
+- `confirmTotalRefund` branches on `charge.subscriptionId`: membership Payments get a
+  Refund and `REFUNDED` status but **no** RevenueAllocation (they never had an
+  ORIGINAL; academy-retained, #65), so no REVERSAL is written. Class/enrollment
+  refunds are unchanged and still require ORIGINAL.
+- Access is reversed inside the same transaction through
+  `FinanceStore.revokeMembershipForCharge` (mirror of `activateMembershipForCharge`):
+  live subscription → `CANCELLED` (`cancelledAt` set) and
+  `Student.accessScope=MEMBERSHIP_ONLY`, the same commercial shell as a lapse; the
+  student can check out again. Terminal subscriptions are a no-op so refunding an
+  old Payment cannot downgrade a student with a newer ACTIVE subscription.
+- The 7-day refund policy shown in the UI is **not** enforced server-side in the MVP:
+  staff (SUPER_ADMIN / DIRECTOR / `finance:update`) decide. The endpoint and its
+  permissions are unchanged. The refund records the ledger only; it does not call
+  the PSP.

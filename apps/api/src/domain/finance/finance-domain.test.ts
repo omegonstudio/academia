@@ -363,11 +363,11 @@ describe('finance domain', () => {
       });
 
       expect(result.payment.status).toBe('REFUNDED');
-      expect(result.originalAllocation.amountMinor).toBe(10000n);
-      expect(result.reversalAllocation.kind).toBe('REVERSAL');
-      expect(result.reversalAllocation.amountMinor).toBe(-10000n);
-      expect(result.reversalAllocation.teacherAmountMinor).toBe(-6000n);
-      expect(result.reversalAllocation.academyAmountMinor).toBe(-4000n);
+      expect(result.originalAllocation?.amountMinor).toBe(10000n);
+      expect(result.reversalAllocation?.kind).toBe('REVERSAL');
+      expect(result.reversalAllocation?.amountMinor).toBe(-10000n);
+      expect(result.reversalAllocation?.teacherAmountMinor).toBe(-6000n);
+      expect(result.reversalAllocation?.academyAmountMinor).toBe(-4000n);
 
       await expect(
         confirmTotalRefund(store, { paymentId: payment.id }),

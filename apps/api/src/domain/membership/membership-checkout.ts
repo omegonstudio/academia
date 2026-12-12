@@ -316,6 +316,50 @@ export async function lapseSubscriptionToMembershipOnly(
   return updated;
 }
 
+/**
+ * Called by Finance when a membership Payment is totally refunded (MEM-05c).
+ * No-op when the Charge is not a membership Charge. A live subscription
+ * (ACTIVE / PAST_DUE / PAUSED / PENDING_PAYMENT) becomes `CANCELLED` and the
+ * student returns to the `MEMBERSHIP_ONLY` shell (same as a lapse). Terminal
+ * subscriptions (`CANCELLED` / `EXPIRED`) are left untouched — including the
+ * student scope — so refunding an old Payment never downgrades a student who
+ * has since re-subscribed. Idempotent.
+ */
+export async function revokeSubscriptionOnPaymentRefunded(
+  ports: MembershipActivationPorts,
+  charge: Pick<ChargeRecord, 'id' | 'studentId' | 'subscriptionId'>,
+  now: Date = new Date(),
+): Promise<MembershipSubscriptionRecord | null> {
+  if (!charge.subscriptionId) return null;
+
+  const subscription = await ports.subscriptions.findSubscriptionById(
+    charge.subscriptionId,
+  );
+  if (!subscription || subscription.studentId !== charge.studentId) {
+    throw new FinanceValidationError(
+      'Membership subscription for this Charge was not found.',
+    );
+  }
+  if (subscription.status === 'CANCELLED' || subscription.status === 'EXPIRED') {
+    return subscription;
+  }
+
+  const cancelled = await ports.subscriptions.updateSubscription(
+    subscription.id,
+    {
+      status: 'CANCELLED',
+      cancelledAt: now,
+      pausedAt: null,
+      pausedUntil: null,
+    },
+  );
+  if (!cancelled) {
+    throw new FinanceValidationError('Membership subscription not found.');
+  }
+  await ports.setStudentAccessScope(subscription.studentId, 'MEMBERSHIP_ONLY');
+  return cancelled;
+}
+
 export interface MembershipLapsePorts extends MembershipActivationPorts {
   subscriptions: Pick<
     MembershipSubscriptionStore,

@@ -1936,7 +1936,10 @@ export function buildOpenApiPaths(): Record<string, Record<string, Operation>> {
         summary: 'Confirm total refund',
         description:
           '`requirePermission(finance, update)`. Total refund only (MVP). ' +
-          'Creates REVERSAL allocation with negative minors.',
+          'Class/enrollment Payments: creates REVERSAL allocation with negative minors. ' +
+          'Membership Payments (charge.subscriptionId): no allocation; the ' +
+          'subscription becomes CANCELLED and Student.accessScope MEMBERSHIP_ONLY ' +
+          'in the same transaction (MEM-05c).',
         operationId: 'createPaymentRefund',
         security: session,
         parameters: [idParam('id', 'Payment id')],
