@@ -23,7 +23,11 @@ import { assertPaymentTransition } from './payment-transitions.js';
 export interface SucceedPaymentResult {
   payment: PaymentRecord;
   charge: ChargeRecord;
-  allocation: RevenueAllocationRecord;
+  /**
+   * ORIGINAL teacher/academy allocation. `null` for membership Charges
+   * (`charge.subscriptionId` set): academy-retained, no teacher (#65).
+   */
+  allocation: RevenueAllocationRecord | null;
 }
 
 type AfterPaymentSucceeded = (
@@ -162,6 +166,10 @@ export async function markPaymentCancelled(
 /**
  * Atomic: Payment → SUCCEEDED + Charge → PAID + ORIGINAL RevenueAllocation.
  * Percentage and teacherId are resolved server-side — never trusted from caller.
+ *
+ * Membership Charges (`subscriptionId` set) skip teacher resolution and the
+ * RevenueAllocation; instead the subscription is activated and
+ * `Student.accessScope` becomes FULL in the same transaction (#65/#66).
  */
 export async function succeedPayment(
   store: FinanceStore,
@@ -224,6 +232,20 @@ export async function succeedPayment(
       );
     }
 
+    if (charge.subscriptionId) {
+      const membershipPayment = await tx.updatePaymentStatus(
+        payment.id,
+        'SUCCEEDED',
+      );
+      const membershipCharge = await tx.updateChargeStatus(charge.id, 'PAID');
+      await tx.activateMembershipForCharge(membershipCharge);
+      return {
+        payment: membershipPayment,
+        charge: membershipCharge,
+        allocation: null,
+      };
+    }
+
     const settings = await requireFinanceSettings(tx);
     const teacherId = await tx.resolveTeacherIdForCharge(charge);
     if (!teacherId) {
@@ -272,11 +294,12 @@ export async function succeedPayment(
       refundId: null,
     });
 
-    return {
+    const withAllocation: SucceedPaymentResult = {
       payment: updatedPayment,
       charge: updatedCharge,
       allocation,
     };
+    return withAllocation;
   });
 
   for (const handler of afterPaymentSucceededHandlers) {

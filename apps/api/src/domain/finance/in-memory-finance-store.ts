@@ -60,6 +60,13 @@ export interface InMemoryFinanceStore extends FinanceStore {
   seedClassSession(context: ClassSessionFinanceContext & { studentId: string }): void;
   seedEnrollment(context: EnrollmentFinanceContext): void;
   setGroupTeacher(groupId: string, teacherId: string | null): void;
+  /**
+   * Wires membership activation (subscription + Student.accessScope live in
+   * other in-memory stores). Production uses the Prisma transaction instead.
+   */
+  setMembershipActivator(
+    activator: ((charge: ChargeRecord) => Promise<void>) | null,
+  ): void;
   setTeacherAcademyPercentageOverride(
     teacherId: string,
     academyPercentage: number | null,
@@ -112,6 +119,9 @@ export function createInMemoryFinanceStore(): InMemoryFinanceStore {
     string,
     { amountMinor: bigint; currency: FinanceCurrency }
   >();
+
+  let membershipActivator: ((charge: ChargeRecord) => Promise<void>) | null =
+    null;
 
   let depth = 0;
   let snapshot: {
@@ -171,6 +181,19 @@ export function createInMemoryFinanceStore(): InMemoryFinanceStore {
           currency: context.courseCurrency,
         });
       }
+    },
+
+    setMembershipActivator(activator) {
+      membershipActivator = activator;
+    },
+
+    async activateMembershipForCharge(charge) {
+      if (!membershipActivator) {
+        throw new FinanceValidationError(
+          'Membership activation is not configured.',
+        );
+      }
+      await membershipActivator(charge);
     },
 
     setGroupTeacher(groupId, teacherId) {
@@ -352,6 +375,12 @@ export function createInMemoryFinanceStore(): InMemoryFinanceStore {
           ) {
             return false;
           }
+          if (
+            filters.subscriptionId &&
+            row.subscriptionId !== filters.subscriptionId
+          ) {
+            return false;
+          }
           if (filters.status && row.status !== filters.status) return false;
           if (filters.currency && row.currency !== filters.currency) {
             return false;
@@ -402,6 +431,7 @@ export function createInMemoryFinanceStore(): InMemoryFinanceStore {
         groupId: input.groupId,
         enrollmentId: input.enrollmentId,
         classSessionId: input.classSessionId,
+        subscriptionId: input.subscriptionId ?? null,
         description: input.description,
         createdByUserId: input.createdByUserId,
         periodStart: input.periodStart,

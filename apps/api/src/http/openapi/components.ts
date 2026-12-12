@@ -1,6 +1,9 @@
 import {
   createMembershipPlanRequestSchema,
   membershipCatalogResponseSchema,
+  membershipCheckoutRequestSchema,
+  membershipCheckoutResponseSchema,
+  studentMembershipResponseSchema,
   membershipPlanListResponseSchema,
   membershipPlanResponseSchema,
   reorderMembershipPlansRequestSchema,
@@ -441,6 +444,15 @@ export const openApiComponents = {
       membershipPlanListResponseSchema,
     ),
     MembershipPlanResponse: zodToOpenApiSchema(membershipPlanResponseSchema),
+    StudentMembershipResponse: zodToOpenApiSchema(
+      studentMembershipResponseSchema,
+    ),
+    MembershipCheckoutRequest: zodToOpenApiSchema(
+      membershipCheckoutRequestSchema,
+    ),
+    MembershipCheckoutResponse: zodToOpenApiSchema(
+      membershipCheckoutResponseSchema,
+    ),
     CreateMembershipPlanRequest: zodToOpenApiSchema(
       createMembershipPlanRequestSchema,
     ),

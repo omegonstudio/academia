@@ -52,6 +52,7 @@ export function parseAmountInputToMinor(raw: string): string | null {
 export function apiPlanToUiPlan(plan: ApiMembershipPlan): MembershipPlan {
   return {
     id: plan.code,
+    planId: plan.id,
     name: plan.name,
     price: minorToMajor(plan.amountMinor),
     currency: plan.currency,

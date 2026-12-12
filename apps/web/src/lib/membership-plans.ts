@@ -17,6 +17,8 @@ export type MembershipCurrency = 'EUR' | 'USD' | 'ARS';
 export type MembershipPlan = {
   /** Plan code (`monthly` | `quarterly` | `annual` | admin-defined). */
   id: string;
+  /** API plan UUID for checkout; absent on offline fallback data. */
+  planId?: string;
   name: string;
   /** Amount charged each billing cycle, in major units of `currency`. */
   price: number;

@@ -47,6 +47,7 @@ describe('membership catalog adapters', () => {
   it('maps an API plan to the UI card model', () => {
     expect(apiPlanToUiPlan(base)).toEqual({
       id: 'quarterly',
+      planId: '00000000-0000-4000-8000-000000000001',
       name: 'Trimestral',
       price: 51.15,
       currency: 'EUR',

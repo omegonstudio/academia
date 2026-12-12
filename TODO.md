@@ -899,8 +899,36 @@ catalogs or rewriting historical contracts.
       **Pending to close:** apply migration on QA/Neon (unpooled) + manual QA;
       MEM-05 must flip scope automatically (lapse → `MEMBERSHIP_ONLY`, Payment
       `SUCCEEDED` → `FULL`) and add `/students/me/membership*` routes.
-- [ ] **S11-MEM-05** Checkout + reactivation only after payment success — **P1**.
+- [~] **S11-MEM-05** Checkout + reactivation only after payment success — **P1**.
       Wire `Charge.subscriptionId`; skip teacher `RevenueAllocation`.
+      **Done (2026-12-12, #65/#66):** `checkoutMembership` (PENDING_PAYMENT
+      subscription with frozen price + OPEN `Charge.subscriptionId`, idempotent for
+      the same plan, plan switch cancels the pending attempt unless a Payment is in
+      flight), `succeedPayment` membership branch (no teacher / no
+      `RevenueAllocation`; `SucceedPaymentResult.allocation` is `null`), activation
+      `FinanceStore.activateMembershipForCharge` **inside the same DB transaction**
+      → subscription `ACTIVE` + `Student.accessScope=FULL`, `ChargeRecord.subscriptionId`
+      + `listCharges({subscriptionId})`, routes `GET /students/me/membership`,
+      `POST /students/me/membership/checkout`,
+      `POST /students/me/membership/charges/:chargeId/pay` (allowlisted for
+      `MEMBERSHIP_ONLY`; the generic `/students/me/finance/**` pay stays blocked),
+      `/dashboard/membership` student panel (Contratar / Reactivar / Continuar pago),
+      domain helper `lapseSubscriptionToMembershipOnly` (no cron yet), tests
+      (domain, HTTP, Prisma integration file — **needs a DB run in CI/QA**).
+      **Pending to close:** QA validation with real Stripe test checkout + webhook
+      (`?paid=1` return), run `membership-checkout.integration.test.ts` against
+      Postgres, and the items below.
+      - [ ] **MEM-05b** Automatic lapse (period end / `PAST_DUE` → `EXPIRED` +
+            `MEMBERSHIP_ONLY`) and renewal charges (job/cron) — reuse
+            `lapseSubscriptionToMembershipOnly`. Until then scope flips only on
+            payment (→ FULL) or staff `PATCH /students/:id/access-scope`.
+      - [ ] **MEM-05c** Refund of a membership Payment: `confirmTotalRefund` requires
+            an ORIGINAL allocation, so it returns 400 for membership Payments today.
+            Needs a membership refund path (reverse access + 7-day policy copy).
+      - [ ] **MEM-05d** Manual transfer receipts for membership while
+            `MEMBERSHIP_ONLY` (`/students/me/finance/submissions` is blocked by the
+            guard; staff can approve a MANUAL payment → same activation path).
+      - [ ] Admin Finance DTOs do not expose `subscriptionId` yet.
 - [ ] **S11-MEM-06** Plan/price change history & frozen contracts — **P2**.
 
 ### Acceptance
@@ -915,8 +943,9 @@ catalogs or rewriting historical contracts.
 - Stage 1 auth/session; Stage 6 Finance (Charge/Payment providers) for checkout.
 - Existing Nivel Plata UI components (reuse visual language; replace hardcoded
   data source).
-- Auto flip of `accessScope` on lapse / payment success belongs to S11-MEM-05
-  (#66); the guard + manual PATCH exist since MEM-04.
+- Flip of `accessScope` on payment success is implemented in S11-MEM-05 (#66);
+  the automatic lapse job is still pending (MEM-05b). Guard + manual PATCH exist
+  since MEM-04.
 
 ## Organizational scopes (multi-director tracks) — PLANNED (docs only)
 

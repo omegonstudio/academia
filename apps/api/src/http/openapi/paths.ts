@@ -3082,6 +3082,79 @@ export function buildOpenApiPaths(): Record<string, Record<string, Operation>> {
       },
     },
 
+    '/students/me/membership': {
+      get: {
+        tags: ['Membership', 'StudentHub'],
+        summary: 'My membership state',
+        description:
+          'Session STUDENT only (incl. MEMBERSHIP_ONLY, allowlisted). Returns the server-derived `accessScope`, the current subscription (open one, or the last activated) and its OPEN charge. Teachers/staff → 403.',
+        operationId: 'getMyMembership',
+        security: session,
+        responses: {
+          '200': {
+            description: 'Membership state',
+            ...jsonSchema('StudentMembershipResponse'),
+          },
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Student profile not found'),
+        },
+      },
+    },
+
+    '/students/me/membership/checkout': {
+      post: {
+        tags: ['Membership', 'StudentHub'],
+        summary: 'Start membership checkout',
+        description:
+          'Session STUDENT only (incl. MEMBERSHIP_ONLY). Creates a PENDING_PAYMENT subscription with the plan price frozen plus an OPEN Charge (no teacher, no RevenueAllocation). Idempotent for the same plan while pending (200 with the same contract). Switching plan cancels the pending attempt unless a payment is in flight (409). Never grants access: only a SUCCEEDED Payment activates the subscription and sets `accessScope=FULL`.',
+        operationId: 'checkoutMyMembership',
+        security: session,
+        requestBody: {
+          required: true,
+          ...jsonSchema('MembershipCheckoutRequest'),
+        },
+        responses: {
+          '200': {
+            description: 'Existing pending contract returned (idempotent)',
+            ...jsonSchema('MembershipCheckoutResponse'),
+          },
+          '201': {
+            description: 'Subscription + OPEN charge created',
+            ...jsonSchema('MembershipCheckoutResponse'),
+          },
+          '400': error('Invalid body or inactive plan'),
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Plan or student not found'),
+          '409': error('Open subscription / payment in progress'),
+        },
+      },
+    },
+
+    '/students/me/membership/charges/{chargeId}/pay': {
+      post: {
+        tags: ['Membership', 'StudentHub'],
+        summary: 'Pay an owned membership charge',
+        description:
+          'Session STUDENT only (incl. MEMBERSHIP_ONLY). Same provider flow as `/students/me/finance/charges/{chargeId}/pay` but only accepts the caller\'s OPEN membership Charges (`subscriptionId` set); anything else is 404. Creates/returns a PENDING Payment; activation happens on provider confirmation.',
+        operationId: 'payMyMembershipCharge',
+        security: session,
+        parameters: [idParam('chargeId', 'Membership charge id')],
+        responses: {
+          '201': {
+            description: 'PENDING Payment (new or idempotent re-entry)',
+            ...jsonSchema('StudentFinanceCheckoutResponse'),
+          },
+          '400': error('Charge not OPEN or invalid chargeId'),
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Charge not found / not a membership charge'),
+          '409': error('Charge already has a succeeded Payment'),
+        },
+      },
+    },
+
     '/membership/plans': {
       get: {
         tags: ['Membership'],

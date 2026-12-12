@@ -1,5 +1,7 @@
 import { z } from 'zod';
+import { accessScopeSchema } from './auth.js';
 import {
+  chargeStatusSchema,
   financeCurrencySchema,
   nonNegativeMoneyMinorStringSchema,
 } from './finance.js';
@@ -135,4 +137,96 @@ export const reorderMembershipPlansRequestSchema = z.object({
 
 export type ReorderMembershipPlansRequest = z.infer<
   typeof reorderMembershipPlansRequestSchema
+>;
+
+/**
+ * Student membership checkout (S11-MEM-05, DECISIONS #65/#66).
+ *
+ * Selecting a plan never grants academic access: the subscription starts in
+ * PENDING_PAYMENT and only a SUCCEEDED Payment flips it to ACTIVE and the
+ * student to `accessScope=FULL`.
+ */
+
+export const MEMBERSHIP_SUBSCRIPTION_STATUSES = [
+  'PENDING_PAYMENT',
+  'ACTIVE',
+  'PAST_DUE',
+  'PAUSED',
+  'CANCELLED',
+  'EXPIRED',
+] as const;
+export type MembershipSubscriptionStatus =
+  (typeof MEMBERSHIP_SUBSCRIPTION_STATUSES)[number];
+export const membershipSubscriptionStatusSchema = z.enum(
+  MEMBERSHIP_SUBSCRIPTION_STATUSES,
+);
+
+export const studentMembershipSubscriptionSchema = z.object({
+  id: z.string().uuid(),
+  planId: z.string().uuid(),
+  status: membershipSubscriptionStatusSchema,
+  planCode: z.string(),
+  planName: z.string(),
+  billingPeriod: membershipBillingPeriodSchema,
+  amountMinor: nonNegativeMoneyMinorStringSchema,
+  currency: financeCurrencySchema,
+  highlights: z.array(z.string()),
+  benefits: z.array(z.string()),
+  currentPeriodStart: z.string().datetime().nullable(),
+  currentPeriodEnd: z.string().datetime().nullable(),
+  activatedAt: z.string().datetime().nullable(),
+  pausedAt: z.string().datetime().nullable(),
+  pausedUntil: z.string().datetime().nullable(),
+  cancelledAt: z.string().datetime().nullable(),
+  createdAt: z.string().datetime(),
+  updatedAt: z.string().datetime(),
+});
+
+export type StudentMembershipSubscription = z.infer<
+  typeof studentMembershipSubscriptionSchema
+>;
+
+export const studentMembershipChargeSchema = z.object({
+  id: z.string().uuid(),
+  amountMinor: nonNegativeMoneyMinorStringSchema,
+  currency: financeCurrencySchema,
+  status: chargeStatusSchema,
+  description: z.string().nullable(),
+  periodStart: z.string().datetime().nullable(),
+  periodEnd: z.string().datetime().nullable(),
+  createdAt: z.string().datetime(),
+});
+
+export type StudentMembershipCharge = z.infer<
+  typeof studentMembershipChargeSchema
+>;
+
+/** GET /students/me/membership */
+export const studentMembershipResponseSchema = z.object({
+  accessScope: accessScopeSchema,
+  subscription: studentMembershipSubscriptionSchema.nullable(),
+  /** OPEN Charge of the current subscription (payable), if any. */
+  openCharge: studentMembershipChargeSchema.nullable(),
+});
+
+export type StudentMembershipResponse = z.infer<
+  typeof studentMembershipResponseSchema
+>;
+
+/** POST /students/me/membership/checkout */
+export const membershipCheckoutRequestSchema = z
+  .object({ planId: z.string().uuid() })
+  .strict();
+
+export type MembershipCheckoutRequest = z.infer<
+  typeof membershipCheckoutRequestSchema
+>;
+
+export const membershipCheckoutResponseSchema = z.object({
+  subscription: studentMembershipSubscriptionSchema,
+  charge: studentMembershipChargeSchema,
+});
+
+export type MembershipCheckoutResponse = z.infer<
+  typeof membershipCheckoutResponseSchema
 >;
