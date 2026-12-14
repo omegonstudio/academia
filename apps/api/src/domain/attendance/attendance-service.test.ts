@@ -162,6 +162,7 @@ describe('attendance service', () => {
       groupId,
       isActive: false,
       teacherId,
+      auxiliaryTeacherIds: [],
     });
     await expect(
       createAttendance(

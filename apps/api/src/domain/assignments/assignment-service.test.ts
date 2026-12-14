@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import type { StudentLevel, TeacherLevel } from '@academia/shared';
 import { describe, expect, it, vi } from 'vitest';
 import {
   AssignmentNotFoundError,
@@ -7,6 +8,8 @@ import {
   getStudentTeacherAssignment,
   unassignTeacherFromStudent,
   type AssignmentActor,
+  type AssignmentStudent,
+  type AssignmentTeacher,
   type TeacherAssignmentStore,
 } from './assignment-service.js';
 
@@ -14,6 +17,28 @@ const directorActor: AssignmentActor = {
   id: randomUUID(),
   role: 'DIRECTOR',
 };
+
+function studentFixture(
+  overrides: Partial<AssignmentStudent> & Pick<AssignmentStudent, 'id'>,
+): AssignmentStudent {
+  return {
+    userId: overrides.userId ?? randomUUID(),
+    isActive: overrides.isActive ?? true,
+    level: (overrides.level ?? 'A1') as StudentLevel,
+    ...overrides,
+  };
+}
+
+function teacherFixture(
+  overrides: Partial<AssignmentTeacher> & Pick<AssignmentTeacher, 'id'>,
+): AssignmentTeacher {
+  return {
+    userId: overrides.userId ?? randomUUID(),
+    isActive: overrides.isActive ?? true,
+    levels: (overrides.levels ?? ['A1']) as TeacherLevel[],
+    ...overrides,
+  };
+}
 
 function createStore(
   overrides: Partial<TeacherAssignmentStore> = {},
@@ -27,12 +52,22 @@ function createStore(
     findByStudentId: vi.fn(async () => null),
     findStudent: vi.fn(async (id) =>
       id === studentId
-        ? { id: studentId, userId: studentUserId, isActive: true, level: 'A1' }
+        ? studentFixture({
+            id: studentId,
+            userId: studentUserId,
+            isActive: true,
+            level: 'A1',
+          })
         : null,
     ),
     findTeacher: vi.fn(async (id) =>
       id === teacherId
-        ? { id: teacherId, userId: teacherUserId, isActive: true, levels: ['A1'] }
+        ? teacherFixture({
+            id: teacherId,
+            userId: teacherUserId,
+            isActive: true,
+            levels: ['A1'],
+          })
         : null,
     ),
     upsert: vi.fn(async (sid, tid) => ({
@@ -51,18 +86,12 @@ describe('assignTeacherToStudent', () => {
     const studentId = randomUUID();
     const teacherId = randomUUID();
     const store = createStore({
-      findStudent: vi.fn(async () => ({
-        id: studentId,
-        userId: randomUUID(),
-        isActive: true,
-        level: 'A1',
-      })),
-      findTeacher: vi.fn(async () => ({
-        id: teacherId,
-        userId: randomUUID(),
-        isActive: true,
-        levels: ['A1'],
-      })),
+      findStudent: vi.fn(async () =>
+        studentFixture({ id: studentId, isActive: true, level: 'A1' }),
+      ),
+      findTeacher: vi.fn(async () =>
+        teacherFixture({ id: teacherId, isActive: true, levels: ['A1'] }),
+      ),
     });
 
     const assignment = await assignTeacherToStudent(
@@ -95,11 +124,9 @@ describe('assignTeacherToStudent', () => {
   it('rejects inactive student', async () => {
     const studentId = randomUUID();
     const store = createStore({
-      findStudent: vi.fn(async () => ({
-        id: studentId,
-        userId: randomUUID(),
-        isActive: false,
-      })),
+      findStudent: vi.fn(async () =>
+        studentFixture({ id: studentId, isActive: false }),
+      ),
     });
 
     await expect(
@@ -118,11 +145,7 @@ describe('assignTeacherToStudent', () => {
   it('rejects missing teacher', async () => {
     const studentId = randomUUID();
     const store = createStore({
-      findStudent: vi.fn(async () => ({
-        id: studentId,
-        userId: randomUUID(),
-        isActive: true,
-      })),
+      findStudent: vi.fn(async () => studentFixture({ id: studentId })),
       findTeacher: vi.fn(async () => null),
     });
 
@@ -143,16 +166,10 @@ describe('assignTeacherToStudent', () => {
     const studentId = randomUUID();
     const teacherId = randomUUID();
     const store = createStore({
-      findStudent: vi.fn(async () => ({
-        id: studentId,
-        userId: randomUUID(),
-        isActive: true,
-      })),
-      findTeacher: vi.fn(async () => ({
-        id: teacherId,
-        userId: randomUUID(),
-        isActive: false,
-      })),
+      findStudent: vi.fn(async () => studentFixture({ id: studentId })),
+      findTeacher: vi.fn(async () =>
+        teacherFixture({ id: teacherId, isActive: false }),
+      ),
     });
 
     await expect(
@@ -173,16 +190,12 @@ describe('assignTeacherToStudent', () => {
     const teacherId = randomUUID();
     const sharedUserId = randomUUID();
     const store = createStore({
-      findStudent: vi.fn(async () => ({
-        id: studentId,
-        userId: sharedUserId,
-        isActive: true,
-      })),
-      findTeacher: vi.fn(async () => ({
-        id: teacherId,
-        userId: sharedUserId,
-        isActive: true,
-      })),
+      findStudent: vi.fn(async () =>
+        studentFixture({ id: studentId, userId: sharedUserId }),
+      ),
+      findTeacher: vi.fn(async () =>
+        teacherFixture({ id: teacherId, userId: sharedUserId }),
+      ),
     });
 
     await expect(
@@ -203,16 +216,10 @@ describe('assignTeacherToStudent', () => {
     const teacherId = randomUUID();
     const teacherUserId = randomUUID();
     const store = createStore({
-      findStudent: vi.fn(async () => ({
-        id: studentId,
-        userId: randomUUID(),
-        isActive: true,
-      })),
-      findTeacher: vi.fn(async () => ({
-        id: teacherId,
-        userId: teacherUserId,
-        isActive: true,
-      })),
+      findStudent: vi.fn(async () => studentFixture({ id: studentId })),
+      findTeacher: vi.fn(async () =>
+        teacherFixture({ id: teacherId, userId: teacherUserId }),
+      ),
     });
 
     await expect(
@@ -233,18 +240,12 @@ describe('assignTeacherToStudent', () => {
     const studentId = randomUUID();
     const teacherId = randomUUID();
     const store = createStore({
-      findStudent: vi.fn(async () => ({
-        id: studentId,
-        userId: randomUUID(),
-        isActive: true,
-        level: 'A1',
-      })),
-      findTeacher: vi.fn(async () => ({
-        id: teacherId,
-        userId: randomUUID(),
-        isActive: true,
-        levels: ['A1', 'B1'],
-      })),
+      findStudent: vi.fn(async () =>
+        studentFixture({ id: studentId, level: 'A1' }),
+      ),
+      findTeacher: vi.fn(async () =>
+        teacherFixture({ id: teacherId, levels: ['A1', 'B1'] }),
+      ),
     });
 
     const assignment = await assignTeacherToStudent(
@@ -262,18 +263,12 @@ describe('assignTeacherToStudent', () => {
     const studentId = randomUUID();
     const teacherId = randomUUID();
     const store = createStore({
-      findStudent: vi.fn(async () => ({
-        id: studentId,
-        userId: randomUUID(),
-        isActive: true,
-        level: 'A1',
-      })),
-      findTeacher: vi.fn(async () => ({
-        id: teacherId,
-        userId: randomUUID(),
-        isActive: true,
-        levels: ['C1', 'C2'],
-      })),
+      findStudent: vi.fn(async () =>
+        studentFixture({ id: studentId, level: 'A1' }),
+      ),
+      findTeacher: vi.fn(async () =>
+        teacherFixture({ id: teacherId, levels: ['C1', 'C2'] }),
+      ),
     });
 
     await expect(
@@ -296,11 +291,7 @@ describe('getStudentTeacherAssignment', () => {
     const studentId = randomUUID();
     const teacherId = randomUUID();
     const store = createStore({
-      findStudent: vi.fn(async () => ({
-        id: studentId,
-        userId: randomUUID(),
-        isActive: true,
-      })),
+      findStudent: vi.fn(async () => studentFixture({ id: studentId })),
       findByStudentId: vi.fn(async () => ({
         studentId,
         teacherId,
@@ -316,11 +307,7 @@ describe('getStudentTeacherAssignment', () => {
   it('throws when assignment is missing', async () => {
     const studentId = randomUUID();
     const store = createStore({
-      findStudent: vi.fn(async () => ({
-        id: studentId,
-        userId: randomUUID(),
-        isActive: true,
-      })),
+      findStudent: vi.fn(async () => studentFixture({ id: studentId })),
       findByStudentId: vi.fn(async () => null),
     });
 
@@ -334,11 +321,7 @@ describe('unassignTeacherFromStudent', () => {
   it('removes an existing assignment', async () => {
     const studentId = randomUUID();
     const store = createStore({
-      findStudent: vi.fn(async () => ({
-        id: studentId,
-        userId: randomUUID(),
-        isActive: true,
-      })),
+      findStudent: vi.fn(async () => studentFixture({ id: studentId })),
       deleteByStudentId: vi.fn(async () => true),
     });
 
@@ -349,11 +332,7 @@ describe('unassignTeacherFromStudent', () => {
   it('throws when nothing to remove', async () => {
     const studentId = randomUUID();
     const store = createStore({
-      findStudent: vi.fn(async () => ({
-        id: studentId,
-        userId: randomUUID(),
-        isActive: true,
-      })),
+      findStudent: vi.fn(async () => studentFixture({ id: studentId })),
       deleteByStudentId: vi.fn(async () => false),
     });
 
