@@ -212,6 +212,8 @@ export const chargeSchema = z.object({
   groupId: z.string().uuid().nullable(),
   enrollmentId: z.string().uuid().nullable(),
   classSessionId: z.string().uuid().nullable(),
+  /** Nivel Plata membership cycle (#65); null for class/enrollment charges. */
+  subscriptionId: z.string().uuid().nullable(),
   description: z.string().nullable(),
   createdByUserId: z.string().uuid(),
   periodStart: z.string().datetime().nullable(),

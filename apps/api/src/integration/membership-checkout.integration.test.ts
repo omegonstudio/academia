@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createFinanceStore } from '../domain/finance/prisma-finance-store.js';
 import {
@@ -51,6 +52,19 @@ describe('membership checkout integration (S11-MEM-05)', () => {
     await database.payment.deleteMany({ where: studentFilter });
     await database.charge.deleteMany({ where: studentFilter });
     await database.membershipSubscription.deleteMany({ where: studentFilter });
+    // History is append-only (trigger); lift it only for disposable test data.
+    const trigger = '"membership_plan_revisions_no_update_delete"';
+    await database.$transaction([
+      database.$executeRawUnsafe(
+        `ALTER TABLE "membership_plan_revisions" DISABLE TRIGGER ${trigger}`,
+      ),
+      database.membershipPlanRevision.deleteMany({
+        where: { plan: { code: PLAN_CODE } },
+      }),
+      database.$executeRawUnsafe(
+        `ALTER TABLE "membership_plan_revisions" ENABLE TRIGGER ${trigger}`,
+      ),
+    ]);
     await database.membershipPlan.deleteMany({ where: { code: PLAN_CODE } });
     await database.student.deleteMany({
       where: { user: { email: { startsWith: PREFIX } } },
@@ -274,5 +288,42 @@ describe('membership checkout integration (S11-MEM-05)', () => {
       (await database.student.findUnique({ where: { id: student.id } }))
         ?.accessScope,
     ).toBe('MEMBERSHIP_ONLY');
+  });
+
+  it('appends plan history atomically and never rewrites frozen subscriptions (MEM-06)', async () => {
+    const { user, student, plan, store, deps } = await seed();
+    const { subscription } = await checkoutMembership(deps, {
+      studentId: student.id,
+      planId: plan.id,
+      actorUserId: user.id,
+    });
+
+    await store.update(plan.id, { amountMinor: 3500n }, user.id);
+    // Flag-only edit: not a material change.
+    await store.update(plan.id, { isRecommended: true }, user.id);
+    // Failed (unknown plan) update appends nothing.
+    expect(await store.update(randomUUID(), { amountMinor: 1n }, user.id)).toBeNull();
+
+    const history = await store.listRevisions(plan.id);
+    expect(history.map((r) => r.amountMinor)).toEqual([3500n, 3100n]);
+    expect(history[0]).toMatchObject({
+      changedByUserId: user.id,
+      changedByName: 'Membership Student',
+    });
+    expect(history[1]!.changedByUserId).toBeNull();
+
+    const frozen = await store.findSubscriptionById(subscription.id);
+    expect(frozen?.frozenAmountMinor).toBe(3100n);
+
+    // Append-only at the database level.
+    await expect(
+      database.membershipPlanRevision.update({
+        where: { id: history[0]!.id },
+        data: { amountMinor: 1n },
+      }),
+    ).rejects.toThrow();
+    await expect(
+      database.membershipPlanRevision.delete({ where: { id: history[0]!.id } }),
+    ).rejects.toThrow();
   });
 });

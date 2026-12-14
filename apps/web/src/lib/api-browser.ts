@@ -13,7 +13,11 @@ import {
   createMembershipPlanRequestSchema,
   membershipCatalogResponseSchema,
   membershipCheckoutResponseSchema,
+  paymentSubmissionListResponseSchema,
+  paymentSubmissionResponseSchema,
+  receiptUploadResponseSchema,
   studentMembershipResponseSchema,
+  membershipPlanHistoryResponseSchema,
   membershipPlanListResponseSchema,
   membershipPlanResponseSchema,
   reorderMembershipPlansRequestSchema,
@@ -212,6 +216,8 @@ import {
   type StudentAttendanceItem,
   type StudentFinanceCheckoutResponse,
   type MembershipCheckoutResponse,
+  type PaymentSubmission,
+  type CreatePaymentSubmissionRequest as CreateMembershipSubmissionRequest,
   type StudentMembershipResponse,
   type StudentFinanceResponse,
   type StudentOnlineCourseOutline,
@@ -235,6 +241,7 @@ import {
   type CreateMembershipPlanRequest,
   type MembershipCatalogResponse,
   type MembershipPlan,
+  type MembershipPlanRevision,
   type UpdateMembershipPlanRequest,
   type UpdateOnlineLessonRequest,
   type UpdateStudentRequest,
@@ -4012,6 +4019,13 @@ function parseMembershipPlan(json: unknown): MembershipPlan | null {
   return parsed.success ? parsed.data.plan : null;
 }
 
+function parseMembershipPlanHistory(
+  json: unknown,
+): MembershipPlanRevision[] | null {
+  const parsed = membershipPlanHistoryResponseSchema.safeParse(json);
+  return parsed.success ? parsed.data.revisions : null;
+}
+
 /** Active plans + benefits. Any authenticated role. */
 export function getMembershipCatalogBrowser(): Promise<
   BrowserApiResult<MembershipCatalogResponse>
@@ -4036,6 +4050,18 @@ export function listMembershipPlansBrowser(): Promise<
     undefined,
     parseMembershipPlanList,
     'No pudimos cargar los planes de membresía.',
+  );
+}
+
+/** Append-only price/copy history, newest first. SUPER_ADMIN / DIRECTOR. */
+export function listMembershipPlanHistoryBrowser(
+  id: string,
+): Promise<BrowserApiResult<MembershipPlanRevision[]>> {
+  return membershipRequest(
+    `/membership/plans/${encodeURIComponent(id)}/history`,
+    undefined,
+    parseMembershipPlanHistory,
+    'No pudimos cargar el historial de precios.',
   );
 }
 
@@ -5721,6 +5747,7 @@ async function studentMembershipRequest<T>(
   init: RequestInit | undefined,
   parse: (json: unknown) => T | null,
   fallback: string,
+  conflictMessage = 'Ya tenés una membresía en curso o un pago en proceso. Actualizá la página para ver su estado.',
 ): Promise<BrowserApiResult<T>> {
   try {
     const response = await browserFetch(path, init);
@@ -5730,7 +5757,7 @@ async function studentMembershipRequest<T>(
         status: response.status,
         message:
           response.status === 409
-            ? 'Ya tenés una membresía en curso o un pago en proceso. Actualizá la página para ver su estado.'
+            ? conflictMessage
             : genericError(response.status, fallback),
       };
     }
@@ -5794,5 +5821,106 @@ export function payMembershipChargeBrowser(
       return parsed.success ? parsed.data : null;
     },
     'No pudimos iniciar el pago. Intentá de nuevo.',
+  );
+}
+
+// —— Membership transfer receipts (S11-MEM-05d) ——
+// Membership-only mirror of the student finance submissions: the generic
+// `/students/me/finance/**` hub is blocked for MEMBERSHIP_ONLY students.
+
+const MEMBERSHIP_SUBMISSION_CONFLICT =
+  'Este pago ya tiene un comprobante aprobado o el comprobante ya fue adjuntado. Actualizá la página para ver su estado.';
+
+/** Own membership transfer submissions (optionally for one charge). */
+export function listMembershipSubmissionsBrowser(
+  chargeId?: string,
+): Promise<BrowserApiResult<PaymentSubmission[]>> {
+  const qs = chargeId ? `?chargeId=${encodeURIComponent(chargeId)}` : '';
+  return studentMembershipRequest(
+    `/students/me/membership/submissions${qs}`,
+    undefined,
+    (json) => {
+      const parsed = paymentSubmissionListResponseSchema.safeParse(json);
+      return parsed.success ? parsed.data.submissions : null;
+    },
+    'No pudimos cargar tus comprobantes.',
+    MEMBERSHIP_SUBMISSION_CONFLICT,
+  );
+}
+
+/** Reports a transfer for an OPEN membership charge. Grants no access. */
+export function createMembershipSubmissionBrowser(
+  body: CreateMembershipSubmissionRequest,
+): Promise<BrowserApiResult<PaymentSubmission>> {
+  return studentMembershipRequest(
+    '/students/me/membership/submissions',
+    { method: 'POST', body: JSON.stringify(body) },
+    (json) => {
+      const parsed = paymentSubmissionResponseSchema.safeParse(json);
+      return parsed.success ? parsed.data.submission : null;
+    },
+    'No pudimos registrar tu transferencia. Intentá de nuevo.',
+    MEMBERSHIP_SUBMISSION_CONFLICT,
+  );
+}
+
+/**
+ * Attaches the receipt file: presign → PUT to storage → complete.
+ * Resolves `ok` only after the backend verified the stored object.
+ */
+export async function uploadMembershipReceiptBrowser(
+  submissionId: string,
+  file: File,
+): Promise<BrowserApiResult<PaymentSubmission>> {
+  const base = `/students/me/membership/submissions/${encodeURIComponent(submissionId)}/receipt`;
+  const intent = await studentMembershipRequest(
+    `${base}/upload`,
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        mimeType: file.type,
+        sizeBytes: file.size,
+        originalFilename: file.name,
+      }),
+    },
+    (json) => {
+      const parsed = receiptUploadResponseSchema.safeParse(json);
+      return parsed.success ? parsed.data : null;
+    },
+    'No pudimos preparar la subida del comprobante.',
+    MEMBERSHIP_SUBMISSION_CONFLICT,
+  );
+  if (!intent.ok) return intent;
+
+  try {
+    const put = await fetch(intent.data.uploadUrl, {
+      method: 'PUT',
+      headers: { 'Content-Type': file.type },
+      body: file,
+    });
+    if (!put.ok) {
+      return {
+        ok: false,
+        status: put.status,
+        message: 'No pudimos subir el archivo. Intentá de nuevo.',
+      };
+    }
+  } catch {
+    return {
+      ok: false,
+      status: 503,
+      message: 'No pudimos subir el archivo. Revisá tu conexión e intentá de nuevo.',
+    };
+  }
+
+  return studentMembershipRequest(
+    `${base}/complete`,
+    { method: 'POST' },
+    (json) => {
+      const parsed = paymentSubmissionResponseSchema.safeParse(json);
+      return parsed.success ? parsed.data.submission : null;
+    },
+    'No pudimos confirmar el comprobante. Intentá de nuevo.',
+    MEMBERSHIP_SUBMISSION_CONFLICT,
   );
 }

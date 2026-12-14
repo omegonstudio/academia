@@ -1,5 +1,7 @@
 import type {
   MembershipSubscriptionStatus,
+  PaymentSubmission,
+  PaymentSubmissionStatus,
   StudentMembershipResponse,
 } from '@academia/shared'
 
@@ -56,4 +58,53 @@ export function formatMembershipDate(iso: string | null): string | null {
     dateStyle: 'long',
     timeZone: 'UTC',
   }).format(date)
+}
+
+export const SUBMISSION_STATUS_LABELS: Record<PaymentSubmissionStatus, string> = {
+  SUBMITTED: 'Enviado',
+  UNDER_REVIEW: 'En revisión',
+  NEEDS_CORRECTION: 'Requiere corrección',
+  APPROVED: 'Aprobado',
+  REJECTED: 'Rechazado',
+}
+
+export const RECEIPT_ACCEPT = 'application/pdf,image/jpeg,image/png,image/webp'
+export const RECEIPT_MAX_BYTES = 5 * 1024 * 1024
+
+/**
+ * Receipt UI state for the OPEN membership charge, from its submissions:
+ * - `form`: nothing pending (or staff asked for a correction) → transfer form
+ *   that creates a new submission.
+ * - `attach`: a submission exists without file yet → upload the file.
+ * - `review`: file sent, waiting for staff.
+ */
+export type ReceiptPanelMode = 'form' | 'attach' | 'review'
+
+export function receiptPanelMode(
+  submissions: readonly PaymentSubmission[],
+  chargeId: string,
+): { mode: ReceiptPanelMode; submission: PaymentSubmission | null } {
+  const live = submissions
+    .filter((row) => row.chargeId === chargeId && row.status !== 'REJECTED')
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]
+  if (!live) return { mode: 'form', submission: null }
+  if (live.status === 'NEEDS_CORRECTION') {
+    return { mode: 'form', submission: live }
+  }
+  if (live.status === 'SUBMITTED' && !live.hasReceipt) {
+    return { mode: 'attach', submission: live }
+  }
+  return { mode: 'review', submission: live }
+}
+
+/** Client-side pre-check only; the backend re-validates MIME, size and bytes. */
+export function validateReceiptFile(file: File | null): string | null {
+  if (!file) return 'Elegí el archivo del comprobante.'
+  if (!RECEIPT_ACCEPT.split(',').includes(file.type)) {
+    return 'El comprobante debe ser PDF, JPG, PNG o WebP.'
+  }
+  if (file.size > RECEIPT_MAX_BYTES) {
+    return 'El comprobante no puede superar los 5 MB.'
+  }
+  return null
 }

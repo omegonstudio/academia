@@ -125,6 +125,27 @@ describe('checkoutMembership (S11-MEM-05)', () => {
     expect(charge?.amountMinor).toBe(18600n);
   });
 
+  it('logs catalog edits in history without rewriting frozen subscriptions (MEM-06)', async () => {
+    const annual = await planByCode(ctx.plans, 'annual');
+    const result = await checkoutMembership(ctx.deps, {
+      studentId: STUDENT_ID,
+      planId: annual.id,
+      actorUserId: ACTOR,
+    });
+
+    await ctx.plans.update(annual.id, { amountMinor: 99900n }, ACTOR);
+
+    const history = await ctx.plans.listHistory(annual.id);
+    expect(history.map((r) => r.amountMinor)).toEqual([99900n, 18600n]);
+    expect(history[0]!.changedByUserId).toBe(ACTOR);
+
+    const sub = await ctx.store.findSubscriptionById(result.subscription.id);
+    expect(sub?.frozenAmountMinor).toBe(18600n);
+    expect(sub?.frozenPlanName).toBe(result.subscription.frozenPlanName);
+    expect(sub?.frozenHighlights).toEqual(result.subscription.frozenHighlights);
+    expect((await ctx.plans.getById(annual.id)).amountMinor).toBe(99900n);
+  });
+
   it('is idempotent for the same plan while PENDING_PAYMENT', async () => {
     const monthly = await planByCode(ctx.plans, 'monthly');
     const first = await checkoutMembership(ctx.deps, {

@@ -214,3 +214,99 @@ describe('MembershipService', () => {
     ).rejects.toBeInstanceOf(MembershipValidationError);
   });
 });
+
+describe('Plan revision history (S11-MEM-06)', () => {
+  const ACTOR = '11111111-1111-4111-8111-111111111111';
+
+  it('seeds one initial revision per default plan (no actor)', async () => {
+    const { service } = setup();
+    const monthly = (await service.listAll()).find((p) => p.code === 'monthly')!;
+
+    const history = await service.listHistory(monthly.id);
+    expect(history).toHaveLength(1);
+    expect(history[0]).toMatchObject({
+      planId: monthly.id,
+      name: monthly.name,
+      amountMinor: 3100n,
+      currency: 'EUR',
+      billingPeriod: 'MONTH',
+      changedByUserId: null,
+    });
+  });
+
+  it('records the creating actor on a new plan', async () => {
+    const { service } = setup();
+    const plan = await service.create(
+      {
+        code: 'semestral',
+        name: 'Semestral',
+        billingPeriod: 'QUARTER',
+        amountMinor: 9000n,
+      },
+      ACTOR,
+    );
+    const history = await service.listHistory(plan.id);
+    expect(history).toHaveLength(1);
+    expect(history[0]).toMatchObject({
+      amountMinor: 9000n,
+      changedByUserId: ACTOR,
+    });
+  });
+
+  it('appends the NEW snapshot on price/copy changes, newest first', async () => {
+    const { service } = setup();
+    const monthly = (await service.listAll()).find((p) => p.code === 'monthly')!;
+
+    await service.update(monthly.id, { amountMinor: 3300n }, ACTOR);
+    await service.update(
+      monthly.id,
+      { name: 'Mensual Plus', highlights: ['Uno'] },
+      ACTOR,
+    );
+
+    const history = await service.listHistory(monthly.id);
+    expect(history.map((r) => r.amountMinor)).toEqual([3300n, 3300n, 3100n]);
+    expect(history[0]).toMatchObject({
+      name: 'Mensual Plus',
+      highlights: ['Uno'],
+      changedByUserId: ACTOR,
+    });
+    expect(history[1]).toMatchObject({ amountMinor: 3300n });
+    expect(history[2]).toMatchObject({ amountMinor: 3100n, changedByUserId: null });
+  });
+
+  it('does not log no-op, flag-only, activation or reorder edits', async () => {
+    const { service } = setup();
+    const all = await service.listAll();
+    const monthly = all.find((p) => p.code === 'monthly')!;
+
+    await service.update(monthly.id, { amountMinor: monthly.amountMinor }, ACTOR);
+    await service.update(monthly.id, { isRecommended: true }, ACTOR);
+    await service.deactivate(monthly.id);
+    await service.activate(monthly.id);
+    await service.reorder(all.map((p) => p.id).reverse());
+
+    expect(await service.listHistory(monthly.id)).toHaveLength(1);
+  });
+
+  it('failed updates do not append history', async () => {
+    const { service } = setup();
+    const monthly = (await service.listAll()).find((p) => p.code === 'monthly')!;
+    await expect(
+      service.update(monthly.id, { amountMinor: 0n }, ACTOR),
+    ).rejects.toBeInstanceOf(MembershipValidationError);
+    expect(await service.listHistory(monthly.id)).toHaveLength(1);
+  });
+
+  it('is scoped per plan and 404s for unknown plans', async () => {
+    const { service } = setup();
+    const [monthly, quarterly] = await service.listAll();
+    await service.update(monthly!.id, { amountMinor: 3300n }, ACTOR);
+
+    expect(await service.listHistory(monthly!.id)).toHaveLength(2);
+    expect(await service.listHistory(quarterly!.id)).toHaveLength(1);
+    await expect(service.listHistory('missing')).rejects.toBeInstanceOf(
+      MembershipNotFoundError,
+    );
+  });
+});

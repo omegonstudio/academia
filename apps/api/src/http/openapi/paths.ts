@@ -3158,6 +3158,128 @@ export function buildOpenApiPaths(): Record<string, Record<string, Operation>> {
       },
     },
 
+    '/students/me/membership/submissions': {
+      get: {
+        tags: ['Membership', 'StudentHub'],
+        summary: 'List my membership transfer receipts',
+        description:
+          'Session STUDENT only (incl. MEMBERSHIP_ONLY). Mirrors `/students/me/finance/submissions` but only returns submissions whose Charge is one of the caller\'s membership Charges (`subscriptionId` set). Optional `chargeId` filter.',
+        operationId: 'listMyMembershipSubmissions',
+        security: session,
+        parameters: [
+          {
+            name: 'chargeId',
+            in: 'query',
+            required: false,
+            schema: { type: 'string', format: 'uuid' },
+          },
+        ],
+        responses: {
+          '200': {
+            description: 'Own membership submissions',
+            ...jsonSchema('PaymentSubmissionListResponse'),
+          },
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Student profile not found / submissions unavailable'),
+        },
+      },
+      post: {
+        tags: ['Membership', 'StudentHub'],
+        summary: 'Report a membership transfer',
+        description:
+          'Session STUDENT only (incl. MEMBERSHIP_ONLY). Same body and rules as `POST /students/me/finance/submissions` but the Charge must be an owned membership Charge (otherwise 404). Never grants access: only staff approval (`POST /finance/submissions/{id}/approve` → MANUAL Payment → succeedPayment) activates the subscription.',
+        operationId: 'createMyMembershipSubmission',
+        security: session,
+        requestBody: {
+          required: true,
+          ...jsonSchema('CreatePaymentSubmissionRequest'),
+        },
+        responses: {
+          '201': {
+            description: 'Submission created (SUBMITTED, no receipt yet)',
+            ...jsonSchema('PaymentSubmissionResponse'),
+          },
+          '400': error('Invalid body, Charge not OPEN, amount/currency mismatch'),
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Charge not found / not a membership charge'),
+          '409': error('Charge already has an APPROVED submission'),
+        },
+      },
+    },
+
+    '/students/me/membership/submissions/{submissionId}/receipt/upload': {
+      post: {
+        tags: ['Membership', 'StudentHub'],
+        summary: 'Start membership receipt upload',
+        description:
+          'Session STUDENT only (incl. MEMBERSHIP_ONLY). Returns a short-lived presigned PUT URL (PDF/JPG/PNG/WebP, max 5 MB). Only own submissions on membership Charges; anything else is 404.',
+        operationId: 'startMyMembershipReceiptUpload',
+        security: session,
+        parameters: [idParam('submissionId', 'Membership submission id')],
+        requestBody: {
+          required: true,
+          ...jsonSchema('CreateReceiptUploadRequest'),
+        },
+        responses: {
+          '201': {
+            description: 'Presigned upload URL',
+            ...jsonSchema('ReceiptUploadResponse'),
+          },
+          '400': error('Invalid body / status / mime / size'),
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Submission not found / not a membership submission'),
+          '409': error('Submission already has a receipt'),
+        },
+      },
+    },
+
+    '/students/me/membership/submissions/{submissionId}/receipt/complete': {
+      post: {
+        tags: ['Membership', 'StudentHub'],
+        summary: 'Complete membership receipt upload',
+        description:
+          'Session STUDENT only (incl. MEMBERSHIP_ONLY). Verifies the stored object (size + magic bytes) for an own membership submission.',
+        operationId: 'completeMyMembershipReceiptUpload',
+        security: session,
+        parameters: [idParam('submissionId', 'Membership submission id')],
+        responses: {
+          '200': {
+            description: 'Submission with receipt attached',
+            ...jsonSchema('PaymentSubmissionResponse'),
+          },
+          '400': error('Missing/invalid uploaded object'),
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Submission not found / not a membership submission'),
+        },
+      },
+    },
+
+    '/students/me/membership/submissions/{submissionId}/receipt': {
+      get: {
+        tags: ['Membership', 'StudentHub'],
+        summary: 'Get my membership receipt download URL',
+        description:
+          'Session STUDENT only (incl. MEMBERSHIP_ONLY). Short-lived signed GET URL for an own membership submission receipt.',
+        operationId: 'getMyMembershipReceipt',
+        security: session,
+        parameters: [idParam('submissionId', 'Membership submission id')],
+        responses: {
+          '200': {
+            description: 'Signed download URL',
+            ...jsonSchema('ReceiptDownloadResponse'),
+          },
+          '400': error('Invalid submissionId'),
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Submission/receipt not found'),
+        },
+      },
+    },
+
     '/membership/plans': {
       get: {
         tags: ['Membership'],
@@ -3258,6 +3380,27 @@ export function buildOpenApiPaths(): Record<string, Record<string, Operation>> {
             ...jsonSchema('MembershipPlanResponse'),
           },
           '400': error('Invalid body'),
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Not found'),
+        },
+      },
+    },
+
+    '/membership/plans/{id}/history': {
+      get: {
+        tags: ['Membership'],
+        summary: 'Membership plan price/copy history',
+        description:
+          'SUPER_ADMIN or DIRECTOR only. Append-only audit of the live plan (list price and copy after each material change), newest first. Read-only: there is no write route. Existing subscriptions keep their frozen fields (MEM-06, #65).',
+        operationId: 'listMembershipPlanHistory',
+        security: session,
+        parameters: [idParam('id', 'Plan id')],
+        responses: {
+          '200': {
+            description: 'Revisions, newest first',
+            ...jsonSchema('MembershipPlanHistoryResponse'),
+          },
           '401': error('Unauthenticated'),
           '403': error('Forbidden'),
           '404': error('Not found'),

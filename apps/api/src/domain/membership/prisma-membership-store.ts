@@ -6,7 +6,9 @@ import type {
 } from './membership-store.js';
 import {
   NON_TERMINAL_SUBSCRIPTION_STATUSES,
+  isMaterialPlanChange,
   type MembershipPlanRecord,
+  type MembershipPlanRevisionRecord,
   type MembershipSubscriptionRecord,
 } from './membership-types.js';
 
@@ -40,6 +42,44 @@ function toRecord(row: PlanRow): MembershipPlanRecord {
     isActive: row.isActive,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
+  };
+}
+
+type RevisionRow = Awaited<
+  ReturnType<Database['membershipPlanRevision']['findFirstOrThrow']>
+> & { changedBy?: { name: string | null } | null };
+
+function toRevisionRecord(row: RevisionRow): MembershipPlanRevisionRecord {
+  return {
+    id: row.id,
+    planId: row.planId,
+    name: row.name,
+    billingPeriod: row.billingPeriod,
+    amountMinor: row.amountMinor,
+    currency: row.currency,
+    monthlyEquivalentMinor: row.monthlyEquivalentMinor,
+    savingsPercent: row.savingsPercent,
+    highlights: parseHighlights(row.highlights),
+    changedByUserId: row.changedByUserId,
+    changedByName: row.changedBy?.name ?? null,
+    createdAt: row.createdAt,
+  };
+}
+
+function revisionData(
+  row: PlanRow,
+  actorUserId: string | null,
+) {
+  return {
+    planId: row.id,
+    name: row.name,
+    billingPeriod: row.billingPeriod,
+    amountMinor: row.amountMinor,
+    currency: row.currency,
+    monthlyEquivalentMinor: row.monthlyEquivalentMinor,
+    savingsPercent: row.savingsPercent,
+    highlights: parseHighlights(row.highlights),
+    changedByUserId: actorUserId,
   };
 }
 
@@ -193,7 +233,7 @@ export function createPrismaMembershipStore(
       return row ? toRecord(row) : null;
     },
 
-    async create(data) {
+    async create(data, actorUserId = null) {
       try {
         const row = await database.$transaction(async (tx) => {
           if (data.isRecommended) {
@@ -202,9 +242,13 @@ export function createPrismaMembershipStore(
               data: { isRecommended: false },
             });
           }
-          return tx.membershipPlan.create({
+          const created = await tx.membershipPlan.create({
             data: { ...data, highlights: data.highlights },
           });
+          await tx.membershipPlanRevision.create({
+            data: revisionData(created, actorUserId),
+          });
+          return created;
         });
         return toRecord(row);
       } catch (error) {
@@ -217,7 +261,7 @@ export function createPrismaMembershipStore(
       }
     },
 
-    async update(id, patch) {
+    async update(id, patch, actorUserId = null) {
       return database.$transaction(async (tx) => {
         const existing = await tx.membershipPlan.findUnique({ where: { id } });
         if (!existing) return null;
@@ -231,8 +275,22 @@ export function createPrismaMembershipStore(
           where: { id },
           data: patch,
         });
+        if (isMaterialPlanChange(toRecord(existing), toRecord(row))) {
+          await tx.membershipPlanRevision.create({
+            data: revisionData(row, actorUserId),
+          });
+        }
         return toRecord(row);
       });
+    },
+
+    async listRevisions(planId) {
+      const rows = await database.membershipPlanRevision.findMany({
+        where: { planId },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        include: { changedBy: { select: { name: true } } },
+      });
+      return rows.map(toRevisionRecord);
     },
 
     async reorder(orderedIds) {

@@ -948,11 +948,37 @@ catalogs or rewriting historical contracts.
             deliberately NOT enforced in the MVP (staff decide), no UI refund
             button for students; PSP-side refund call (the refund only records the
             ledger, as for class payments); notify the student.
-      - [ ] **MEM-05d** Manual transfer receipts for membership while
-            `MEMBERSHIP_ONLY` (`/students/me/finance/submissions` is blocked by the
-            guard; staff can approve a MANUAL payment → same activation path).
-      - [ ] Admin Finance DTOs do not expose `subscriptionId` yet.
-- [ ] **S11-MEM-06** Plan/price change history & frozen contracts — **P2**.
+      - [x] **MEM-05d** Manual transfer receipts for membership while
+            `MEMBERSHIP_ONLY`. **Done (2026-12-14):** membership-only mirror of the
+            student finance submissions under the allowlisted
+            `/students/me/membership/submissions*` (list/create/receipt upload ·
+            complete · download); only OWNED membership Charges (`subscriptionId`),
+            anything else → 404. Reuses `createPaymentSubmission`, receipt storage
+            and the staff notification. Creating/attaching never grants access:
+            staff approve via the existing `POST /finance/submissions/:id/approve`
+            → MANUAL Payment → `succeedPayment` → same activation as PSP pay. Web:
+            `MembershipReceiptPanel` on `/dashboard/membership` next to the PSP CTA.
+            HTTP + access-scope + web helper tests. **Pending:** no student-facing
+            receipt download link in the UI; no email to the student on
+            approve/reject beyond the existing payment-succeeded notice.
+      - [x] Admin Finance DTOs expose `subscriptionId` on shared `chargeSchema` /
+            `serializeCharge` (nullable FK; null for class/enrollment charges).
+- [x] **S11-MEM-06** Plan/price change history & frozen contracts — **P2**.
+      **Done (2026-12-14):** append-only `MembershipPlanRevision`
+      (`membership_plan_revisions`, migration `20261214120000`; DB trigger blocks
+      UPDATE/DELETE; backfills one initial row per existing plan). The store appends
+      the NEW snapshot (name, billingPeriod, amount, currency, monthly equivalent,
+      savings, highlights + `changedByUserId`) in the same transaction on plan create
+      and on material price/copy updates only (flag/order/activation edits and no-ops
+      are not logged). `GET /membership/plans/:id/history` (SUPER_ADMIN + DIRECTOR,
+      newest first, minor-unit strings); no write route for history. Frozen
+      `MembershipSubscription.frozen*` are never rewritten (tested in service, HTTP and
+      integration suites). Web: «Historial de precios» table (fecha, precio, modificado
+      por) in the admin panel with loading/empty/error. **Not built (by design):**
+      PlanPrice as a second live price table, auto-renewal, pause self-service.
+      **Pending:** history is not shown to ADMINISTRATIVE (read stays
+      SUPER_ADMIN/DIRECTOR); no optional `reason/note` column; list endpoint is not
+      paginated (small per-plan volume).
 
 ### Acceptance
 - [x] Stage 11 recorded in `TODO.md` with ordered tickets; first = S11-MEM-01.

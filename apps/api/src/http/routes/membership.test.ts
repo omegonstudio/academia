@@ -353,4 +353,122 @@ describe('Membership catalog routes (S11-MEM-02)', () => {
       ).toBe(403);
     }
   });
+
+  describe('plan history (S11-MEM-06)', () => {
+    it('lets DIRECTOR and SUPER_ADMIN read history newest first with the actor', async () => {
+      const director = await cookieFor('DIRECTOR');
+      const superAdmin = await cookieFor('SUPER_ADMIN');
+      const list = await request(fixture.app)
+        .get('/membership/plans')
+        .set('Cookie', director);
+      const monthly = list.body.plans[0];
+
+      const patched = await request(fixture.app)
+        .patch(`/membership/plans/${monthly.id}`)
+        .set('Cookie', director)
+        .send({ amountMinor: '3300' });
+      expect(patched.status).toBe(200);
+      await request(fixture.app)
+        .patch(`/membership/plans/${monthly.id}`)
+        .set('Cookie', superAdmin)
+        .send({ name: 'Mensual 2' });
+
+      for (const cookie of [director, superAdmin]) {
+        const res = await request(fixture.app)
+          .get(`/membership/plans/${monthly.id}/history`)
+          .set('Cookie', cookie);
+        expect(res.status).toBe(200);
+        expect(
+          res.body.revisions.map((r: { amountMinor: string }) => r.amountMinor),
+        ).toEqual(['3300', '3300', '3100']);
+        expect(res.body.revisions[0]).toMatchObject({
+          planId: monthly.id,
+          name: 'Mensual 2',
+          currency: 'EUR',
+          billingPeriod: 'MONTH',
+          changedByUserId: 'user-mem-super_admin',
+        });
+        expect(res.body.revisions[1].changedByUserId).toBe('user-mem-director');
+        expect(res.body.revisions[2].changedByUserId).toBeNull();
+      }
+    });
+
+    it('records the actor of a created plan', async () => {
+      const director = await cookieFor('DIRECTOR');
+      const created = await request(fixture.app)
+        .post('/membership/plans')
+        .set('Cookie', director)
+        .send({
+          code: 'semestral',
+          name: 'Semestral',
+          billingPeriod: 'QUARTER',
+          amountMinor: '9000',
+        });
+      expect(created.status).toBe(201);
+      const res = await request(fixture.app)
+        .get(`/membership/plans/${created.body.plan.id}/history`)
+        .set('Cookie', director);
+      expect(res.body.revisions).toHaveLength(1);
+      expect(res.body.revisions[0]).toMatchObject({
+        amountMinor: '9000',
+        changedByUserId: 'user-mem-director',
+      });
+    });
+
+    it('is read-only: history cannot be written', async () => {
+      const director = await cookieFor('DIRECTOR');
+      const list = await request(fixture.app)
+        .get('/membership/plans')
+        .set('Cookie', director);
+      const id = list.body.plans[0].id as string;
+      for (const method of ['patch', 'put', 'post', 'delete'] as const) {
+        const agent = request(fixture.app);
+        const res = await agent[method](`/membership/plans/${id}/history`)
+          .set('Cookie', director)
+          .send({ amountMinor: '1' });
+        expect(res.status, method).toBe(404);
+      }
+      const after = await request(fixture.app)
+        .get(`/membership/plans/${id}/history`)
+        .set('Cookie', director);
+      expect(after.body.revisions).toHaveLength(1);
+    });
+
+    it('requires authentication, SUPER_ADMIN/DIRECTOR and an existing plan', async () => {
+      const director = await cookieFor('DIRECTOR');
+      const list = await request(fixture.app)
+        .get('/membership/plans')
+        .set('Cookie', director);
+      const id = list.body.plans[0].id as string;
+
+      expect(
+        (await request(fixture.app).get(`/membership/plans/${id}/history`)).status,
+      ).toBe(401);
+      for (const role of ['ADMINISTRATIVE', 'TEACHER', 'STUDENT'] as const) {
+        const cookie = await cookieFor(role);
+        expect(
+          (
+            await request(fixture.app)
+              .get(`/membership/plans/${id}/history`)
+              .set('Cookie', cookie)
+          ).status,
+          role,
+        ).toBe(403);
+      }
+      expect(
+        (
+          await request(fixture.app)
+            .get('/membership/plans/00000000-0000-4000-8000-000000000000/history')
+            .set('Cookie', director)
+        ).status,
+      ).toBe(404);
+      expect(
+        (
+          await request(fixture.app)
+            .get('/membership/plans/not-a-uuid/history')
+            .set('Cookie', director)
+        ).status,
+      ).toBe(404);
+    });
+  });
 });

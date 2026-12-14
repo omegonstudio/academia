@@ -5,6 +5,7 @@ import type {
   MembershipSubscriptionRecord,
   MembershipPlanPatch,
   MembershipPlanRecord,
+  MembershipPlanRevisionRecord,
 } from './membership-types.js';
 
 export interface MembershipPlanStore {
@@ -16,16 +17,26 @@ export interface MembershipPlanStore {
    * Throws MembershipConflictError when `code` already exists.
    * When `isRecommended` is true, clears the flag on every other plan
    * atomically (at most one recommended plan).
+   * Also appends the initial revision (S11-MEM-06) in the same transaction;
+   * `actorUserId` is null for system seeding.
    */
-  create(data: MembershipPlanCreateData): Promise<MembershipPlanRecord>;
+  create(
+    data: MembershipPlanCreateData,
+    actorUserId?: string | null,
+  ): Promise<MembershipPlanRecord>;
   /**
    * Returns null when the plan does not exist. Same recommended exclusivity
-   * as `create`.
+   * as `create`. When the patch materially changes price/copy
+   * (`isMaterialPlanChange`) a revision with the NEW snapshot is appended in
+   * the same transaction; flag-only edits (active/recommended) are not logged.
    */
   update(
     id: string,
     patch: MembershipPlanPatch,
+    actorUserId?: string | null,
   ): Promise<MembershipPlanRecord | null>;
+  /** Append-only audit of one plan, newest first. */
+  listRevisions(planId: string): Promise<MembershipPlanRevisionRecord[]>;
   /**
    * Assigns sortOrder = index for each id (caller guarantees a full
    * permutation). Returns the list in the new order.

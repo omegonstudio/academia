@@ -332,7 +332,7 @@ Payment MANUAL still explicit).
 | Status | Route | Notes |
 | ------ | ----- | ----- |
 | `[x]` | `GET/PATCH /finance/settings` | PATCH: SUPER_ADMIN/DIRECTOR only |
-| `[x]` | `GET/POST /finance/charges`, `GET /finance/charges/:id` | ownership + finance.*; POST admin backfill (idempotent) |
+| `[x]` | `GET/POST /finance/charges`, `GET /finance/charges/:id` | ownership + finance.*; POST admin backfill (idempotent). Charge DTO includes nullable `subscriptionId` (membership commercial unit, MEM-05) |
 | `[x]` | `GET/POST /finance/payments`, succeed MANUAL, refunds | Freeze on SUCCEEDED. `POST /finance/payments/:id/refunds` on a membership Payment (MEM-05c): no allocation; subscription → CANCELLED + `accessScope=MEMBERSHIP_ONLY` (7-day policy not enforced) |
 | `[x]` | `GET /finance/allocations` (+ `:id`) | read-only immutable |
 | `[x]` | `GET/POST /finance/settlements`, mark-paid | OPEN → MARKED_PAID |
@@ -480,21 +480,25 @@ Private / `noindex`. Catalog must not be a public marketing route.
 
 | Status | Route / API surface | Access intent |
 | --- | --- | --- |
-| `[~]` | `/dashboard/membership` | Catalog API + admin panel (MEM-02); student title/nav «Mi membresía» (MEM-03); student panel with state + «Contratar» / «Reactivar» / «Continuar pago» → checkout → provider (MEM-05). PSP return `?paid=1` shows «confirmando» until the backend reports ACTIVE. Schema #65. |
+| `[~]` | `/dashboard/membership` | Catalog API + admin panel (MEM-02); student title/nav «Mi membresía» (MEM-03); student panel with state + «Contratar» / «Reactivar» / «Continuar pago» → checkout → provider (MEM-05), plus «Pagar por transferencia» (comprobante) while an OPEN membership charge exists (MEM-05d). PSP return `?paid=1` shows «confirmando» until the backend reports ACTIVE. Schema #65. |
 | `[x]` | `GET /membership/catalog` | Any authenticated role; active plans only, sorted, + shared benefits. Prices as minor-unit strings. |
 | `[x]` | `GET /membership/plans`, `GET /membership/plans/:id` | SUPER_ADMIN, DIRECTOR, ADMINISTRATIVE (read-only; incl. inactive). TEACHER/STUDENT → 403. |
 | `[x]` | `POST /membership/plans` | SUPER_ADMIN + DIRECTOR. `code` unique + immutable (UI to create plans: not yet). |
 | `[x]` | `PATCH /membership/plans/:id` | SUPER_ADMIN + DIRECTOR. Edits name/price/currency/equivalent/savings/highlights/recommended; never mutates subscriptions or charges. |
+| `[x]` | `GET /membership/plans/:id/history` | SUPER_ADMIN + DIRECTOR only (ADMINISTRATIVE/TEACHER/STUDENT → 403; unknown/malformed id → 404). Append-only price/copy audit of the live plan, newest first (`revisions[]`: name, billingPeriod, amountMinor, currency, monthlyEquivalentMinor, savingsPercent, highlights, changedByUserId/Name, createdAt). Read-only: PATCH/PUT/POST/DELETE on this path do not exist (404). Never affects subscriptions (MEM-06). |
 | `[x]` | `POST /membership/plans/:id/activate` · `/deactivate` | SUPER_ADMIN + DIRECTOR. Idempotent; last active plan cannot be deactivated (409). |
 | `[x]` | `PATCH /membership/plans/reorder` | SUPER_ADMIN + DIRECTOR. Body `{ orderedIds }` must list every plan once. |
-| `[x]` | Admin membership plans UI (`/dashboard/membership` panel) | SUPER_ADMIN + DIRECTOR edit; ADMINISTRATIVE read-only (S11-MEM-02) |
+| `[x]` | Admin membership plans UI (`/dashboard/membership` panel) | SUPER_ADMIN + DIRECTOR edit; ADMINISTRATIVE read-only (S11-MEM-02). «Historial» per plan (fecha, precio, modificado por; SUPER_ADMIN/DIRECTOR only, MEM-06) |
 | `[x]` | Student nav «Mi membresía» | STUDENT → `/dashboard/membership` (MEM-03); MEMBERSHIP_ONLY students only see «Mi membresía» + «Configuración» (MEM-04) |
 | `[~]` | Limited inactive-student shell (membership + checkout only) | `Student.accessScope=MEMBERSHIP_ONLY` (#66). Web `AccessScopeGate` redirects every `/dashboard/**` except `/dashboard/membership` and `/dashboard/settings`. Reactivation (→ FULL) is automatic on payment SUCCEEDED (MEM-05); lapse (→ MEMBERSHIP_ONLY) runs via `POST /membership/subscriptions/lapse-expired` (MEM-05b; no scheduler yet) or staff PATCH. |
-| `[x]` | API guard for `MEMBERSHIP_ONLY` students | `authenticate()` → 403 `ACADEMIC_ACCESS_PAUSED` outside allowlist: `/auth/*`, `GET /membership/catalog`, `/students/me/membership*` (MEM-05 routes), `/notifications*`. Staff always FULL. |
+| `[x]` | API guard for `MEMBERSHIP_ONLY` students | `authenticate()` → 403 `ACADEMIC_ACCESS_PAUSED` outside allowlist: `/auth/*`, `GET /membership/catalog`, `/students/me/membership*` (MEM-05/05d routes, incl. `/submissions*`), `/notifications*`. Staff always FULL. |
 | `[x]` | `PATCH /students/:id/access-scope` | SUPER_ADMIN + DIRECTOR only. Body `{ accessScope: 'FULL' \| 'MEMBERSHIP_ONLY' }`; does not touch `User.isActive`. QA/support (payment success flips to FULL automatically since MEM-05). |
 | `[x]` | `GET /students/me/membership` | STUDENT only (incl. MEMBERSHIP_ONLY; TEACHER/staff 403). `{ accessScope, subscription \| null, openCharge \| null }`. |
 | `[x]` | `POST /students/me/membership/checkout` | STUDENT only. Body `{ planId }`. Creates `PENDING_PAYMENT` subscription (frozen price) + OPEN Charge (`subscriptionId`, no teacher). 201 new / 200 idempotent same plan; 409 if ACTIVE/PAUSED/PAST_DUE-other or payment in flight. Never grants access. |
 | `[x]` | `POST /students/me/membership/charges/:chargeId/pay` | STUDENT only; only own membership Charges (else 404). Same provider flow as `/students/me/finance/charges/:chargeId/pay` (blocked for MEMBERSHIP_ONLY), PSP return → `/dashboard/membership?paid=1`. |
+| `[x]` | `GET/POST /students/me/membership/submissions` | STUDENT only (incl. MEMBERSHIP_ONLY; TEACHER/staff 403). GET lists own submissions on membership Charges (`?chargeId=` optional; non-membership rows are never returned). POST = same body as `/students/me/finance/submissions`; Charge must be an owned membership Charge (else 404) and OPEN. Never grants access (MEM-05d). |
+| `[x]` | `POST /students/me/membership/submissions/:id/receipt/upload` · `/complete`, `GET .../receipt` | STUDENT only; own submission on a membership Charge (else 404). Presigned PDF/JPG/PNG/WebP ≤ 5 MB, magic-byte check on complete, signed download (MEM-05d). |
+| `[x]` | Staff approval of a membership receipt | Existing `POST /finance/submissions/:id/approve` (`finance:update`; SUPER_ADMIN/DIRECTOR bypass) → MANUAL Payment → `succeedPayment` → subscription `ACTIVE` + `accessScope=FULL` (same path as PSP pay). |
 | `[x]` | Reactivation after payment succeeded | System: `succeedPayment` on a membership Charge → subscription `ACTIVE` + `Student.accessScope=FULL` in the same transaction; no RevenueAllocation (MEM-05). |
 | `[~]` | `POST /membership/subscriptions/lapse-expired` | SUPER_ADMIN + DIRECTOR only (TEACHER/ADMINISTRATIVE/STUDENT → 403). Ops trigger for the commercial lapse (MEM-05b): ACTIVE/PAST_DUE with `currentPeriodEnd <= now` → `EXPIRED` + `Student.accessScope=MEMBERSHIP_ONLY`; in-period rows untouched. Idempotent; returns `{ lapsed, subscriptionIds }`. A production scheduled job (cron / GitHub Action / platform scheduler) can call it; the scheduler itself is a follow-up. |
 | `[ ]` | Renewal charges / `PAST_DUE` transition | System job (auto-renewal out of scope of MEM-05b) |

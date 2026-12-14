@@ -2,6 +2,7 @@ import {
   createMembershipPlanRequestSchema,
   lapseExpiredMembershipsResponseSchema,
   membershipCatalogResponseSchema,
+  membershipPlanHistoryResponseSchema,
   membershipPlanListResponseSchema,
   membershipPlanResponseSchema,
   parseMoneyMinor,
@@ -9,6 +10,7 @@ import {
   updateMembershipPlanRequestSchema,
   type LapseExpiredMembershipsResponse,
   type MembershipCatalogResponse,
+  type MembershipPlanHistoryResponse,
   type MembershipPlanListResponse,
   type MembershipPlanResponse,
   type SessionUser,
@@ -25,7 +27,10 @@ import {
   MembershipValidationError,
 } from '../../domain/membership/membership-errors.js';
 import { MEMBERSHIP_BENEFITS } from '../../domain/membership/membership-defaults.js';
-import { toMembershipPlanDto } from '../../domain/membership/membership-http-serialize.js';
+import {
+  toMembershipPlanDto,
+  toMembershipPlanRevisionDto,
+} from '../../domain/membership/membership-http-serialize.js';
 import type { MembershipService } from '../../domain/membership/membership-service.js';
 import {
   BadRequestError,
@@ -137,15 +142,18 @@ export function createMembershipRouter({
           throw new BadRequestError('Invalid membership plan payload.');
         }
         const { amountMinor, monthlyEquivalentMinor, ...rest } = parsed.data;
-        const plan = await membership.create({
-          ...rest,
-          amountMinor: parseMoneyMinor(amountMinor),
-          monthlyEquivalentMinor:
-            monthlyEquivalentMinor === undefined ||
-            monthlyEquivalentMinor === null
-              ? null
-              : parseMoneyMinor(monthlyEquivalentMinor),
-        });
+        const plan = await membership.create(
+          {
+            ...rest,
+            amountMinor: parseMoneyMinor(amountMinor),
+            monthlyEquivalentMinor:
+              monthlyEquivalentMinor === undefined ||
+              monthlyEquivalentMinor === null
+                ? null
+                : parseMoneyMinor(monthlyEquivalentMinor),
+          },
+          req.user!.id,
+        );
         const body: MembershipPlanResponse = { plan: toMembershipPlanDto(plan) };
         membershipPlanResponseSchema.parse(body);
         res.status(201).json(body);
@@ -221,6 +229,29 @@ export function createMembershipRouter({
     },
   );
 
+  // MEM-06: read-only audit. There is deliberately no write route for history.
+  router.get(
+    '/membership/plans/:id/history',
+    authenticate(authOptions),
+    (req, res, next) => {
+      void (async () => {
+        try {
+          assertCanMutate(req.user!);
+          const revisions = await membership.listHistory(
+            pathId(req.params['id']),
+          );
+          const body: MembershipPlanHistoryResponse = {
+            revisions: revisions.map(toMembershipPlanRevisionDto),
+          };
+          membershipPlanHistoryResponseSchema.parse(body);
+          res.status(200).json(body);
+        } catch (error) {
+          mapMembershipError(error);
+        }
+      })().catch(next);
+    },
+  );
+
   router.patch(
     '/membership/plans/:id',
     authenticate(authOptions),
@@ -234,20 +265,24 @@ export function createMembershipRouter({
             throw new BadRequestError('Invalid membership plan update payload.');
           }
           const { amountMinor, monthlyEquivalentMinor, ...rest } = parsed.data;
-          const plan = await membership.update(id, {
-            ...rest,
-            ...(amountMinor !== undefined
-              ? { amountMinor: parseMoneyMinor(amountMinor) }
-              : {}),
-            ...(monthlyEquivalentMinor !== undefined
-              ? {
-                  monthlyEquivalentMinor:
-                    monthlyEquivalentMinor === null
-                      ? null
-                      : parseMoneyMinor(monthlyEquivalentMinor),
-                }
-              : {}),
-          });
+          const plan = await membership.update(
+            id,
+            {
+              ...rest,
+              ...(amountMinor !== undefined
+                ? { amountMinor: parseMoneyMinor(amountMinor) }
+                : {}),
+              ...(monthlyEquivalentMinor !== undefined
+                ? {
+                    monthlyEquivalentMinor:
+                      monthlyEquivalentMinor === null
+                        ? null
+                        : parseMoneyMinor(monthlyEquivalentMinor),
+                  }
+                : {}),
+            },
+            req.user!.id,
+          );
           const body: MembershipPlanResponse = {
             plan: toMembershipPlanDto(plan),
           };
