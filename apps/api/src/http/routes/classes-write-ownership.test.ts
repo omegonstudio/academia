@@ -82,7 +82,7 @@ describe('ClassSession write ownership', () => {
         password: opts.teacherPassword,
         firstName: 'Tea',
         lastName: 'Cher',
-        level: 'C1',
+        levels: ['C1'],
       });
     expect(teacher.status).toBe(201);
 

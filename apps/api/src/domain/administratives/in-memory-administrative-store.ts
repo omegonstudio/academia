@@ -9,7 +9,13 @@ export interface InMemoryAdministrativeStore extends AdministrativeStore {
   clear(): void;
 }
 
-export function createInMemoryAdministrativeStore(): InMemoryAdministrativeStore {
+export function createInMemoryAdministrativeStore(deps?: {
+  updateUser?: (
+    id: string,
+    patch: { name?: string; isActive?: boolean },
+  ) => void;
+  deleteUser?: (id: string) => void;
+}): InMemoryAdministrativeStore {
   const byId = new Map<string, AdministrativeRecord>();
 
   function clone(row: AdministrativeRecord): AdministrativeRecord {
@@ -18,6 +24,15 @@ export function createInMemoryAdministrativeStore(): InMemoryAdministrativeStore
       createdAt: new Date(row.createdAt),
       updatedAt: new Date(row.updatedAt),
     };
+  }
+
+  function syncUser(
+    userId: string,
+    patch: { name?: string; isActive?: boolean },
+  ) {
+    if (!deps?.updateUser) return;
+    if (patch.name === undefined && patch.isActive === undefined) return;
+    deps.updateUser(userId, patch);
   }
 
   return {
@@ -54,6 +69,10 @@ export function createInMemoryAdministrativeStore(): InMemoryAdministrativeStore
             updatedAt: new Date(),
           };
           byId.set(row.id, next);
+          syncUser(input.userId, {
+            name: `${input.firstName} ${input.lastName}`.trim(),
+            isActive: input.isActive,
+          });
           return clone(next);
         }
       }
@@ -71,6 +90,10 @@ export function createInMemoryAdministrativeStore(): InMemoryAdministrativeStore
         updatedAt: now,
       };
       byId.set(record.id, record);
+      syncUser(input.userId, {
+        name: `${input.firstName} ${input.lastName}`.trim(),
+        isActive: input.isActive,
+      });
       return clone(record);
     },
 
@@ -93,7 +116,26 @@ export function createInMemoryAdministrativeStore(): InMemoryAdministrativeStore
         updatedAt: new Date(),
       };
       byId.set(id, next);
+      const userPatch: { name?: string; isActive?: boolean } = {};
+      if (patch.firstName !== undefined || patch.lastName !== undefined) {
+        userPatch.name = `${next.firstName} ${next.lastName}`.trim();
+      }
+      if (patch.isActive !== undefined) {
+        userPatch.isActive = patch.isActive;
+      }
+      syncUser(next.userId, userPatch);
       return clone(next);
+    },
+
+    async softDelete(id) {
+      return this.update(id, { isActive: false });
+    },
+
+    async hardDelete(id) {
+      const current = byId.get(id);
+      if (!current) return;
+      byId.delete(id);
+      deps?.deleteUser?.(current.userId);
     },
   };
 }

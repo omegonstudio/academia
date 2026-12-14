@@ -2,11 +2,14 @@ import {
   createGroupRequestSchema,
   updateGroupRequestSchema,
   assignGroupTeacherRequestSchema,
+  assignGroupAuxiliaryTeacherRequestSchema,
   enrollStudentRequestSchema,
   generateClassSessionsRequestSchema,
   type GroupListResponse,
   type GroupResponse,
   type GroupTeacherResponse,
+  type GroupAuxiliaryTeacherListResponse,
+  type GroupAuxiliaryTeacherResponse,
   type EnrollmentListResponse,
   type EnrollmentResponse,
   type GenerateClassSessionsResponse,
@@ -22,6 +25,7 @@ import {
   type ClassSessionStore,
 } from '../../domain/classes/class-session-service.js';
 import {
+  assignGroupAuxiliaryTeacher,
   assignGroupTeacher,
   createGroup,
   deleteGroup,
@@ -29,7 +33,9 @@ import {
   getGroupTeacher,
   GroupNotFoundError,
   GroupValidationError,
+  listGroupAuxiliaryTeachers,
   listGroups,
+  unassignGroupAuxiliaryTeacher,
   unassignGroupTeacher,
   updateGroup,
   type GroupStore,
@@ -69,7 +75,7 @@ export interface GroupsDependencies {
 }
 
 /**
- * Admin `groups.read`, or TEACHER who owns the group (Group.teacherId).
+ * Admin `groups.read`, or TEACHER who is principal/auxiliary on the group.
  * Non-teachers without the grant get 403 without probing existence.
  * Session identity only.
  */
@@ -84,9 +90,13 @@ async function assertCanReadGroup(
     return;
   }
   if (user.role === 'TEACHER' && teachers) {
-    const group = await getGroup(groups, groupId);
+    // Ensure group exists (404 via NotFound) before ownership check.
+    await getGroup(groups, groupId);
     const teacher = await teachers.findByUserId(user.id);
-    if (teacher && group.teacherId === teacher.id) {
+    if (
+      teacher &&
+      (await groups.teacherHasGroupAccess(groupId, teacher.id))
+    ) {
       return;
     }
     throw new ForbiddenError(
@@ -316,6 +326,93 @@ export function createGroupsRouter({
           const id = pathId(req.params['id']);
           if (!id) throw new BadRequestError('Group id is required.');
           await unassignGroupTeacher(groups, id);
+          res.status(204).send();
+        } catch (error) {
+          if (error instanceof GroupNotFoundError) {
+            next(new NotFoundError(error.message));
+            return;
+          }
+          next(error);
+        }
+      })();
+    },
+  );
+
+  router.get(
+    '/groups/:id/auxiliaries',
+    authenticate(authOptions),
+    requirePermission(permissionGrants, 'groups', 'read'),
+    (req, res, next) => {
+      void (async () => {
+        try {
+          const id = pathId(req.params['id']);
+          if (!id) throw new BadRequestError('Group id is required.');
+          const auxiliaries = await listGroupAuxiliaryTeachers(groups, id);
+          const body: GroupAuxiliaryTeacherListResponse = { auxiliaries };
+          res.status(200).json(body);
+        } catch (error) {
+          if (error instanceof GroupNotFoundError) {
+            next(new NotFoundError(error.message));
+            return;
+          }
+          next(error);
+        }
+      })();
+    },
+  );
+
+  router.post(
+    '/groups/:id/auxiliaries',
+    authenticate(authOptions),
+    requirePermission(permissionGrants, 'groups', 'update'),
+    (req, res, next) => {
+      void (async () => {
+        try {
+          const id = pathId(req.params['id']);
+          if (!id) throw new BadRequestError('Group id is required.');
+          const parsed =
+            assignGroupAuxiliaryTeacherRequestSchema.safeParse(req.body);
+          if (!parsed.success) {
+            throw new BadRequestError('A valid teacherId is required.');
+          }
+          const auxiliary = await assignGroupAuxiliaryTeacher(
+            groups,
+            id,
+            parsed.data,
+          );
+          const body: GroupAuxiliaryTeacherResponse = { auxiliary };
+          res.status(201).json(body);
+        } catch (error) {
+          if (error instanceof GroupNotFoundError) {
+            next(new NotFoundError(error.message));
+            return;
+          }
+          if (error instanceof GroupValidationError) {
+            if (error.message === 'Teacher not found.') {
+              next(new NotFoundError(error.message));
+              return;
+            }
+            next(new BadRequestError(error.message));
+            return;
+          }
+          next(error);
+        }
+      })();
+    },
+  );
+
+  router.delete(
+    '/groups/:id/auxiliaries/:teacherId',
+    authenticate(authOptions),
+    requirePermission(permissionGrants, 'groups', 'update'),
+    (req, res, next) => {
+      void (async () => {
+        try {
+          const id = pathId(req.params['id']);
+          const teacherId = pathId(req.params['teacherId']);
+          if (!id) throw new BadRequestError('Group id is required.');
+          if (!teacherId) throw new BadRequestError('Teacher id is required.');
+          await unassignGroupAuxiliaryTeacher(groups, id, teacherId);
           res.status(204).send();
         } catch (error) {
           if (error instanceof GroupNotFoundError) {

@@ -82,7 +82,7 @@ describe('ADMINISTRATIVE academy module grants', () => {
         password: 'teacher-password-12',
         firstName: 'Eva',
         lastName: 'Ruiz',
-        level: 'C1',
+        levels: ['C1'],
       });
     await request(fixture.app)
       .post(`/groups/${group.body.group.id}/teacher`)
@@ -226,7 +226,7 @@ describe('ADMINISTRATIVE academy module grants', () => {
         password: 'teacher-password-12',
         firstName: 'Mia',
         lastName: 'Grant',
-        level: 'C1',
+        levels: ['C1'],
       });
     expect(created.status).toBe(201);
   });

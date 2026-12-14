@@ -84,7 +84,7 @@ describe('class note integration', () => {
         userId: user.id,
         firstName: 'Note',
         lastName: 'Teacher',
-        level: 'C1',
+        cefrLevels: { create: [{ level: 'C1' }] },
         availability: 'AVAILABLE',
         isActive: true,
       },

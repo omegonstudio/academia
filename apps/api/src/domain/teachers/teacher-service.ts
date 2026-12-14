@@ -10,6 +10,7 @@ import type {
 import {
   isFrozenAcademyPercentage,
   resolveEffectiveAcademyPercentage,
+  sortTeacherLevels,
   teacherPercentageFromAcademy,
 } from '@academia/shared';
 import { placeholderPasswordHash } from '../identity/account-invitation-service.js';
@@ -41,7 +42,7 @@ export interface TeacherRecord {
   email: string;
   firstName: string;
   lastName: string;
-  level: TeacherLevel;
+  levels: TeacherLevel[];
   availability: TeacherAvailability;
   academyPercentageOverride: FrozenAcademyPercentage | null;
   isActive: boolean;
@@ -64,7 +65,7 @@ export interface TeacherStore {
     passwordHash: string;
     firstName: string;
     lastName: string;
-    level: TeacherLevel;
+    levels: TeacherLevel[];
     availability: TeacherAvailability;
     academyPercentageOverride?: FrozenAcademyPercentage | null;
     isActive: boolean;
@@ -75,7 +76,7 @@ export interface TeacherStore {
     userId: string;
     firstName: string;
     lastName: string;
-    level: TeacherLevel;
+    levels: TeacherLevel[];
     availability: TeacherAvailability;
     academyPercentageOverride?: FrozenAcademyPercentage | null;
     isActive: boolean;
@@ -85,7 +86,7 @@ export interface TeacherStore {
     patch: {
       firstName?: string;
       lastName?: string;
-      level?: TeacherLevel;
+      levels?: TeacherLevel[];
       availability?: TeacherAvailability;
       academyPercentageOverride?: FrozenAcademyPercentage | null;
       isActive?: boolean;
@@ -121,7 +122,7 @@ export function toTeacherDto(
     email: record.email,
     firstName: record.firstName,
     lastName: record.lastName,
-    level: record.level,
+    levels: sortTeacherLevels(record.levels),
     availability: record.availability,
     isActive: record.isActive,
     academyPercentageOverride: record.academyPercentageOverride,
@@ -163,6 +164,7 @@ export async function createTeacher(
       ? null
       : input.academyPercentageOverride,
   );
+  const levels = sortTeacherLevels(input.levels);
   const existing = await store.findUserByEmail(input.email);
 
   if (existing) {
@@ -181,7 +183,7 @@ export async function createTeacher(
       userId: existing.id,
       firstName: input.firstName,
       lastName: input.lastName,
-      level: input.level,
+      levels,
       availability: input.availability ?? 'AVAILABLE',
       academyPercentageOverride: override,
       isActive: input.isActive ?? true,
@@ -198,7 +200,7 @@ export async function createTeacher(
       passwordHash,
       firstName: input.firstName,
       lastName: input.lastName,
-      level: input.level,
+      levels,
       availability: input.availability ?? 'AVAILABLE',
       academyPercentageOverride: override,
       isActive: profileActive,
@@ -213,7 +215,7 @@ export async function createTeacher(
     passwordHash,
     firstName: input.firstName,
     lastName: input.lastName,
-    level: input.level,
+    levels,
     availability: input.availability ?? 'AVAILABLE',
     academyPercentageOverride: override,
     isActive: profileActive,
@@ -234,14 +236,14 @@ export async function updateTeacher(
   const patch: {
     firstName?: string;
     lastName?: string;
-    level?: TeacherLevel;
+    levels?: TeacherLevel[];
     availability?: TeacherAvailability;
     academyPercentageOverride?: FrozenAcademyPercentage | null;
     isActive?: boolean;
   } = {
     firstName: input.firstName,
     lastName: input.lastName,
-    level: input.level,
+    levels: input.levels ? sortTeacherLevels(input.levels) : undefined,
     availability: input.availability,
     isActive: input.isActive,
   };

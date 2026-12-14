@@ -8,10 +8,14 @@ import {
 import { Router } from 'express';
 import type { PermissionGrantStore } from '../../domain/authorization/has-permission.js';
 import {
+  AdministrativeDeleteBlockedError,
   AdministrativeNotFoundError,
+  AdministrativeStillActiveError,
+  deleteAdministrative,
   getAdministrative,
   listAdministratives,
   provisionAdministrativeWithProfile,
+  purgeAdministrative,
   RoleConflictError,
   updateAdministrative,
   type AdministrativeStore,
@@ -44,10 +48,12 @@ export interface AdministrativesDependencies {
 }
 
 /**
- * Administrative provisioning + HR registry (#55).
+ * Administrative provisioning + HR registry (#55 + AMP-04).
  *
  * POST /users/administratives — create identity + profile (users.create).
  * GET/PATCH /administratives — list/detail/update (users.read / users.update).
+ * DELETE /administratives/:id — soft-deactivate (users.update; catalog has no users.delete).
+ * DELETE /administratives/:id/permanent — hard delete only when already inactive.
  * Salary fields: SUPER_ADMIN / DIRECTOR only.
  */
 export function createAdministrativesRouter({
@@ -194,6 +200,66 @@ export function createAdministrativesRouter({
         } catch (error) {
           if (error instanceof AdministrativeNotFoundError) {
             next(new NotFoundError(error.message));
+            return;
+          }
+          next(error);
+        }
+      })();
+    },
+  );
+
+  router.delete(
+    '/administratives/:id',
+    authenticate(authOptions),
+    requirePermission(permissionGrants, 'users', 'update'),
+    (req, res, next) => {
+      void (async () => {
+        try {
+          const rawId = req.params['id'];
+          const id = typeof rawId === 'string' ? rawId : rawId?.[0];
+          if (!id) throw new BadRequestError('Administrative id is required.');
+
+          const administrative = await deleteAdministrative(
+            administrativeProfiles,
+            id,
+          );
+          const body: AdministrativeResponse = { administrative };
+          res.status(200).json(body);
+        } catch (error) {
+          if (error instanceof AdministrativeNotFoundError) {
+            next(new NotFoundError(error.message));
+            return;
+          }
+          next(error);
+        }
+      })();
+    },
+  );
+
+  router.delete(
+    '/administratives/:id/permanent',
+    authenticate(authOptions),
+    requirePermission(permissionGrants, 'users', 'update'),
+    (req, res, next) => {
+      void (async () => {
+        try {
+          const rawId = req.params['id'];
+          const id = typeof rawId === 'string' ? rawId : rawId?.[0];
+          if (!id) throw new BadRequestError('Administrative id is required.');
+
+          await purgeAdministrative(administrativeProfiles, id);
+          res.status(204).send();
+        } catch (error) {
+          if (error instanceof AdministrativeNotFoundError) {
+            next(new NotFoundError(error.message));
+            return;
+          }
+          if (error instanceof AdministrativeStillActiveError) {
+            next(new ConflictError(error.message));
+            return;
+          }
+          if (error instanceof AdministrativeDeleteBlockedError) {
+            next(new ConflictError(error.message));
             return;
           }
           next(error);

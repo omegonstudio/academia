@@ -69,7 +69,7 @@ describe('ClassSession CRUD', () => {
         password: 'teacher-password-12',
         firstName: 'Eva',
         lastName: 'Ruiz',
-        level: 'C1',
+        levels: ['C1'],
       });
     expect(teacher.status).toBe(201);
 

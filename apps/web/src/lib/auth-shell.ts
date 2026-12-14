@@ -79,6 +79,7 @@ const ACADEMIA_LINKS: readonly ShellNavLink[] = [
   { label: 'Cursos online', href: '/dashboard/online-courses' },
   { label: 'Grupos', href: '/dashboard/groups' },
   { label: 'Membresía', href: '/dashboard/membership' },
+  { label: 'Blabla2Go', href: '/dashboard/blabla2go' },
 ];
 
 const CLASS_LINKS: readonly ShellNavLink[] = [

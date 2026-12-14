@@ -81,7 +81,7 @@ describe('ClassSession Google Meet lifecycle', () => {
         password: 'teacher-password-12',
         firstName: 'Meet',
         lastName: 'Teacher',
-        level: 'C1',
+        levels: ['C1'],
       });
     expect(teacher.status).toBe(201);
 

@@ -103,16 +103,23 @@ describe('dashboardNavSections', () => {
     }
   });
 
-  it('includes Finanzas and Membresía for staff roles except self-scoped hubs', () => {
+  it('includes Finanzas, Membresía and Blabla2Go for staff roles except self-scoped hubs', () => {
     for (const role of ROLES) {
       if (role === 'STUDENT' || role === 'TEACHER') continue;
       const links = dashboardNavSections(role).flatMap((section) => section.links);
       const hrefs = links.map((link) => link.href);
       expect(hrefs).toContain('/dashboard/finance');
       expect(hrefs).toContain('/dashboard/membership');
+      expect(hrefs).toContain('/dashboard/blabla2go');
       expect(
         links.find((link) => link.href === '/dashboard/membership')?.label,
       ).toBe('Membresía');
+      expect(
+        links.find((link) => link.href === '/dashboard/blabla2go')?.label,
+      ).toBe('Blabla2Go');
+      const membershipIdx = hrefs.indexOf('/dashboard/membership');
+      const blablaIdx = hrefs.indexOf('/dashboard/blabla2go');
+      expect(blablaIdx).toBeGreaterThan(membershipIdx);
     }
   });
 

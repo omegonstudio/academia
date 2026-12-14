@@ -52,6 +52,8 @@ import {
   activateSubscriptionOnPaymentSucceeded,
   revokeSubscriptionOnPaymentRefunded,
 } from '../domain/membership/membership-checkout.js';
+import { createInMemoryBlabla2GoOfferStore } from '../domain/blabla2go/in-memory-blabla2go-store.js';
+import { createBlabla2GoService } from '../domain/blabla2go/blabla2go-service.js';
 import { createMembershipService } from '../domain/membership/membership-service.js';
 import { createInMemoryNotificationStore } from '../domain/notifications/in-memory-notification-store.js';
 import { createInMemoryEmailTemplateStore } from '../domain/notifications/in-memory-email-template-store.js';
@@ -149,6 +151,7 @@ export interface TestApp {
   onlineCourses: InMemoryOnlineCourseStore;
   finance: InMemoryFinanceStore;
   membershipPlans: ReturnType<typeof createInMemoryMembershipStore>;
+  blabla2goOffer: ReturnType<typeof createInMemoryBlabla2GoOfferStore>;
   paymentSubmissions: ReturnType<typeof createInMemoryPaymentSubmissionStore>;
   storage: ObjectStoragePort & {
     objects: Map<string, { body: Buffer; contentType: string }>;
@@ -322,7 +325,6 @@ export async function buildTestApp({
   const users = createInMemoryUserRepository();
   const directors = createInMemoryRoleProvisionStore(users, 'DIRECTOR');
   const administratives = createInMemoryRoleProvisionStore(users, 'ADMINISTRATIVE');
-  const administrativeProfiles = createInMemoryAdministrativeStore();
   const teachers = createInMemoryRoleProvisionStore(users, 'TEACHER');
   const students = createInMemoryRoleProvisionStore(users, 'STUDENT');
   const administrativePermissions = createInMemoryAdministrativePermissionStore();
@@ -381,6 +383,10 @@ export async function buildTestApp({
       users.patch(id, patch);
     },
   };
+  const administrativeProfiles = createInMemoryAdministrativeStore({
+    updateUser: userBridge.updateUser,
+    deleteUser: (id) => users.deleteById(id),
+  });
   const studentRegistry = createInMemoryStudentStore(userBridge);
   const teacherRegistry = createInMemoryTeacherStore(userBridge);
   const assignmentMemory = createInMemoryTeacherAssignmentStore();
@@ -394,13 +400,23 @@ export async function buildTestApp({
     async findStudent(id) {
       const row = await studentRegistry.findById(id);
       return row
-        ? { id: row.id, userId: row.userId, isActive: row.isActive }
+        ? {
+            id: row.id,
+            userId: row.userId,
+            isActive: row.isActive,
+            level: row.level,
+          }
         : null;
     },
     async findTeacher(id) {
       const row = await teacherRegistry.findById(id);
       return row
-        ? { id: row.id, userId: row.userId, isActive: row.isActive }
+        ? {
+            id: row.id,
+            userId: row.userId,
+            isActive: row.isActive,
+            levels: row.levels,
+          }
         : null;
     },
   };
@@ -445,10 +461,12 @@ export async function buildTestApp({
         scheduleDay = option?.day ?? null;
         scheduleStartTime = option?.startTime ?? null;
       }
+      const auxiliaries = await groups.listAuxiliaryTeachers(group.id);
       return {
         id: group.id,
         isActive: group.isActive,
         teacherId: group.teacherId,
+        auxiliaryTeacherIds: auxiliaries.map((row) => row.teacherId),
         scheduleOptionId: group.scheduleOptionId,
         serviceType: course.serviceType,
         courseIsActive: course.isActive,
@@ -498,11 +516,15 @@ export async function buildTestApp({
       const session = await classSessions.findById(id);
       if (!session) return null;
       const group = await groups.findById(session.groupId);
+      const auxiliaries = group
+        ? await groups.listAuxiliaryTeachers(group.id)
+        : [];
       return {
         id: session.id,
         groupId: session.groupId,
         isActive: session.isActive,
         teacherId: group?.teacherId ?? null,
+        auxiliaryTeacherIds: auxiliaries.map((row) => row.teacherId),
       };
     },
     findStudent: async (id) => {
@@ -547,11 +569,15 @@ export async function buildTestApp({
       const session = await classSessions.findById(id);
       if (!session) return null;
       const group = await groups.findById(session.groupId);
+      const auxiliaries = group
+        ? await groups.listAuxiliaryTeachers(group.id)
+        : [];
       return {
         id: session.id,
         groupId: session.groupId,
         isActive: session.isActive,
         teacherId: group?.teacherId ?? null,
+        auxiliaryTeacherIds: auxiliaries.map((row) => row.teacherId),
       };
     },
   });
@@ -561,6 +587,8 @@ export async function buildTestApp({
   const paymentSubmissions = createInMemoryPaymentSubmissionStore();
   const membershipPlans = createInMemoryMembershipStore();
   const membership = createMembershipService(membershipPlans);
+  const blabla2goOffer = createInMemoryBlabla2GoOfferStore();
+  const blabla2go = createBlabla2GoService(blabla2goOffer);
   finance.setMembershipActivator((charge) =>
     activateSubscriptionOnPaymentSucceeded(
       {
@@ -708,6 +736,12 @@ export async function buildTestApp({
       assignments,
       permissionGrants,
     },
+    studentTeacherCatalog: {
+      authenticate: authOptions,
+      students: studentRegistry,
+      teachers: teacherRegistry,
+      assignments,
+    },
     courses: {
       authenticate: authOptions,
       courses,
@@ -783,6 +817,10 @@ export async function buildTestApp({
         },
       },
     },
+    blabla2go: {
+      authenticate: authOptions,
+      blabla2go,
+    },
     studentMembership: {
       authenticate: authOptions,
       students: studentRegistry,
@@ -838,6 +876,7 @@ export async function buildTestApp({
     onlineCourses,
     finance,
     membershipPlans,
+    blabla2goOffer,
     paymentSubmissions,
     storage,
     administrativePermissions,

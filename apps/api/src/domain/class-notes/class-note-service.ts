@@ -40,6 +40,7 @@ export interface ClassNoteClassSessionRef {
   groupId: string;
   isActive: boolean;
   teacherId: string | null;
+  auxiliaryTeacherIds: string[];
 }
 
 /**
@@ -83,7 +84,10 @@ function assertWriteActorOwnsSession(
   session: ClassNoteClassSessionRef,
 ): void {
   if (actor.mode === 'admin') return;
-  if (session.teacherId !== actor.teacherId) {
+  const allowed =
+    session.teacherId === actor.teacherId ||
+    (session.auxiliaryTeacherIds ?? []).includes(actor.teacherId);
+  if (!allowed) {
     throw new ClassNoteForbiddenError();
   }
 }

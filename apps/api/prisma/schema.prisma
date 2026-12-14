@@ -182,6 +182,7 @@ model User {
   membershipPlanRevisions MembershipPlanRevision[] @relation("MembershipPlanRevisionChangedBy")
   notifications          Notification[]
   emailTemplatesUpdated  NotificationEmailTemplate[] @relation("EmailTemplateUpdatedBy")
+  blabla2goOffersUpdated Blabla2GoOffer[] @relation("Blabla2GoOfferUpdatedBy")
   onlineCourseAccessesGranted OnlineCourseAccess[] @relation("OnlineCourseAccessGrantedBy")
   onlineLessonAssetsCreated   OnlineLessonAsset[]
   paymentSubmissionsReviewed  PaymentSubmission[] @relation("PaymentSubmissionReviewedBy")
@@ -356,9 +357,6 @@ model Teacher {
   firstName String @map("first_name") @db.VarChar(80)
   lastName  String @map("last_name") @db.VarChar(80)
 
-  /// CEFR teaching level (A1–C2), validated in the application layer.
-  level String @db.VarChar(8)
-
   /// AVAILABLE | UNAVAILABLE | LIMITED — validated in the application layer.
   availability String @default("AVAILABLE") @db.VarChar(16)
 
@@ -371,8 +369,12 @@ model Teacher {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
+  /// CEFR levels this teacher can teach (AMP-02). At least one row expected.
+  cefrLevels TeacherCefrLevel[]
+
   studentAssignments TeacherAssignment[]
   groups             Group[]
+  auxiliaryGroups    GroupAuxiliaryTeacher[]
   revenueAllocations RevenueAllocation[]
   settlements        TeacherSettlement[]
   onlineCoursesAuthored OnlineCourse[]
@@ -381,6 +383,23 @@ model Teacher {
   @@index([availability])
   @@index([lastName, firstName])
   @@map("teachers")
+}
+
+/// Teacher ↔ CEFR level (1 teacher → N levels). Validated as A1–C2 in app (AMP-02).
+model TeacherCefrLevel {
+  id String @id @default(uuid()) @db.Uuid
+
+  teacherId String @map("teacher_id") @db.Uuid
+  teacher   Teacher @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+
+  /// A1 | A2 | B1 | B2 | C1 | C2
+  level String @db.VarChar(8)
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@unique([teacherId, level])
+  @@index([level])
+  @@map("teacher_cefr_levels")
 }
 
 /// Current Student → Teacher link. One active teacher per student; no history yet.
@@ -458,12 +477,31 @@ model Group {
   classSessions ClassSession[]
   charges       Charge[]
   revenueAllocations RevenueAllocation[]
+  /// AMP-01: extra teachers with operational access (not finance principal).
+  auxiliaryTeachers GroupAuxiliaryTeacher[]
 
   @@index([courseId])
   @@index([teacherId])
   @@index([scheduleOptionId])
   @@index([isActive])
   @@map("groups")
+}
+
+/// Group ↔ auxiliary Teacher (AMP-01). Principal remains Group.teacherId.
+model GroupAuxiliaryTeacher {
+  id String @id @default(uuid()) @db.Uuid
+
+  groupId String @map("group_id") @db.Uuid
+  group   Group  @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  teacherId String  @map("teacher_id") @db.Uuid
+  teacher   Teacher @relation(fields: [teacherId], references: [id], onDelete: Restrict)
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@unique([groupId, teacherId])
+  @@index([teacherId])
+  @@map("group_auxiliary_teachers")
 }
 
 /// Concrete class occurrence. Duration comes from Group → Course.serviceType.
@@ -1410,4 +1448,55 @@ model OnlineLessonSubmission {
   @@index([lessonId, studentId])
   @@index([studentId])
   @@map("online_lesson_submissions")
+}
+
+/// Blabla2Go public landing content (DECISIONS #67). Singleton: exactly one
+/// row (`id = 'singleton'`, enforced by a CHECK), backfilled by the migration
+/// from the published 6ª edición. Marketing copy + commercial facts only; the
+/// enroll link is an external https URL, there is no booking/checkout here.
+model Blabla2GoOffer {
+  id String @id @default("singleton") @db.VarChar(16)
+
+  editionLabel String @map("edition_label") @db.VarChar(160)
+  title        String @db.VarChar(160)
+  lead         String @db.Text
+
+  priceLabel       String          @map("price_label") @db.VarChar(120)
+  priceAmountMinor BigInt          @map("price_amount_minor")
+  currency         FinanceCurrency @default(EUR)
+  priceNote        String          @default("") @map("price_note") @db.Text
+
+  durationLabel    String    @map("duration_label") @db.VarChar(120)
+  firstSessionDate DateTime? @map("first_session_date") @db.Date
+  /// HH:mm (24h), wall-clock in `timezoneLabel`.
+  firstSessionTime String?   @map("first_session_time") @db.VarChar(5)
+  timezoneLabel    String    @map("timezone_label") @db.VarChar(120)
+  scheduleSummary  String    @map("schedule_summary") @db.VarChar(160)
+
+  enrollUrl   String  @map("enroll_url") @db.VarChar(500)
+  enrollLabel String  @map("enroll_label") @db.VarChar(120)
+  sourceUrl   String? @map("source_url") @db.VarChar(500)
+
+  /// string[] blocks (validated in the shared zod schema / service).
+  audienceQuestions Json @default("[]") @map("audience_questions")
+  testimonials      Json @default("[]")
+  whatItIs          Json @default("[]") @map("what_it_is")
+  howItWorks        Json @default("[]") @map("how_it_works")
+  commitments       Json @default("[]")
+  ifYouMissLive     Json @default("[]") @map("if_you_miss_live")
+  aboutSara         Json @default("[]") @map("about_sara")
+  notAssumed        Json @default("[]") @map("not_assumed")
+  pending           Json @default("[]")
+
+  tagline        String @db.Text
+  closing        String @db.Text
+  commercialNote String @map("commercial_note") @db.Text
+
+  updatedByUserId String? @map("updated_by_user_id") @db.Uuid
+  updatedBy       User?   @relation("Blabla2GoOfferUpdatedBy", fields: [updatedByUserId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("blabla2go_offers")
 }

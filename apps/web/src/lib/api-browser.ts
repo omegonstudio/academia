@@ -4,14 +4,20 @@
  */
 
 import {
+  assignGroupAuxiliaryTeacherRequestSchema,
   assignGroupTeacherRequestSchema,
+  studentOwnTeacherResponseSchema,
+  studentTeacherCatalogResponseSchema,
   assignTeacherRequestSchema,
   attendanceListResponseSchema,
   attendanceResponseSchema,
   chargeListResponseSchema,
   chargeResponseSchema,
+  blabla2goOfferResponseSchema,
   createMembershipPlanRequestSchema,
   membershipCatalogResponseSchema,
+  publicBlabla2goOfferResponseSchema,
+  updateBlabla2goOfferRequestSchema,
   membershipCheckoutResponseSchema,
   paymentSubmissionListResponseSchema,
   paymentSubmissionResponseSchema,
@@ -59,6 +65,8 @@ import {
   generateClassSessionsResponseSchema,
   groupListResponseSchema,
   groupResponseSchema,
+  groupAuxiliaryTeacherListResponseSchema,
+  groupAuxiliaryTeacherResponseSchema,
   groupTeacherResponseSchema,
   managePermissionRequestSchema,
   markTeacherSettlementPaidRequestSchema,
@@ -177,7 +185,11 @@ import {
   type GenerateClassSessionsRequest,
   type GenerateClassSessionsResponse,
   type Group,
+  type GroupAuxiliaryTeacher,
   type GroupTeacherResponse,
+  type StudentOwnTeacherResponse,
+  type StudentTeacherCatalogResponse,
+  type TeacherAssignment,
   type ManagePermissionRequest,
   type Material,
   type MaterialDownloadResponse,
@@ -226,7 +238,6 @@ import {
   type Teacher,
   type TeacherAttendanceItem,
   type TeacherHubStudent,
-  type TeacherAssignment,
   type TeacherSettlement,
   type UpdateAttendanceRequest,
   type UpdateClassNoteRequest,
@@ -238,10 +249,13 @@ import {
   type UpdateOnlineCourseModuleRequest,
   type UpdateOnlineCourseRequest,
   type UpdateOnlineLessonProgressRequest,
+  type Blabla2goOffer,
   type CreateMembershipPlanRequest,
   type MembershipCatalogResponse,
   type MembershipPlan,
   type MembershipPlanRevision,
+  type PublicBlabla2goOffer,
+  type UpdateBlabla2goOfferRequest,
   type UpdateMembershipPlanRequest,
   type UpdateOnlineLessonRequest,
   type UpdateStudentRequest,
@@ -1584,6 +1598,119 @@ export async function unassignGroupTeacherBrowser(
         message: genericError(
           response.status,
           'No pudimos quitar el profesor del grupo.',
+        ),
+      };
+    }
+    return { ok: true, data: null };
+  } catch {
+    return {
+      ok: false,
+      status: 503,
+      message: 'No pudimos conectar con el servidor.',
+    };
+  }
+}
+
+export async function listGroupAuxiliariesBrowser(
+  groupId: string,
+): Promise<BrowserApiResult<GroupAuxiliaryTeacher[]>> {
+  try {
+    const response = await browserFetch(`/groups/${groupId}/auxiliaries`);
+    if (!response.ok) {
+      return {
+        ok: false,
+        status: response.status,
+        message: genericError(
+          response.status,
+          'No pudimos cargar los profesores auxiliares.',
+        ),
+      };
+    }
+    const parsed = groupAuxiliaryTeacherListResponseSchema.safeParse(
+      await response.json(),
+    );
+    if (!parsed.success) {
+      return {
+        ok: false,
+        status: 500,
+        message: 'Respuesta inválida del servidor.',
+      };
+    }
+    return { ok: true, data: parsed.data.auxiliaries };
+  } catch {
+    return {
+      ok: false,
+      status: 503,
+      message: 'No pudimos conectar con el servidor.',
+    };
+  }
+}
+
+export async function assignGroupAuxiliaryBrowser(
+  groupId: string,
+  teacherId: string,
+): Promise<BrowserApiResult<GroupAuxiliaryTeacher>> {
+  const validated = assignGroupAuxiliaryTeacherRequestSchema.safeParse({
+    teacherId,
+  });
+  if (!validated.success) {
+    return {
+      ok: false,
+      status: 400,
+      message: 'Revisá los datos e intentá de nuevo.',
+    };
+  }
+  try {
+    const response = await browserFetch(`/groups/${groupId}/auxiliaries`, {
+      method: 'POST',
+      body: JSON.stringify(validated.data),
+    });
+    if (!response.ok) {
+      return {
+        ok: false,
+        status: response.status,
+        message: genericError(
+          response.status,
+          'No pudimos agregar el profesor auxiliar.',
+        ),
+      };
+    }
+    const parsed = groupAuxiliaryTeacherResponseSchema.safeParse(
+      await response.json(),
+    );
+    if (!parsed.success) {
+      return {
+        ok: false,
+        status: 500,
+        message: 'Respuesta inválida del servidor.',
+      };
+    }
+    return { ok: true, data: parsed.data.auxiliary };
+  } catch {
+    return {
+      ok: false,
+      status: 503,
+      message: 'No pudimos conectar con el servidor.',
+    };
+  }
+}
+
+export async function unassignGroupAuxiliaryBrowser(
+  groupId: string,
+  teacherId: string,
+): Promise<BrowserApiResult<null>> {
+  try {
+    const response = await browserFetch(
+      `/groups/${groupId}/auxiliaries/${teacherId}`,
+      { method: 'DELETE' },
+    );
+    if (!response.ok && response.status !== 204) {
+      return {
+        ok: false,
+        status: response.status,
+        message: genericError(
+          response.status,
+          'No pudimos quitar el profesor auxiliar.',
         ),
       };
     }
@@ -3825,6 +3952,74 @@ export async function updateAdministrativeBrowser(
   }
 }
 
+export async function deactivateAdministrativeBrowser(
+  id: string,
+): Promise<BrowserApiResult<Administrative>> {
+  try {
+    const response = await browserFetch(`/administratives/${id}`, {
+      method: 'DELETE',
+    });
+    if (!response.ok) {
+      return {
+        ok: false,
+        status: response.status,
+        message:
+          response.status === 404
+            ? 'Administrativo no encontrado.'
+            : identityMutationErrorMessage(response.status, 'administrative'),
+      };
+    }
+    const parsed = administrativeResponseSchema.safeParse(await response.json());
+    if (!parsed.success) {
+      return {
+        ok: false,
+        status: 500,
+        message: 'Respuesta inválida del servidor.',
+      };
+    }
+    return { ok: true, data: parsed.data.administrative };
+  } catch {
+    return {
+      ok: false,
+      status: 503,
+      message: 'No pudimos conectar con el servidor.',
+    };
+  }
+}
+
+export async function purgeAdministrativeBrowser(
+  id: string,
+): Promise<BrowserApiResult<null>> {
+  try {
+    const response = await browserFetch(`/administratives/${id}/permanent`, {
+      method: 'DELETE',
+    });
+    if (response.status === 204) {
+      return { ok: true, data: null };
+    }
+    if (!response.ok) {
+      let message = identityMutationErrorMessage(
+        response.status,
+        'administrative',
+      );
+      if (response.status === 409) {
+        message =
+          'No se puede borrar: desactivalo primero o hay registros vinculados.';
+      } else if (response.status === 404) {
+        message = 'Administrativo no encontrado.';
+      }
+      return { ok: false, status: response.status, message };
+    }
+    return { ok: true, data: null };
+  } catch {
+    return {
+      ok: false,
+      status: 503,
+      message: 'No pudimos conectar con el servidor.',
+    };
+  }
+}
+
 export async function getGoogleMeetStatusBrowser(): Promise<
   BrowserApiResult<GoogleMeetStatusResponse>
 > {
@@ -5794,6 +5989,125 @@ export function getStudentMembershipBrowser(): Promise<
   );
 }
 
+/** AMP-05: private catalog of selectable teachers (FULL access). */
+export async function listStudentTeachersBrowser(): Promise<
+  BrowserApiResult<StudentTeacherCatalogResponse>
+> {
+  try {
+    const response = await browserFetch('/students/me/teachers');
+    if (!response.ok) {
+      return {
+        ok: false,
+        status: response.status,
+        message: genericError(
+          response.status,
+          'No pudimos cargar el catálogo de profesores.',
+        ),
+      };
+    }
+    const parsed = studentTeacherCatalogResponseSchema.safeParse(
+      await response.json(),
+    );
+    if (!parsed.success) {
+      return {
+        ok: false,
+        status: 500,
+        message: 'Respuesta inválida del servidor.',
+      };
+    }
+    return { ok: true, data: parsed.data };
+  } catch {
+    return {
+      ok: false,
+      status: 503,
+      message: 'No pudimos conectar con el servidor.',
+    };
+  }
+}
+
+/** AMP-05: own assignment + sanitized teacher card. */
+export async function getStudentOwnTeacherBrowser(): Promise<
+  BrowserApiResult<StudentOwnTeacherResponse>
+> {
+  try {
+    const response = await browserFetch('/students/me/teacher');
+    if (!response.ok) {
+      return {
+        ok: false,
+        status: response.status,
+        message: genericError(
+          response.status,
+          'No pudimos cargar tu profesor.',
+        ),
+      };
+    }
+    const parsed = studentOwnTeacherResponseSchema.safeParse(
+      await response.json(),
+    );
+    if (!parsed.success) {
+      return {
+        ok: false,
+        status: 500,
+        message: 'Respuesta inválida del servidor.',
+      };
+    }
+    return { ok: true, data: parsed.data };
+  } catch {
+    return {
+      ok: false,
+      status: 503,
+      message: 'No pudimos conectar con el servidor.',
+    };
+  }
+}
+
+/** AMP-05: student self-assigns / replaces 1:1 teacher. */
+export async function selectStudentTeacherBrowser(
+  teacherId: string,
+): Promise<BrowserApiResult<TeacherAssignment>> {
+  const validated = assignTeacherRequestSchema.safeParse({ teacherId });
+  if (!validated.success) {
+    return {
+      ok: false,
+      status: 400,
+      message: 'Revisá los datos e intentá de nuevo.',
+    };
+  }
+  try {
+    const response = await browserFetch('/students/me/teacher', {
+      method: 'POST',
+      body: JSON.stringify(validated.data),
+    });
+    if (!response.ok) {
+      return {
+        ok: false,
+        status: response.status,
+        message: genericError(
+          response.status,
+          'No pudimos asignar el profesor.',
+        ),
+      };
+    }
+    const parsed = teacherAssignmentResponseSchema.safeParse(
+      await response.json(),
+    );
+    if (!parsed.success) {
+      return {
+        ok: false,
+        status: 500,
+        message: 'Respuesta inválida del servidor.',
+      };
+    }
+    return { ok: true, data: parsed.data.assignment };
+  } catch {
+    return {
+      ok: false,
+      status: 503,
+      message: 'No pudimos conectar con el servidor.',
+    };
+  }
+}
+
 /** Creates (or resumes) the PENDING subscription + OPEN charge for a plan. */
 export function checkoutMembershipBrowser(
   planId: string,
@@ -5923,4 +6237,126 @@ export async function uploadMembershipReceiptBrowser(
     'No pudimos confirmar el comprobante. Intentá de nuevo.',
     MEMBERSHIP_SUBMISSION_CONFLICT,
   );
+}
+
+// —— Blabla2Go offer (admin + public landing, DECISIONS #67) ——
+
+function blabla2goError(status: number, fallback: string): string {
+  if (status === 401) return 'Tenés que iniciar sesión.';
+  if (status === 403) return 'No tenés permiso para editar Blabla2Go.';
+  if (status === 400) return 'Revisá los campos: hay datos inválidos.';
+  return fallback;
+}
+
+export async function getPublicBlabla2goBrowser(): Promise<
+  BrowserApiResult<PublicBlabla2goOffer>
+> {
+  try {
+    const response = await browserFetch('/public/blabla2go');
+    if (!response.ok) {
+      return {
+        ok: false,
+        status: response.status,
+        message: blabla2goError(
+          response.status,
+          'No pudimos cargar Blabla2Go.',
+        ),
+      };
+    }
+    const parsed = publicBlabla2goOfferResponseSchema.safeParse(
+      await response.json(),
+    );
+    if (!parsed.success) {
+      return {
+        ok: false,
+        status: 500,
+        message: 'Respuesta inválida del servidor.',
+      };
+    }
+    return { ok: true, data: parsed.data.offer };
+  } catch {
+    return {
+      ok: false,
+      status: 0,
+      message: 'No pudimos conectar con el servidor.',
+    };
+  }
+}
+
+export async function getBlabla2goOfferBrowser(): Promise<
+  BrowserApiResult<Blabla2goOffer>
+> {
+  try {
+    const response = await browserFetch('/blabla2go/offer');
+    if (!response.ok) {
+      return {
+        ok: false,
+        status: response.status,
+        message: blabla2goError(
+          response.status,
+          'No pudimos cargar la oferta Blabla2Go.',
+        ),
+      };
+    }
+    const parsed = blabla2goOfferResponseSchema.safeParse(await response.json());
+    if (!parsed.success) {
+      return {
+        ok: false,
+        status: 500,
+        message: 'Respuesta inválida del servidor.',
+      };
+    }
+    return { ok: true, data: parsed.data.offer };
+  } catch {
+    return {
+      ok: false,
+      status: 0,
+      message: 'No pudimos conectar con el servidor.',
+    };
+  }
+}
+
+export async function updateBlabla2goOfferBrowser(
+  body: UpdateBlabla2goOfferRequest,
+): Promise<BrowserApiResult<Blabla2goOffer>> {
+  const validated = updateBlabla2goOfferRequestSchema.safeParse(body);
+  if (!validated.success) {
+    return {
+      ok: false,
+      status: 400,
+      message: 'Revisá los campos: hay datos inválidos.',
+    };
+  }
+  try {
+    const response = await browserFetch('/blabla2go/offer', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(validated.data),
+    });
+    if (!response.ok) {
+      return {
+        ok: false,
+        status: response.status,
+        message: blabla2goError(
+          response.status,
+          'No pudimos guardar los cambios.',
+        ),
+      };
+    }
+    const parsed = blabla2goOfferResponseSchema.safeParse(await response.json());
+    if (!parsed.success) {
+      return {
+        ok: false,
+        status: 500,
+        message: 'Respuesta inválida del servidor.',
+      };
+    }
+    return { ok: true, data: parsed.data.offer };
+  } catch {
+    return {
+      ok: false,
+      status: 0,
+      message: 'No pudimos conectar con el servidor.',
+    };
+  }
 }

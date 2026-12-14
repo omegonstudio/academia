@@ -89,7 +89,7 @@ describe('attendance integration', () => {
         userId: teacherUser.id,
         firstName: 'Att',
         lastName: 'Teacher',
-        level: 'C1',
+        cefrLevels: { create: [{ level: 'C1' }] },
         availability: 'AVAILABLE',
         isActive: true,
       },
