@@ -484,6 +484,11 @@ export async function createRuntimeApp(): Promise<RuntimeApp> {
       membership,
       subscriptions: membershipStore,
       finance,
+      paymentSubmissions,
+      objectStorage,
+      notifications: notificationPublisher,
+      notificationAudience,
+      appPublicUrl,
       paymentCredentials: {
         mercadopagoAccessToken: env.MERCADOPAGO_ACCESS_TOKEN,
         mercadopagoWebhookSecret: env.MERCADOPAGO_WEBHOOK_SECRET,

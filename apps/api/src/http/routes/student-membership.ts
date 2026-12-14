@@ -1,8 +1,15 @@
 import {
+  createPaymentSubmissionRequestSchema,
+  createReceiptUploadRequestSchema,
   membershipCheckoutRequestSchema,
   membershipCheckoutResponseSchema,
+  moneyMinorToString,
   studentMembershipResponseSchema,
   type MembershipCheckoutResponse,
+  type PaymentSubmissionListResponse,
+  type PaymentSubmissionResponse,
+  type ReceiptDownloadResponse,
+  type ReceiptUploadResponse,
   type SessionUser,
   type StudentFinanceCheckoutResponse,
   type StudentMembershipResponse,
@@ -12,6 +19,18 @@ import type { FinanceStore } from '../../domain/finance/finance-store.js';
 import { serializeStudentFinancePayment } from '../../domain/finance/student-finance-portal.js';
 import { startStudentCheckout } from '../../domain/finance/student-checkout.js';
 import type { PaymentProviderCredentials } from '../../domain/finance/payment-provider.js';
+import {
+  createPaymentSubmission,
+  getOwnedPaymentSubmission,
+  listStudentPaymentSubmissions,
+  serializePaymentSubmission,
+} from '../../domain/finance/payment-submission-service.js';
+import type { PaymentSubmissionStore } from '../../domain/finance/payment-submission-types.js';
+import {
+  completeReceiptUpload,
+  getOwnedReceiptDownloadUrl,
+  startReceiptUpload,
+} from '../../domain/finance/receipt-storage-service.js';
 import {
   checkoutMembership,
   getStudentMembershipState,
@@ -27,7 +46,11 @@ import {
 } from '../../domain/membership/membership-http-serialize.js';
 import type { MembershipService } from '../../domain/membership/membership-service.js';
 import type { MembershipSubscriptionStore } from '../../domain/membership/membership-store.js';
+import type { NotificationAudienceResolver } from '../../domain/notifications/notification-audience.js';
+import { notifyPaymentSubmissionReceived } from '../../domain/notifications/notification-hooks.js';
+import type { NotificationPublisher } from '../../domain/notifications/notification-types.js';
 import type { StudentStore } from '../../domain/students/student-service.js';
+import type { ObjectStoragePort } from '../../storage/object-storage.js';
 import {
   BadRequestError,
   ConflictError,
@@ -47,6 +70,12 @@ export interface StudentMembershipDependencies {
   subscriptions: MembershipSubscriptionStore;
   finance: FinanceStore;
   paymentCredentials?: PaymentProviderCredentials;
+  /** MEM-05d: transfer receipts for membership charges (optional until wired). */
+  paymentSubmissions?: PaymentSubmissionStore;
+  objectStorage?: ObjectStoragePort;
+  notifications?: NotificationPublisher;
+  notificationAudience?: NotificationAudienceResolver;
+  appPublicUrl?: string;
 }
 
 const UUID_RE =
@@ -91,6 +120,11 @@ export function createStudentMembershipRouter({
   subscriptions,
   finance,
   paymentCredentials,
+  paymentSubmissions,
+  objectStorage,
+  notifications,
+  notificationAudience,
+  appPublicUrl,
 }: StudentMembershipDependencies): Router {
   const router = Router();
 
@@ -200,6 +234,241 @@ export function createStudentMembershipRouter({
             checkoutUrl: checkout.checkoutUrl,
           };
           res.status(201).json(body);
+        } catch (error) {
+          mapMembershipError(error);
+        }
+      })().catch(next);
+    },
+  );
+
+  // ── MEM-05d: manual transfer receipts for membership charges ──────────────
+  // The generic `/students/me/finance/submissions` hub is blocked for
+  // MEMBERSHIP_ONLY students, so these paths mirror it but only ever touch
+  // membership Charges (`subscriptionId` set) owned by the caller. Creating a
+  // submission grants nothing: staff approval → MANUAL Payment → succeedPayment
+  // is the only activation path.
+
+  function submissionId(raw: string | string[] | undefined): string {
+    const id = typeof raw === 'string' ? raw : raw?.[0];
+    if (!id || !UUID_RE.test(id)) {
+      throw new BadRequestError('Valid submissionId is required.');
+    }
+    return id;
+  }
+
+  async function isOwnedMembershipCharge(
+    studentId: string,
+    chargeId: string,
+  ): Promise<boolean> {
+    const charge = await finance.findChargeById(chargeId);
+    return Boolean(
+      charge && charge.studentId === studentId && charge.subscriptionId,
+    );
+  }
+
+  /** 404 unless the submission is the caller's AND targets a membership charge. */
+  async function requireOwnedMembershipSubmission(
+    store: PaymentSubmissionStore,
+    studentId: string,
+    id: string,
+  ): Promise<void> {
+    const row = await getOwnedPaymentSubmission(store, {
+      studentId,
+      submissionId: id,
+    });
+    if (!(await isOwnedMembershipCharge(studentId, row.chargeId))) {
+      throw new NotFoundError('PaymentSubmission not found.');
+    }
+  }
+
+  router.get(
+    '/students/me/membership/submissions',
+    authenticate(authOptions),
+    (req, res, next) => {
+      void (async () => {
+        try {
+          if (!paymentSubmissions) {
+            throw new NotFoundError('Payment submissions are not available.');
+          }
+          const record = await requireStudent(req.user!);
+          const chargeIdRaw = req.query['chargeId'];
+          const chargeId =
+            typeof chargeIdRaw === 'string' && UUID_RE.test(chargeIdRaw)
+              ? chargeIdRaw
+              : undefined;
+          const rows = await listStudentPaymentSubmissions(paymentSubmissions, {
+            studentId: record.id,
+            chargeId,
+          });
+          const membershipChargeIds = new Map<string, boolean>();
+          const visible = [];
+          for (const row of rows) {
+            let isMembership = membershipChargeIds.get(row.chargeId);
+            if (isMembership === undefined) {
+              isMembership = await isOwnedMembershipCharge(
+                record.id,
+                row.chargeId,
+              );
+              membershipChargeIds.set(row.chargeId, isMembership);
+            }
+            if (isMembership) visible.push(row);
+          }
+          const body: PaymentSubmissionListResponse = {
+            submissions: visible.map(serializePaymentSubmission),
+          };
+          res.status(200).json(body);
+        } catch (error) {
+          mapMembershipError(error);
+        }
+      })().catch(next);
+    },
+  );
+
+  router.post(
+    '/students/me/membership/submissions',
+    authenticate(authOptions),
+    (req, res, next) => {
+      void (async () => {
+        try {
+          if (!paymentSubmissions) {
+            throw new NotFoundError('Payment submissions are not available.');
+          }
+          const record = await requireStudent(req.user!);
+          const parsed = createPaymentSubmissionRequestSchema.safeParse(
+            req.body,
+          );
+          if (!parsed.success) {
+            throw new BadRequestError(
+              parsed.error.issues[0]?.message ?? 'Invalid body.',
+            );
+          }
+          if (!(await isOwnedMembershipCharge(record.id, parsed.data.chargeId))) {
+            throw new NotFoundError('Charge not found.');
+          }
+          const created = await createPaymentSubmission(
+            finance,
+            paymentSubmissions,
+            {
+              studentId: record.id,
+              actorUserId: req.user!.id,
+              body: parsed.data,
+            },
+          );
+          // Best-effort staff alert — never blocks saving the submission.
+          try {
+            const recipients =
+              (await notificationAudience?.financeStaff()) ?? [];
+            const base = (appPublicUrl ?? '').replace(/\/$/, '');
+            await notifyPaymentSubmissionReceived(notifications, {
+              recipients,
+              studentName: `${record.firstName} ${record.lastName}`.trim(),
+              chargeId: created.chargeId,
+              submissionId: created.id,
+              reportedAmountLabel: `${moneyMinorToString(created.reportedAmountMinor)} ${created.reportedCurrency}`,
+              paidAtIso: created.paidAt.toISOString(),
+              reviewPath: `${base}/dashboard/finance/submissions`,
+            });
+          } catch {
+            // Swallow — persistence already succeeded.
+          }
+          const body: PaymentSubmissionResponse = {
+            submission: serializePaymentSubmission(created),
+          };
+          res.status(201).json(body);
+        } catch (error) {
+          mapMembershipError(error);
+        }
+      })().catch(next);
+    },
+  );
+
+  router.post(
+    '/students/me/membership/submissions/:submissionId/receipt/upload',
+    authenticate(authOptions),
+    (req, res, next) => {
+      void (async () => {
+        try {
+          if (!paymentSubmissions || !objectStorage) {
+            throw new NotFoundError('Receipt storage is not available.');
+          }
+          const record = await requireStudent(req.user!);
+          const id = submissionId(req.params['submissionId']);
+          const parsed = createReceiptUploadRequestSchema.safeParse(req.body);
+          if (!parsed.success) {
+            throw new BadRequestError(
+              parsed.error.issues[0]?.message ?? 'Invalid body.',
+            );
+          }
+          await requireOwnedMembershipSubmission(
+            paymentSubmissions,
+            record.id,
+            id,
+          );
+          const body: ReceiptUploadResponse = await startReceiptUpload(
+            paymentSubmissions,
+            objectStorage,
+            { studentId: record.id, submissionId: id, body: parsed.data },
+          );
+          res.status(201).json(body);
+        } catch (error) {
+          mapMembershipError(error);
+        }
+      })().catch(next);
+    },
+  );
+
+  router.post(
+    '/students/me/membership/submissions/:submissionId/receipt/complete',
+    authenticate(authOptions),
+    (req, res, next) => {
+      void (async () => {
+        try {
+          if (!paymentSubmissions || !objectStorage) {
+            throw new NotFoundError('Receipt storage is not available.');
+          }
+          const record = await requireStudent(req.user!);
+          const id = submissionId(req.params['submissionId']);
+          await requireOwnedMembershipSubmission(
+            paymentSubmissions,
+            record.id,
+            id,
+          );
+          const submission = await completeReceiptUpload(
+            paymentSubmissions,
+            objectStorage,
+            { studentId: record.id, submissionId: id },
+          );
+          const body: PaymentSubmissionResponse = { submission };
+          res.status(200).json(body);
+        } catch (error) {
+          mapMembershipError(error);
+        }
+      })().catch(next);
+    },
+  );
+
+  router.get(
+    '/students/me/membership/submissions/:submissionId/receipt',
+    authenticate(authOptions),
+    (req, res, next) => {
+      void (async () => {
+        try {
+          if (!paymentSubmissions || !objectStorage) {
+            throw new NotFoundError('Receipt storage is not available.');
+          }
+          const record = await requireStudent(req.user!);
+          const id = submissionId(req.params['submissionId']);
+          await requireOwnedMembershipSubmission(
+            paymentSubmissions,
+            record.id,
+            id,
+          );
+          const body: ReceiptDownloadResponse = await getOwnedReceiptDownloadUrl(
+            paymentSubmissions,
+            objectStorage,
+            { studentId: record.id, submissionId: id },
+          );
+          res.status(200).json(body);
         } catch (error) {
           mapMembershipError(error);
         }

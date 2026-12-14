@@ -9,6 +9,7 @@ import { MembershipBenefits } from '@/components/membership/membership-benefits'
 import { MembershipHeader } from '@/components/membership/membership-header'
 import { MembershipPauseInfo } from '@/components/membership/membership-pause-info'
 import { MembershipPlans } from '@/components/membership/membership-plans'
+import { MembershipReceiptPanel } from '@/components/membership/membership-receipt-panel'
 import { MembershipStudentPanel } from '@/components/membership/membership-student-panel'
 import { useSessionUser } from '@/components/session-provider'
 import { Alert } from '@/components/ui/primitives'
@@ -186,6 +187,12 @@ export default function MembershipPage() {
             membership.subscription?.status !== 'ACTIVE'
           }
           onCheckout={() => void handleCheckout()}
+          onRefresh={() => void loadMembership()}
+        />
+      ) : null}
+      {isStudent && membership?.openCharge ? (
+        <MembershipReceiptPanel
+          charge={membership.openCharge}
           onRefresh={() => void loadMembership()}
         />
       ) : null}

@@ -1,4 +1,10 @@
 import {
+  createPaymentSubmissionRequestSchema,
+  createReceiptUploadRequestSchema,
+  paymentSubmissionListResponseSchema,
+  paymentSubmissionResponseSchema,
+  receiptDownloadResponseSchema,
+  receiptUploadResponseSchema,
   createMembershipPlanRequestSchema,
   membershipCatalogResponseSchema,
   membershipCheckoutRequestSchema,
@@ -454,6 +460,20 @@ export const openApiComponents = {
     MembershipCheckoutResponse: zodToOpenApiSchema(
       membershipCheckoutResponseSchema,
     ),
+    PaymentSubmissionListResponse: zodToOpenApiSchema(
+      paymentSubmissionListResponseSchema,
+    ),
+    PaymentSubmissionResponse: zodToOpenApiSchema(
+      paymentSubmissionResponseSchema,
+    ),
+    CreatePaymentSubmissionRequest: zodToOpenApiSchema(
+      createPaymentSubmissionRequestSchema,
+    ),
+    CreateReceiptUploadRequest: zodToOpenApiSchema(
+      createReceiptUploadRequestSchema,
+    ),
+    ReceiptUploadResponse: zodToOpenApiSchema(receiptUploadResponseSchema),
+    ReceiptDownloadResponse: zodToOpenApiSchema(receiptDownloadResponseSchema),
     LapseExpiredMembershipsResponse: zodToOpenApiSchema(
       lapseExpiredMembershipsResponseSchema,
     ),

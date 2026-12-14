@@ -948,9 +948,19 @@ catalogs or rewriting historical contracts.
             deliberately NOT enforced in the MVP (staff decide), no UI refund
             button for students; PSP-side refund call (the refund only records the
             ledger, as for class payments); notify the student.
-      - [ ] **MEM-05d** Manual transfer receipts for membership while
-            `MEMBERSHIP_ONLY` (`/students/me/finance/submissions` is blocked by the
-            guard; staff can approve a MANUAL payment → same activation path).
+      - [x] **MEM-05d** Manual transfer receipts for membership while
+            `MEMBERSHIP_ONLY`. **Done (2026-12-14):** membership-only mirror of the
+            student finance submissions under the allowlisted
+            `/students/me/membership/submissions*` (list/create/receipt upload ·
+            complete · download); only OWNED membership Charges (`subscriptionId`),
+            anything else → 404. Reuses `createPaymentSubmission`, receipt storage
+            and the staff notification. Creating/attaching never grants access:
+            staff approve via the existing `POST /finance/submissions/:id/approve`
+            → MANUAL Payment → `succeedPayment` → same activation as PSP pay. Web:
+            `MembershipReceiptPanel` on `/dashboard/membership` next to the PSP CTA.
+            HTTP + access-scope + web helper tests. **Pending:** no student-facing
+            receipt download link in the UI; no email to the student on
+            approve/reject beyond the existing payment-succeeded notice.
       - [ ] Admin Finance DTOs do not expose `subscriptionId` yet.
 - [ ] **S11-MEM-06** Plan/price change history & frozen contracts — **P2**.
 

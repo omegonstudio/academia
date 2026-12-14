@@ -147,6 +147,7 @@ export interface TestApp {
   onlineCourses: InMemoryOnlineCourseStore;
   finance: InMemoryFinanceStore;
   membershipPlans: ReturnType<typeof createInMemoryMembershipStore>;
+  paymentSubmissions: ReturnType<typeof createInMemoryPaymentSubmissionStore>;
   storage: ObjectStoragePort & {
     objects: Map<string, { body: Buffer; contentType: string }>;
     put(key: string, body: Buffer, contentType: string): void;
@@ -785,6 +786,9 @@ export async function buildTestApp({
       subscriptions: membershipPlans,
       finance,
       paymentCredentials,
+      paymentSubmissions,
+      objectStorage: storage,
+      appPublicUrl: 'http://localhost:3000',
     },
     administrativePermissions: {
       authenticate: authOptions,
@@ -830,6 +834,7 @@ export async function buildTestApp({
     onlineCourses,
     finance,
     membershipPlans,
+    paymentSubmissions,
     storage,
     administrativePermissions,
     permissionChangeAudits,

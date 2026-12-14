@@ -1699,3 +1699,16 @@ lapse/reactivation transitions, checkout, and `/students/me/membership*` routes.
   staff (SUPER_ADMIN / DIRECTOR / `finance:update`) decide. The endpoint and its
   permissions are unchanged. The refund records the ledger only; it does not call
   the PSP.
+
+### S11-MEM-05d — membership transfer receipts (#65 / #66, 2026-12-14)
+
+- `/students/me/finance/submissions*` stays blocked for `MEMBERSHIP_ONLY` (guard
+  unchanged). Instead, `/students/me/membership/submissions*` (already inside the
+  `/students/me/membership` allowlist prefix) exposes the same operations scoped to
+  **membership Charges only** (`charge.subscriptionId` + owner). The routes reuse
+  `createPaymentSubmission` and the receipt storage services; no new finance logic.
+- Non-membership or foreign Charges/submissions answer 404 (no existence leak).
+- Creating a submission or attaching a receipt never changes the subscription or
+  `accessScope`. The only activation path is unchanged: staff approve →
+  `approvePaymentSubmission` → MANUAL Payment → `succeedPayment` →
+  `activateMembershipForCharge` (no RevenueAllocation, #65).

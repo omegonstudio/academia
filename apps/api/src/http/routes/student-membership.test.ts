@@ -2,6 +2,7 @@ import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Role } from '@academia/shared';
 import { succeedPayment } from '../../domain/finance/payment-service.js';
+import { createPaymentSubmission } from '../../domain/finance/payment-submission-service.js';
 import { hashPassword } from '../../lib/password.js';
 import {
   buildTestApp,
@@ -431,6 +432,284 @@ describe('Student membership checkout (S11-MEM-05, #65/#66)', () => {
       const res = await request(fixture.app).post(PATH).set('Cookie', cookie);
       expect(res.status).toBe(200);
       expect(res.body).toEqual({ lapsed: 0, subscriptionIds: [] });
+    });
+  });
+
+  describe('Membership transfer receipts (MEM-05d)', () => {
+    const PDF = Buffer.from('%PDF-1.7\n% receipt\n');
+
+    async function openMembership(email: string, plan = 'monthly') {
+      const seeded = await seedStudent(email);
+      const checkout = await request(fixture.app)
+        .post('/students/me/membership/checkout')
+        .set('Cookie', seeded.cookie)
+        .send({ planId: await planId(plan) });
+      expect(checkout.status).toBe(201);
+      const charge = checkout.body.charge as {
+        id: string;
+        amountMinor: string;
+        currency: string;
+      };
+      const body = {
+        chargeId: charge.id,
+        reportedAmountMinor: charge.amountMinor,
+        reportedCurrency: charge.currency,
+        paidAt: new Date().toISOString(),
+        studentNote: 'Transferencia bancaria',
+      };
+      return { ...seeded, charge, subscriptionId: checkout.body.subscription.id as string, body };
+    }
+
+    async function attachReceipt(cookie: string, submissionId: string) {
+      const upload = await request(fixture.app)
+        .post(`/students/me/membership/submissions/${submissionId}/receipt/upload`)
+        .set('Cookie', cookie)
+        .send({
+          mimeType: 'application/pdf',
+          sizeBytes: PDF.length,
+          originalFilename: 'comprobante.pdf',
+        });
+      expect(upload.status).toBe(201);
+      const row = await fixture.paymentSubmissions.findById(submissionId);
+      fixture.storage.put(row!.receiptStorageKey!, PDF, 'application/pdf');
+      return request(fixture.app)
+        .post(`/students/me/membership/submissions/${submissionId}/receipt/complete`)
+        .set('Cookie', cookie);
+    }
+
+    async function classCharge(studentId: string, userId: string) {
+      return fixture.finance.createCharge({
+        studentId,
+        amountMinor: 1000n,
+        currency: 'EUR',
+        courseId: null,
+        groupId: null,
+        enrollmentId: null,
+        classSessionId: null,
+        description: 'Clase',
+        createdByUserId: userId,
+        periodStart: null,
+        periodEnd: null,
+      });
+    }
+
+    it('requires auth and a STUDENT role', async () => {
+      const paths = [
+        ['get', '/students/me/membership/submissions'],
+        ['post', '/students/me/membership/submissions'],
+      ] as const;
+      for (const [method, path] of paths) {
+        expect((await request(fixture.app)[method](path)).status).toBe(401);
+        const teacher = await seedStaff('TEACHER');
+        const agent = request(fixture.app);
+        const res = await agent[method](path).set('Cookie', teacher).send({});
+        expect(res.status).toBe(403);
+      }
+      const teacher = await seedStaff('TEACHER');
+      const id = '00000000-0000-4000-8000-000000000000';
+      for (const path of [
+        `/students/me/membership/submissions/${id}/receipt/upload`,
+        `/students/me/membership/submissions/${id}/receipt/complete`,
+      ]) {
+        expect(
+          (await request(fixture.app).post(path).set('Cookie', teacher).send({}))
+            .status,
+        ).toBe(403);
+      }
+      expect(
+        (
+          await request(fixture.app)
+            .get(`/students/me/membership/submissions/${id}/receipt`)
+            .set('Cookie', teacher)
+        ).status,
+      ).toBe(403);
+    });
+
+    it('MEMBERSHIP_ONLY: submit + receipt never grants access; staff approval activates', async () => {
+      const { student, cookie, charge, body, subscriptionId } =
+        await openMembership('receipt-flow@academia.test');
+
+      // The generic finance hub stays blocked while MEMBERSHIP_ONLY.
+      const hub = await request(fixture.app)
+        .get('/students/me/finance/submissions')
+        .set('Cookie', cookie);
+      expect(hub.status).toBe(403);
+      expect(hub.body.error.code).toBe('ACADEMIC_ACCESS_PAUSED');
+
+      const created = await request(fixture.app)
+        .post('/students/me/membership/submissions')
+        .set('Cookie', cookie)
+        .send(body);
+      expect(created.status).toBe(201);
+      expect(created.body.submission).toMatchObject({
+        chargeId: charge.id,
+        studentId: student.id,
+        status: 'SUBMITTED',
+        hasReceipt: false,
+      });
+      const submissionId = created.body.submission.id as string;
+
+      const complete = await attachReceipt(cookie, submissionId);
+      expect(complete.status).toBe(200);
+      expect(complete.body.submission.hasReceipt).toBe(true);
+
+      const listed = await request(fixture.app)
+        .get(`/students/me/membership/submissions?chargeId=${charge.id}`)
+        .set('Cookie', cookie);
+      expect(listed.status).toBe(200);
+      expect(listed.body.submissions.map((row: { id: string }) => row.id)).toEqual([
+        submissionId,
+      ]);
+      const download = await request(fixture.app)
+        .get(`/students/me/membership/submissions/${submissionId}/receipt`)
+        .set('Cookie', cookie);
+      expect(download.status).toBe(200);
+      expect(download.body.downloadUrl).toContain('storage.test/download');
+
+      // Sending the receipt is not a payment: still limited, still pending.
+      expect(
+        (await request(fixture.app).get('/classes').set('Cookie', cookie)).status,
+      ).toBe(403);
+      const pending = await request(fixture.app)
+        .get('/students/me/membership')
+        .set('Cookie', cookie);
+      expect(pending.body.accessScope).toBe('MEMBERSHIP_ONLY');
+      expect(pending.body.subscription.status).toBe('PENDING_PAYMENT');
+      expect(pending.body.openCharge.id).toBe(charge.id);
+
+      // Staff approval → MANUAL Payment → same activation path as PSP pay.
+      const director = await seedStaff('DIRECTOR');
+      const approve = await request(fixture.app)
+        .post(`/finance/submissions/${submissionId}/approve`)
+        .set('Cookie', director)
+        .send({ moneyReceivedConfirmed: true });
+      expect(approve.status).toBe(200);
+
+      const active = await request(fixture.app)
+        .get('/students/me/membership')
+        .set('Cookie', cookie);
+      expect(active.body.accessScope).toBe('FULL');
+      expect(active.body.subscription.status).toBe('ACTIVE');
+      expect(active.body.openCharge).toBeNull();
+      expect(
+        (await fixture.membershipPlans.findSubscriptionById(subscriptionId))
+          ?.status,
+      ).toBe('ACTIVE');
+      expect(
+        (await fixture.studentRegistry.findById(student.id))?.accessScope,
+      ).toBe('FULL');
+    });
+
+    it('rejects non-membership and foreign charges (404) and validates the body', async () => {
+      const a = await openMembership('receipt-a@academia.test');
+      const b = await openMembership('receipt-b@academia.test');
+
+      const nonMembership = await classCharge(a.student.id, a.student.userId);
+      const res = await request(fixture.app)
+        .post('/students/me/membership/submissions')
+        .set('Cookie', a.cookie)
+        .send({ ...a.body, chargeId: nonMembership.id, reportedAmountMinor: '1000' });
+      expect(res.status).toBe(404);
+      expect(await fixture.paymentSubmissions.list({ studentId: a.student.id })).toHaveLength(0);
+
+      // Someone else's membership charge.
+      const foreign = await request(fixture.app)
+        .post('/students/me/membership/submissions')
+        .set('Cookie', b.cookie)
+        .send(a.body);
+      expect(foreign.status).toBe(404);
+
+      expect(
+        (
+          await request(fixture.app)
+            .post('/students/me/membership/submissions')
+            .set('Cookie', a.cookie)
+            .send({ chargeId: 'nope' })
+        ).status,
+      ).toBe(400);
+
+      // Amount must still match the charge (domain rule shared with the hub).
+      const wrongAmount = await request(fixture.app)
+        .post('/students/me/membership/submissions')
+        .set('Cookie', a.cookie)
+        .send({ ...a.body, reportedCurrency: 'ARS' });
+      expect(wrongAmount.status).toBe(400);
+    });
+
+    it('hides non-membership submissions and other students submissions', async () => {
+      const a = await openMembership('receipt-hide-a@academia.test');
+      const b = await openMembership('receipt-hide-b@academia.test');
+
+      const nonMembership = await classCharge(a.student.id, a.student.userId);
+      const hubSubmission = await createPaymentSubmission(
+        fixture.finance,
+        fixture.paymentSubmissions,
+        {
+          studentId: a.student.id,
+          actorUserId: a.student.userId,
+          body: {
+            chargeId: nonMembership.id,
+            reportedAmountMinor: '1000',
+            reportedCurrency: 'EUR',
+            paidAt: new Date().toISOString(),
+          },
+        },
+      );
+      const membershipSubmission = await request(fixture.app)
+        .post('/students/me/membership/submissions')
+        .set('Cookie', a.cookie)
+        .send(a.body);
+      expect(membershipSubmission.status).toBe(201);
+
+      const list = await request(fixture.app)
+        .get('/students/me/membership/submissions')
+        .set('Cookie', a.cookie);
+      expect(list.body.submissions.map((row: { id: string }) => row.id)).toEqual([
+        membershipSubmission.body.submission.id,
+      ]);
+      const byCharge = await request(fixture.app)
+        .get(`/students/me/membership/submissions?chargeId=${nonMembership.id}`)
+        .set('Cookie', a.cookie);
+      expect(byCharge.body.submissions).toEqual([]);
+
+      const upload = {
+        mimeType: 'application/pdf',
+        sizeBytes: PDF.length,
+        originalFilename: 'x.pdf',
+      };
+      expect(
+        (
+          await request(fixture.app)
+            .post(`/students/me/membership/submissions/${hubSubmission.id}/receipt/upload`)
+            .set('Cookie', a.cookie)
+            .send(upload)
+        ).status,
+      ).toBe(404);
+      expect(
+        (
+          await request(fixture.app)
+            .get(`/students/me/membership/submissions/${hubSubmission.id}/receipt`)
+            .set('Cookie', a.cookie)
+        ).status,
+      ).toBe(404);
+
+      // IDOR: B cannot touch A's membership submission.
+      const foreignId = membershipSubmission.body.submission.id as string;
+      expect(
+        (
+          await request(fixture.app)
+            .post(`/students/me/membership/submissions/${foreignId}/receipt/upload`)
+            .set('Cookie', b.cookie)
+            .send(upload)
+        ).status,
+      ).toBe(404);
+      expect(
+        (
+          await request(fixture.app)
+            .get('/students/me/membership/submissions')
+            .set('Cookie', b.cookie)
+        ).body.submissions,
+      ).toEqual([]);
     });
   });
 });
