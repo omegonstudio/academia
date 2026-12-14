@@ -332,7 +332,7 @@ Payment MANUAL still explicit).
 | Status | Route | Notes |
 | ------ | ----- | ----- |
 | `[x]` | `GET/PATCH /finance/settings` | PATCH: SUPER_ADMIN/DIRECTOR only |
-| `[x]` | `GET/POST /finance/charges`, `GET /finance/charges/:id` | ownership + finance.*; POST admin backfill (idempotent) |
+| `[x]` | `GET/POST /finance/charges`, `GET /finance/charges/:id` | ownership + finance.*; POST admin backfill (idempotent). Charge DTO includes nullable `subscriptionId` (membership commercial unit, MEM-05) |
 | `[x]` | `GET/POST /finance/payments`, succeed MANUAL, refunds | Freeze on SUCCEEDED. `POST /finance/payments/:id/refunds` on a membership Payment (MEM-05c): no allocation; subscription → CANCELLED + `accessScope=MEMBERSHIP_ONLY` (7-day policy not enforced) |
 | `[x]` | `GET /finance/allocations` (+ `:id`) | read-only immutable |
 | `[x]` | `GET/POST /finance/settlements`, mark-paid | OPEN → MARKED_PAID |

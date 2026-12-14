@@ -961,7 +961,8 @@ catalogs or rewriting historical contracts.
             HTTP + access-scope + web helper tests. **Pending:** no student-facing
             receipt download link in the UI; no email to the student on
             approve/reject beyond the existing payment-succeeded notice.
-      - [ ] Admin Finance DTOs do not expose `subscriptionId` yet.
+      - [x] Admin Finance DTOs expose `subscriptionId` on shared `chargeSchema` /
+            `serializeCharge` (nullable FK; null for class/enrollment charges).
 - [ ] **S11-MEM-06** Plan/price change history & frozen contracts — **P2**.
 
 ### Acceptance

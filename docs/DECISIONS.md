@@ -1667,7 +1667,7 @@ lapse/reactivation transitions, checkout, and `/students/me/membership*` routes.
   membership Charges; PSP return URLs point to `/dashboard/membership`.
 - Known gaps (TODO MEM-05b/c/d): refunding a membership Payment (done in MEM-05c,
   see below), automatic lapse/renewal job, manual transfer receipts while
-  limited, `subscriptionId` in admin Finance DTOs.
+  limited. Admin Finance Charge DTO exposes nullable `subscriptionId` (done).
 
 ### S11-MEM-05b — commercial lapse (#66, 2026-12-12)
 
