@@ -882,7 +882,10 @@ catalogs or rewriting historical contracts.
       (catalog-fed student cards, static fallback). Prices in minor-unit strings;
       SUPER_ADMIN+DIRECTOR mutate; ADMINISTRATIVE read-only.
       **Pending to close:** apply migration on QA/Neon (unpooled) + manual QA;
-      optional create-plan UI (API exists); benefits still a server constant.
+      benefits still a server constant. **Create-plan UI done (2026-12-14):**
+      «Crear plan» form on the admin panel (SUPER_ADMIN/DIRECTOR; code, name,
+      period, price, optional equivalent/savings/highlights/recommended; Spanish
+      validation, list refresh on success).
 - [x] **S11-MEM-03** Student sidebar «Mi membresía» wired to catalog API —
       **done 2026-12-12**. `STUDENT_LINKS` → «Mi membresía»; staff Academia →
       «Membresía»; TEACHER sin nav + mensaje en página; catálogo ya vía API
@@ -929,10 +932,17 @@ catalogs or rewriting historical contracts.
             `listSubscriptionsDueForLapse(now)` in the store (in-memory + Prisma),
             `POST /membership/subscriptions/lapse-expired` (SUPER_ADMIN + DIRECTOR,
             manual/ops trigger), domain + HTTP tests (+ Prisma integration case,
-            **needs a DB run in CI/QA**). **Pending:** a real scheduler (cron /
-            GitHub Action / platform job calling the endpoint with a service
-            session, or a native job), `PAST_DUE` transition + renewal charges
-            (auto-renewal), notification to the student on lapse.
+            **needs a DB run in CI/QA**). **Scheduler done in code (2026-12-14):**
+            optional `MEMBERSHIP_LAPSE_CRON_SECRET` (>= 32 chars) + header
+            `x-cron-secret` (timing-safe; scoped to this one route; unset secret →
+            403) and `.github/workflows/membership-lapse.yml` (daily `15 6 * * *`
+            UTC + `workflow_dispatch`; skips if secrets are missing). **Pending
+            ops:** configure `MEMBERSHIP_LAPSE_API_URL` +
+            `MEMBERSHIP_LAPSE_CRON_SECRET` (GitHub secrets) and the same
+            `MEMBERSHIP_LAPSE_CRON_SECRET` on the API for QA and Prod separately
+            (scheduled workflows only run from the default branch). **Still
+            pending:** `PAST_DUE` transition + renewal charges (auto-renewal),
+            notification to the student on lapse.
       - [~] **MEM-05c** Refund of a membership Payment. **Done (2026-12-12):**
             `confirmTotalRefund` branches on `charge.subscriptionId`: Refund +
             Payment → `REFUNDED` with **no** RevenueAllocation (`originalAllocation` /
@@ -993,8 +1003,8 @@ catalogs or rewriting historical contracts.
 - Existing Nivel Plata UI components (reuse visual language; replace hardcoded
   data source).
 - Flip of `accessScope` on payment success is implemented in S11-MEM-05 (#66);
-  the automatic lapse is available as a manual/ops endpoint (MEM-05b); the
-  scheduler is still pending. Guard + manual PATCH exist
+  the automatic lapse is available as an ops endpoint (MEM-05b) with a
+  GitHub Action scheduler that still needs its secrets configured per env. Guard + manual PATCH exist
   since MEM-04.
 
 ## Organizational scopes (multi-director tracks) — PLANNED (docs only)

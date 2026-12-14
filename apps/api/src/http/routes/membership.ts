@@ -42,12 +42,18 @@ import {
   authenticate,
   type AuthenticateOptions,
 } from '../middleware/authenticate.js';
+import {
+  cronSecretGate,
+  unlessCronAuthenticated,
+} from '../middleware/cron-secret.js';
 
 export interface MembershipDependencies {
   authenticate: AuthenticateOptions;
   membership: MembershipService;
   /** Ports for the commercial lapse job (MEM-05b). */
   lapse: MembershipLapsePorts;
+  /** Optional scheduler secret (`MEMBERSHIP_LAPSE_CRON_SECRET`); unset disables the cron path. */
+  cronSecret?: string | undefined;
   now?: () => Date;
 }
 
@@ -96,6 +102,7 @@ export function createMembershipRouter({
   authenticate: authOptions,
   membership,
   lapse,
+  cronSecret,
   now = () => new Date(),
 }: MembershipDependencies): Router {
   const router = Router();
@@ -163,16 +170,17 @@ export function createMembershipRouter({
     })().catch(next);
   });
 
-  // MEM-05b: manual/ops trigger for the commercial lapse. Idempotent. A
-  // scheduled job (cron / GitHub Action / platform scheduler) can call this in
-  // production with a SUPER_ADMIN/DIRECTOR session until a native job exists.
+  // MEM-05b: commercial lapse. Idempotent. Callable by a SUPER_ADMIN/DIRECTOR
+  // session or by the scheduler (GitHub Action) via `x-cron-secret`. The cron
+  // path is opt-in per route and never applies to other membership routes.
   router.post(
     '/membership/subscriptions/lapse-expired',
-    authenticate(authOptions),
+    cronSecretGate(cronSecret),
+    unlessCronAuthenticated(authenticate(authOptions)),
     (req, res, next) => {
       void (async () => {
         try {
-          assertCanMutate(req.user!);
+          if (!req.cronAuthenticated) assertCanMutate(req.user!);
           const result = await lapseExpiredMemberships(lapse, now());
           const body: LapseExpiredMembershipsResponse = result;
           lapseExpiredMembershipsResponseSchema.parse(body);

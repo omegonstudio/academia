@@ -459,6 +459,7 @@ export async function createRuntimeApp(): Promise<RuntimeApp> {
     membership: {
       authenticate: authOptions,
       membership,
+      cronSecret: env.MEMBERSHIP_LAPSE_CRON_SECRET,
       lapse: {
         subscriptions: membershipStore,
         setStudentAccessScope: async (studentId, accessScope) => {

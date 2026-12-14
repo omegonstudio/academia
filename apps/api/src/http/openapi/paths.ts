@@ -3413,7 +3413,7 @@ export function buildOpenApiPaths(): Record<string, Record<string, Operation>> {
         tags: ['Membership'],
         summary: 'Lapse expired membership subscriptions',
         description:
-          'SUPER_ADMIN or DIRECTOR only (manual/ops trigger; a scheduled job can call it in production). ACTIVE / PAST_DUE subscriptions with currentPeriodEnd <= now become EXPIRED and their student MEMBERSHIP_ONLY. Idempotent; in-period subscriptions are untouched (MEM-05b).',
+          'SUPER_ADMIN or DIRECTOR session, or header x-cron-secret equal to MEMBERSHIP_LAPSE_CRON_SECRET (scheduler; 403 when the secret is not configured, 401 when wrong). ACTIVE / PAST_DUE subscriptions with currentPeriodEnd <= now become EXPIRED and their student MEMBERSHIP_ONLY. Idempotent; in-period subscriptions are untouched (MEM-05b).',
         operationId: 'lapseExpiredMemberships',
         security: session,
         responses: {

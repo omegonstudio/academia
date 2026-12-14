@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { MembershipPlan } from '@academia/shared';
 import {
   apiPlanToUiPlan,
+  buildCreatePlanRequest,
+  EMPTY_CREATE_PLAN_FORM,
   minorToInput,
   minorToMajor,
   parseAmountInputToMinor,
@@ -69,5 +71,68 @@ describe('membership catalog adapters', () => {
     expect(monthly.monthlyEquivalent).toBeUndefined();
     expect(monthly.savingsPercent).toBeUndefined();
     expect(monthly.highlighted).toBe(true);
+  });
+
+  describe('buildCreatePlanRequest', () => {
+    const valid = {
+      ...EMPTY_CREATE_PLAN_FORM,
+      code: 'semester',
+      name: 'Semestral',
+      billingPeriod: 'QUARTER' as const,
+      price: '99,50',
+      monthlyEquivalent: '16,58',
+      savingsPercent: '47',
+      highlights: ' Uno \n\n Dos ',
+      isRecommended: true,
+    };
+
+    it('builds an exact minor-unit body', () => {
+      expect(buildCreatePlanRequest(valid)).toEqual({
+        body: {
+          code: 'semester',
+          name: 'Semestral',
+          billingPeriod: 'QUARTER',
+          amountMinor: '9950',
+          monthlyEquivalentMinor: '1658',
+          savingsPercent: 47,
+          highlights: ['Uno', 'Dos'],
+          isRecommended: true,
+        },
+      });
+    });
+
+    it('omits equivalent/savings for monthly plans', () => {
+      const built = buildCreatePlanRequest({
+        ...valid,
+        billingPeriod: 'MONTH',
+        isRecommended: false,
+      });
+      expect('body' in built && built.body).toMatchObject({
+        billingPeriod: 'MONTH',
+        amountMinor: '9950',
+      });
+      expect('body' in built && 'monthlyEquivalentMinor' in built.body).toBe(false);
+    });
+
+    it('returns Spanish field errors', () => {
+      const built = buildCreatePlanRequest({
+        ...EMPTY_CREATE_PLAN_FORM,
+        code: 'A!',
+        price: '0',
+      });
+      expect('errors' in built && Object.keys(built.errors).sort()).toEqual([
+        'code',
+        'name',
+        'price',
+      ]);
+
+      const over = buildCreatePlanRequest({
+        ...valid,
+        monthlyEquivalent: '500',
+        savingsPercent: '120',
+      });
+      expect('errors' in over && over.errors.monthlyEquivalent).toBeTruthy();
+      expect('errors' in over && over.errors.savingsPercent).toBeTruthy();
+    });
   });
 });

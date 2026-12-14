@@ -1678,10 +1678,20 @@ lapse/reactivation transitions, checkout, and `/students/me/membership*` routes.
   right before lapsing so a renewal payment that landed meanwhile wins, and Prisma
   runs subscription + scope in one transaction per row.
 - Exposed as `POST /membership/subscriptions/lapse-expired` (SUPER_ADMIN +
-  DIRECTOR). There is no scheduler yet: production can call it from a scheduled
-  job (cron / GitHub Action / platform scheduler) using a privileged session; a
-  native job or token-based service auth is a follow-up. The `MEMBERSHIP_ONLY`
-  allowlist and checkout/reactivation flows are unchanged.
+  DIRECTOR session). The `MEMBERSHIP_ONLY` allowlist and checkout/reactivation
+  flows are unchanged.
+- **Scheduler (2026-12-14).** Instead of a privileged user session, the same route
+  also accepts header `x-cron-secret` equal to optional env
+  `MEMBERSHIP_LAPSE_CRON_SECRET` (>= 32 chars when set), compared in constant time
+  (`middleware/cron-secret.ts`). The cron path is opt-in on this single route only
+  (the header opens no other membership route); with the secret unset/empty any
+  `x-cron-secret` header is rejected (403) and a wrong value is 401 (no fallback
+  to a session). The secret is never logged or returned. Trigger:
+  `.github/workflows/membership-lapse.yml` (daily 06:15 UTC + manual), driven by
+  GitHub secrets `MEMBERSHIP_LAPSE_API_URL` / `MEMBERSHIP_LAPSE_CRON_SECRET`; it
+  skips without failing when they are missing. QA and Prod must each configure
+  their own URL + secret (no sharing across environments). Student notification on
+  lapse remains a follow-up.
 
 ### S11-MEM-05c — membership refund (#65 / #66, 2026-12-12)
 

@@ -94,6 +94,8 @@ export interface TestAppOptions {
   zoomMeeting?: ZoomMeetingService;
   /** Optional PSP credentials (Mercado Pago / Stripe HTTP tests). */
   paymentCredentials?: PaymentProviderCredentials;
+  /** Scheduler secret for lapse-expired (MEM-05b); unset disables cron path. */
+  membershipLapseCronSecret?: string;
 }
 
 export interface InMemoryRoleProvisionStore extends RoleProvisionStore {
@@ -315,6 +317,7 @@ export async function buildTestApp({
   googleMeet,
   zoomMeeting,
   paymentCredentials,
+  membershipLapseCronSecret,
 }: TestAppOptions = {}): Promise<TestApp> {
   const users = createInMemoryUserRepository();
   const directors = createInMemoryRoleProvisionStore(users, 'DIRECTOR');
@@ -772,6 +775,7 @@ export async function buildTestApp({
     membership: {
       authenticate: authOptions,
       membership,
+      cronSecret: membershipLapseCronSecret,
       lapse: {
         subscriptions: membershipPlans,
         setStudentAccessScope: async (studentId, accessScope) => {
