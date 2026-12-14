@@ -21,7 +21,7 @@ Legend:
 | `[x]`  | `/cursos/[slug]` | Landing pública de curso online (`GET /public/online-courses/:slug`). No está en `privateRoutePrefixes`. Slugs PUBLISHED+isActive enumerados en `sitemap.xml`. |
 | `[x]`  | `/pildoras-educativas` | Recursos cortos / ebooks documentados (el término “píldoras” no aparece en el sitio original; sin descargas inventadas). En sitemap. |
 | `[x]`  | `/mentorias` | Mentorías / 1:1 documentadas + CTA a `/asesoria`. Sin disponibilidad ficticia. En sitemap. |
-| `[x]`  | `/blabla2go` | Club de encuentros Blabla2Go (formato documentado). En sitemap. |
+| `[x]`  | `/blabla2go` | Club Blabla2Go — copy 6ª edición (marzo 2026) desde spanish2go.online; CTA Stripe externo + asesoría. En sitemap. |
 | `[x]`  | `/asesoria` | CTA asesoría gratuita 30 min vía mailto/tel público; sin booking automático. En sitemap. |
 | `[x]`  | —           | **Decisión:** no se restauran rutas legacy EN `/about|/courses|/teachers|/contact`. Catálogo LMS vive en `/cursos` (no en `/courses`). |
 

@@ -116,27 +116,79 @@ export const mentorship = {
   ],
 } as const
 
+/**
+ * Public Blabla2Go offer copy scraped from spanish2go.online/blabla2go
+ * (2026-12-14 via Scrapling). Prices/dates reflect the published 6ª edición;
+ * enrollment still uses the external Stripe Payment Link until platform checkout.
+ */
 export const blabla2go = {
   title: 'Blabla2Go',
+  eyebrow: '6ª edición · Marzo 2026',
   lead:
-    'Club de encuentros para profes de español no nativos: un espacio para hablar por los codos, reciclar el español y llevar temas actuales a clase.',
-  whatItIs: [
-    'Reunión 1 vez al mes durante 2 horas, con sesiones guiadas y material incluido.',
-    'Comunidad privada en un grupo de WhatsApp.',
-    'Cada edición dura 3 meses; sin compromiso anual obligatorio según la landing.',
-    'Si no podés asistir al directo, la grabación queda disponible.',
-    'Descuento del 10% en formaciones por pertenecer (según landing).',
+    'Este marzo 2026 vuelve Blabla2Go: un espacio privado y exclusivo para profes de español no nativos que quieren reciclar su español con temas actuales y compartir con colegas que tienen las mismas inquietudes.',
+  audienceQuestions: [
+    '¿Sentís que no tenés espacios creados exclusivamente para vos?',
+    '¿Te apetece ponerte a prueba y reciclar tu español con temas actuales?',
+    '¿Te gustaría compartir con otros profes no nativos las mismas dudas e inseguridades?',
   ],
+  testimonials: [
+    'Me encanta la energía, pasión y alegría que transmites.',
+    'Gracias por crear un espacio único, nuevo y diferente.',
+    'Es increíble todo lo que he aprendido contigo y lo fácil que lo haces.',
+    'Por fin los profes no nativos tenemos un espacio donde no hay dudas tontas.',
+  ],
+  tagline:
+    'Prepárate para hablar por los codos y tener tu grupo privado junto a otros profes no nativos, desde cualquier parte del mundo.',
+  whatItIs: [
+    'Espacio privado y exclusivo para profes de español no nativos que se toman en serio su trabajo y quieren reciclar su español.',
+    'Una vez al mes nos reunimos 2 horas para hablar por los codos: sesiones guiadas con material incluido.',
+    'Comunidad privada en un grupo de WhatsApp.',
+    'Cada sesión trata un tema diferente, fresco, divertido y útil.',
+    'No tenés que preparar nada: solo aprender, practicar y ponerte a prueba.',
+  ],
+  howItWorks: [
+    'Encuentro mensual de 2 horas: un reto al mes para dedicártelo a vos, sin que sea una carga diaria.',
+    'WhatsApp privado con tus compañeras/os para compartir, resolver dudas y sentirte acompañada/o.',
+    'Blabla-reunión el último miércoles de cada mes. Primera sesión: miércoles 25 de marzo a las 20:30 (hora española).',
+    'Por pertenecer a la comunidad: 10% de descuento en todas las formaciones.',
+  ],
+  price: {
+    label: 'Precio por los 3 meses',
+    amount: '62 €',
+    note: 'IVA incluido. Edición de 3 meses.',
+  },
+  commitments: [
+    'Cada edición dura 3 meses.',
+    'Aunque el precio suba en próximas ediciones, este precio se mantiene durante 1 año si renovás otros 3 meses.',
+    'Sin compromiso anual: si te gusta te quedás; si no, no.',
+  ],
+  ifYouMissLive: [
+    'Tendrás la grabación para siempre y podés verla cuando tengas un rato.',
+    'Acceso a todos los materiales de la sesión.',
+    'Podés seguir compartiendo experiencia y dudas en el WhatsApp privado.',
+  ],
+  aboutSara: [
+    'Detrás está Sara García Fuster, emprendeprofe nómada.',
+    'Puede que ya hayas participado en alguna mentoría, taller o webinario suyo.',
+    'Unirte es un compromiso mensual con tu español y con la calidad de tu enseñanza.',
+  ],
+  closing:
+    'Bienvenidas/os al lugar donde podés ser profe y alumno/a al mismo tiempo.',
+  /** Published Stripe Payment Link from the source landing (external until MEM checkout). */
+  enrollUrl: 'https://buy.stripe.com/fZueVddacgq98iU12D0kE0a',
+  enrollLabel: 'Me apunto a Blabla2Go',
+  sourceUrl: 'https://spanish2go.online/blabla2go/',
   notAssumed: [
     'No es un curso asíncrono del LMS.',
     'No es únicamente un podcast.',
     'No es una aplicación móvil.',
+    'La inscripción en plataforma propia aún no está automatizada: el pago vigente sale por el enlace Stripe publicado en Spanish2Go.',
   ],
   commercialNote:
-    'La landing pública listó 62 € por 3 meses (IVA incluido) y plazas limitadas; el precio y la edición vigente pueden cambiar. No mostramos disponibilidad inventada.',
+    'Datos de la 6ª edición publicados en spanish2go.online (marzo 2026, 62 € / 3 meses IVA incl.). Precio, fechas y plazas pueden cambiar en ediciones futuras; no inventamos cupos.',
   pending: [
-    'Inscripción y cobro automatizados en spanish2go.',
-    'Calendario de la edición vigente sin depender del sitio WordPress externo.',
+    'Inscripción y cobro nativos en spanish2go (hoy: Payment Link externo de Stripe).',
+    'Calendario de sesiones y grabaciones dentro del dashboard del alumno.',
   ],
 } as const
 
