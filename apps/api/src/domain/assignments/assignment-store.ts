@@ -1,3 +1,4 @@
+import type { StudentLevel, TeacherLevel } from '@academia/shared';
 import type { Database } from '../../lib/prisma.js';
 import type {
   AssignmentRecord,
@@ -32,17 +33,34 @@ export function createTeacherAssignmentStore(
     async findStudent(id) {
       const row = await database.student.findUnique({
         where: { id },
-        select: { id: true, userId: true, isActive: true },
+        select: { id: true, userId: true, isActive: true, level: true },
       });
-      return row;
+      if (!row) return null;
+      return {
+        id: row.id,
+        userId: row.userId,
+        isActive: row.isActive,
+        level: row.level as StudentLevel,
+      };
     },
 
     async findTeacher(id) {
       const row = await database.teacher.findUnique({
         where: { id },
-        select: { id: true, userId: true, isActive: true },
+        select: {
+          id: true,
+          userId: true,
+          isActive: true,
+          cefrLevels: { select: { level: true } },
+        },
       });
-      return row;
+      if (!row) return null;
+      return {
+        id: row.id,
+        userId: row.userId,
+        isActive: row.isActive,
+        levels: row.cefrLevels.map((entry) => entry.level as TeacherLevel),
+      };
     },
 
     async upsert(studentId, teacherId) {

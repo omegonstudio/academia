@@ -130,7 +130,7 @@ describe('finance integration', () => {
           create: {
             firstName: 'Teach',
             lastName: 'A',
-            level: 'C1',
+            cefrLevels: { create: [{ level: 'C1' }] },
             availability: 'AVAILABLE',
             isActive: true,
           },
@@ -149,7 +149,7 @@ describe('finance integration', () => {
           create: {
             firstName: 'Teach',
             lastName: 'B',
-            level: 'C1',
+            cefrLevels: { create: [{ level: 'C1' }] },
             availability: 'AVAILABLE',
             isActive: true,
           },
@@ -409,7 +409,7 @@ describe('finance integration', () => {
           create: {
             firstName: 'G',
             lastName: 'T',
-            level: 'C1',
+            cefrLevels: { create: [{ level: 'C1' }] },
             availability: 'AVAILABLE',
             isActive: true,
           },
@@ -537,7 +537,7 @@ describe('finance integration', () => {
           create: {
             firstName: 'T',
             lastName: 'G',
-            level: 'C1',
+            cefrLevels: { create: [{ level: 'C1' }] },
             availability: 'AVAILABLE',
             isActive: true,
           },

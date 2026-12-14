@@ -16,6 +16,7 @@ describe('listClassSessionsForCalendar', () => {
       id: 'group-1',
       isActive: true,
       teacherId: 'teacher-1',
+      auxiliaryTeacherIds: [],
       scheduleOptionId: 'option-1',
       serviceType: 'GROUP_120',
       courseIsActive: true,

@@ -78,7 +78,7 @@ describe('ClassSession attendance', () => {
         password: 'teacher-password-12',
         firstName: 'Tea',
         lastName: 'Cher',
-        level: 'C1',
+        levels: ['C1'],
       });
     expect(teacher.status).toBe(201);
 
@@ -248,7 +248,7 @@ describe('ClassSession attendance', () => {
         password: 'teacher-password-12',
         firstName: 'Other',
         lastName: 'Teacher',
-        level: 'C1',
+        levels: ['C1'],
       });
     expect(otherTeacher.status).toBe(201);
     const otherCookie = (await loginAs(

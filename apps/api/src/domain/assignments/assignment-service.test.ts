@@ -27,12 +27,12 @@ function createStore(
     findByStudentId: vi.fn(async () => null),
     findStudent: vi.fn(async (id) =>
       id === studentId
-        ? { id: studentId, userId: studentUserId, isActive: true }
+        ? { id: studentId, userId: studentUserId, isActive: true, level: 'A1' }
         : null,
     ),
     findTeacher: vi.fn(async (id) =>
       id === teacherId
-        ? { id: teacherId, userId: teacherUserId, isActive: true }
+        ? { id: teacherId, userId: teacherUserId, isActive: true, levels: ['A1'] }
         : null,
     ),
     upsert: vi.fn(async (sid, tid) => ({
@@ -55,11 +55,13 @@ describe('assignTeacherToStudent', () => {
         id: studentId,
         userId: randomUUID(),
         isActive: true,
+        level: 'A1',
       })),
       findTeacher: vi.fn(async () => ({
         id: teacherId,
         userId: randomUUID(),
         isActive: true,
+        levels: ['A1'],
       })),
     });
 
@@ -235,11 +237,13 @@ describe('assignTeacherToStudent', () => {
         id: studentId,
         userId: randomUUID(),
         isActive: true,
+        level: 'A1',
       })),
       findTeacher: vi.fn(async () => ({
         id: teacherId,
         userId: randomUUID(),
         isActive: true,
+        levels: ['A1', 'B1'],
       })),
     });
 
@@ -252,6 +256,38 @@ describe('assignTeacherToStudent', () => {
 
     expect(assignment.teacherId).toBe(teacherId);
     expect(store.upsert).toHaveBeenCalled();
+  });
+
+  it('rejects incompatible teacher/student levels (MEJ-01)', async () => {
+    const studentId = randomUUID();
+    const teacherId = randomUUID();
+    const store = createStore({
+      findStudent: vi.fn(async () => ({
+        id: studentId,
+        userId: randomUUID(),
+        isActive: true,
+        level: 'A1',
+      })),
+      findTeacher: vi.fn(async () => ({
+        id: teacherId,
+        userId: randomUUID(),
+        isActive: true,
+        levels: ['C1', 'C2'],
+      })),
+    });
+
+    await expect(
+      assignTeacherToStudent(
+        store,
+        studentId,
+        { teacherId },
+        directorActor,
+      ),
+    ).rejects.toMatchObject({
+      name: 'AssignmentValidationError',
+      message: 'Teacher levels are not compatible with the student level.',
+    });
+    expect(store.upsert).not.toHaveBeenCalled();
   });
 });
 

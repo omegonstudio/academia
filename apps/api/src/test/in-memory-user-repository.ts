@@ -19,6 +19,7 @@ export interface InMemoryUserRepository extends UserRepository {
       >
     >,
   ): void;
+  deleteById(id: string): void;
 }
 
 export function createInMemoryUserRepository(): InMemoryUserRepository {
@@ -59,6 +60,11 @@ export function createInMemoryUserRepository(): InMemoryUserRepository {
       const current = byId.get(id);
       if (!current) throw new Error(`user ${id} not found`);
       byId.set(id, { ...current, ...data });
+    },
+
+    deleteById(id) {
+      byId.delete(id);
+      logins.delete(id);
     },
 
     getByEmailSync,

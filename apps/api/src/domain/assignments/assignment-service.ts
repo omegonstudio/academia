@@ -1,4 +1,11 @@
-import type { AssignTeacherRequest, Role, TeacherAssignment } from '@academia/shared';
+import type {
+  AssignTeacherRequest,
+  Role,
+  StudentLevel,
+  TeacherAssignment,
+  TeacherLevel,
+} from '@academia/shared';
+import { teacherLevelsIncludeStudent } from '@academia/shared';
 
 export class AssignmentNotFoundError extends Error {
   constructor(message = 'Assignment not found.') {
@@ -20,6 +27,14 @@ export interface AssignmentParticipant {
   isActive: boolean;
 }
 
+export interface AssignmentStudent extends AssignmentParticipant {
+  level: StudentLevel;
+}
+
+export interface AssignmentTeacher extends AssignmentParticipant {
+  levels: TeacherLevel[];
+}
+
 /** Authenticated caller; identity must come from the session, never the body. */
 export interface AssignmentActor {
   id: string;
@@ -35,8 +50,8 @@ export interface AssignmentRecord {
 
 export interface TeacherAssignmentStore {
   findByStudentId(studentId: string): Promise<AssignmentRecord | null>;
-  findStudent(id: string): Promise<AssignmentParticipant | null>;
-  findTeacher(id: string): Promise<AssignmentParticipant | null>;
+  findStudent(id: string): Promise<AssignmentStudent | null>;
+  findTeacher(id: string): Promise<AssignmentTeacher | null>;
   /** Replaces any existing assignment for the student. */
   upsert(studentId: string, teacherId: string): Promise<AssignmentRecord>;
   deleteByStudentId(studentId: string): Promise<boolean>;
@@ -98,6 +113,13 @@ export async function assignTeacherToStudent(
   if (student.userId === teacher.userId) {
     throw new AssignmentValidationError(
       'A student cannot be assigned to themselves.',
+    );
+  }
+
+  // MEJ-01: teacher must teach the student's placement level.
+  if (!teacherLevelsIncludeStudent(teacher.levels, student.level)) {
+    throw new AssignmentValidationError(
+      'Teacher levels are not compatible with the student level.',
     );
   }
 

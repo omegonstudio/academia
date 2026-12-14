@@ -65,7 +65,7 @@ describe('Group teacher assignment', () => {
         password: 'teacher-password-12',
         firstName: 'Eva',
         lastName: 'Ruiz',
-        level: 'C1',
+        levels: ['C1'],
       });
     expect(response.status).toBe(201);
     return response.body.teacher.id as string;
@@ -191,5 +191,66 @@ describe('Group teacher assignment', () => {
       .send({ teacherId });
     expect(response.status).toBe(200);
     expect(response.body.teacherId).toBe(teacherId);
+  });
+
+  it('manages auxiliary teachers (AMP-01)', async () => {
+    const cookie = await seedDirector();
+    const groupId = await createCourseAndGroup(cookie);
+    const principal = await createTeacher(cookie, 'principal@academia.test');
+    const aux = await createTeacher(cookie, 'aux@academia.test');
+
+    await request(fixture.app)
+      .post(`/groups/${groupId}/teacher`)
+      .set('Cookie', cookie)
+      .send({ teacherId: principal });
+
+    const asPrincipal = await request(fixture.app)
+      .post(`/groups/${groupId}/auxiliaries`)
+      .set('Cookie', cookie)
+      .send({ teacherId: principal });
+    expect(asPrincipal.status).toBe(400);
+
+    const added = await request(fixture.app)
+      .post(`/groups/${groupId}/auxiliaries`)
+      .set('Cookie', cookie)
+      .send({ teacherId: aux });
+    expect(added.status).toBe(201);
+    expect(added.body.auxiliary).toMatchObject({
+      groupId,
+      teacherId: aux,
+    });
+
+    const listed = await request(fixture.app)
+      .get(`/groups/${groupId}/auxiliaries`)
+      .set('Cookie', cookie);
+    expect(listed.status).toBe(200);
+    expect(listed.body.auxiliaries).toHaveLength(1);
+
+    const duplicate = await request(fixture.app)
+      .post(`/groups/${groupId}/auxiliaries`)
+      .set('Cookie', cookie)
+      .send({ teacherId: aux });
+    expect(duplicate.status).toBe(400);
+
+    // Promote auxiliary → principal removes auxiliary row.
+    const promoted = await request(fixture.app)
+      .post(`/groups/${groupId}/teacher`)
+      .set('Cookie', cookie)
+      .send({ teacherId: aux });
+    expect(promoted.status).toBe(200);
+    const afterPromote = await request(fixture.app)
+      .get(`/groups/${groupId}/auxiliaries`)
+      .set('Cookie', cookie);
+    expect(afterPromote.body.auxiliaries).toHaveLength(0);
+
+    await request(fixture.app)
+      .post(`/groups/${groupId}/auxiliaries`)
+      .set('Cookie', cookie)
+      .send({ teacherId: principal });
+
+    const removed = await request(fixture.app)
+      .delete(`/groups/${groupId}/auxiliaries/${principal}`)
+      .set('Cookie', cookie);
+    expect(removed.status).toBe(204);
   });
 });

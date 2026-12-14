@@ -292,12 +292,116 @@ export function buildOpenApiPaths(): Record<string, Record<string, Operation>> {
           ...jsonSchema('ProvisionAdministrativeRequest'),
         },
         responses: {
-          '201': { description: 'Created', ...jsonSchema('SessionResponse') },
-          '200': { description: 'Already existed', ...jsonSchema('SessionResponse') },
+          '201': {
+            description: 'Created',
+            ...jsonSchema('AdministrativeResponse'),
+          },
+          '200': {
+            description: 'Already existed',
+            ...jsonSchema('AdministrativeResponse'),
+          },
           '400': error('Invalid body'),
           '401': error('Unauthenticated'),
           '403': error('Forbidden'),
           '409': error('Email already used by another role'),
+        },
+      },
+    },
+
+    '/administratives': {
+      get: {
+        tags: ['Users'],
+        summary: 'List administratives',
+        description: '`requirePermission(users, read)`. SUPER_ADMIN/DIRECTOR bypass.',
+        operationId: 'listAdministratives',
+        security: session,
+        responses: {
+          '200': {
+            description: 'HR registry',
+            ...jsonSchema('AdministrativeListResponse'),
+          },
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+        },
+      },
+    },
+
+    '/administratives/{id}': {
+      get: {
+        tags: ['Users'],
+        summary: 'Get administrative',
+        description: '`requirePermission(users, read)`.',
+        operationId: 'getAdministrative',
+        security: session,
+        parameters: [idParam('id', 'Administrative profile id')],
+        responses: {
+          '200': {
+            description: 'Administrative',
+            ...jsonSchema('AdministrativeResponse'),
+          },
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Not found'),
+        },
+      },
+      patch: {
+        tags: ['Users'],
+        summary: 'Update administrative',
+        description:
+          '`requirePermission(users, update)`. Salary fields: SUPER_ADMIN/DIRECTOR only.',
+        operationId: 'updateAdministrative',
+        security: session,
+        parameters: [idParam('id', 'Administrative profile id')],
+        requestBody: {
+          required: true,
+          ...jsonSchema('UpdateAdministrativeRequest'),
+        },
+        responses: {
+          '200': {
+            description: 'Updated',
+            ...jsonSchema('AdministrativeResponse'),
+          },
+          '400': error('Invalid body'),
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Not found'),
+        },
+      },
+      delete: {
+        tags: ['Users'],
+        summary: 'Deactivate administrative',
+        description:
+          '`requirePermission(users, update)` (no `users.delete` in catalog). Soft delete (`isActive=false` on profile + User).',
+        operationId: 'deactivateAdministrative',
+        security: session,
+        parameters: [idParam('id', 'Administrative profile id')],
+        responses: {
+          '200': {
+            description: 'Deactivated',
+            ...jsonSchema('AdministrativeResponse'),
+          },
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Not found'),
+        },
+      },
+    },
+
+    '/administratives/{id}/permanent': {
+      delete: {
+        tags: ['Users'],
+        summary: 'Permanently delete administrative',
+        description:
+          '`requirePermission(users, update)`. Only when already inactive; removes profile + User. 409 if still active or FK-blocked.',
+        operationId: 'purgeAdministrative',
+        security: session,
+        parameters: [idParam('id', 'Administrative profile id')],
+        responses: {
+          '204': { description: 'Permanently deleted' },
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Not found'),
+          '409': error('Still active or linked records block delete'),
         },
       },
     },
@@ -449,6 +553,68 @@ export function buildOpenApiPaths(): Record<string, Record<string, Operation>> {
           '401': error('Unauthenticated'),
           '403': error('Forbidden'),
           '404': error('Student profile not found'),
+        },
+      },
+    },
+
+    '/students/me/teachers': {
+      get: {
+        tags: ['StudentHub'],
+        summary: 'Private teacher catalog for the student',
+        description:
+          'AMP-05. Session STUDENT + FULL accessScope. Active teachers that teach the student level and are not UNAVAILABLE. Sanitized DTO (no email/finance).',
+        operationId: 'listStudentMeTeachers',
+        security: session,
+        responses: {
+          '200': {
+            description: 'Catalog',
+            ...jsonSchema('StudentTeacherCatalogResponse'),
+          },
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden / academic access paused'),
+          '404': error('Student profile not found'),
+        },
+      },
+    },
+
+    '/students/me/teacher': {
+      get: {
+        tags: ['StudentHub'],
+        summary: 'Own teacher assignment',
+        description:
+          'AMP-05. Session STUDENT + FULL. Returns assignment + sanitized teacher card (null when unassigned).',
+        operationId: 'getStudentMeTeacher',
+        security: session,
+        responses: {
+          '200': {
+            description: 'Own assignment',
+            ...jsonSchema('StudentOwnTeacherResponse'),
+          },
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden / academic access paused'),
+          '404': error('Student profile not found'),
+        },
+      },
+      post: {
+        tags: ['StudentHub'],
+        summary: 'Select own teacher',
+        description:
+          'AMP-05. Session STUDENT + FULL. Self-assign/replace 1:1 teacher; MEJ-01 level compatibility; rejects UNAVAILABLE.',
+        operationId: 'assignStudentMeTeacher',
+        security: session,
+        requestBody: {
+          required: true,
+          ...jsonSchema('AssignTeacherRequest'),
+        },
+        responses: {
+          '200': {
+            description: 'Assigned',
+            ...jsonSchema('TeacherAssignmentResponse'),
+          },
+          '400': error('Incompatible / unavailable teacher'),
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden / academic access paused'),
+          '404': error('Not found'),
         },
       },
     },
@@ -1044,6 +1210,70 @@ export function buildOpenApiPaths(): Record<string, Record<string, Operation>> {
         parameters: [idParam('id', 'Group id')],
         responses: {
           '200': { description: 'Cleared', ...jsonSchema('GroupTeacherResponse') },
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Not found'),
+        },
+      },
+    },
+
+    '/groups/{id}/auxiliaries': {
+      get: {
+        tags: ['Groups'],
+        summary: 'List auxiliary teachers',
+        description:
+          '`requirePermission(groups, read)`. AMP-01 — operational co-teachers; finance stays on principal.',
+        operationId: 'listGroupAuxiliaries',
+        security: session,
+        parameters: [idParam('id', 'Group id')],
+        responses: {
+          '200': {
+            description: 'Auxiliaries',
+            ...jsonSchema('GroupAuxiliaryTeacherListResponse'),
+          },
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Not found'),
+        },
+      },
+      post: {
+        tags: ['Groups'],
+        summary: 'Add auxiliary teacher',
+        description:
+          '`requirePermission(groups, update)`. Cannot equal principal; max 5 auxiliaries.',
+        operationId: 'addGroupAuxiliary',
+        security: session,
+        parameters: [idParam('id', 'Group id')],
+        requestBody: {
+          required: true,
+          ...jsonSchema('AssignGroupAuxiliaryTeacherRequest'),
+        },
+        responses: {
+          '201': {
+            description: 'Added',
+            ...jsonSchema('GroupAuxiliaryTeacherResponse'),
+          },
+          '400': error('Invalid body / duplicate / principal / cap'),
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Not found'),
+        },
+      },
+    },
+
+    '/groups/{id}/auxiliaries/{teacherId}': {
+      delete: {
+        tags: ['Groups'],
+        summary: 'Remove auxiliary teacher',
+        description: '`requirePermission(groups, update)`.',
+        operationId: 'removeGroupAuxiliary',
+        security: session,
+        parameters: [
+          idParam('id', 'Group id'),
+          idParam('teacherId', 'Teacher id'),
+        ],
+        responses: {
+          '204': { description: 'Removed' },
           '401': error('Unauthenticated'),
           '403': error('Forbidden'),
           '404': error('Not found'),

@@ -55,6 +55,7 @@ const ICONS: Record<string, typeof LayoutDashboard> = {
   '/dashboard/classes': CalendarDays,
   '/dashboard/calendar': CalendarDays,
   '/dashboard/membership': CreditCard,
+  '/dashboard/blabla2go': GraduationCap,
   '/dashboard/finance': Wallet,
   '/dashboard/permissions': ShieldCheck,
   '/dashboard/administratives': Users,

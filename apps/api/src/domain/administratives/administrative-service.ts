@@ -29,6 +29,26 @@ export class AdministrativeValidationError extends Error {
   }
 }
 
+/** Hard delete is only allowed after soft-deactivate. */
+export class AdministrativeStillActiveError extends Error {
+  constructor(
+    message = 'Desactivá el administrativo antes de borrar el perfil.',
+  ) {
+    super(message);
+    this.name = 'AdministrativeStillActiveError';
+  }
+}
+
+/** Profile/user cannot be removed because of linked operational records. */
+export class AdministrativeDeleteBlockedError extends Error {
+  constructor(
+    message = 'No se puede borrar: el usuario tiene registros vinculados.',
+  ) {
+    super(message);
+    this.name = 'AdministrativeDeleteBlockedError';
+  }
+}
+
 export { RoleConflictError };
 
 export interface AdministrativeRecord {
@@ -66,6 +86,13 @@ export interface AdministrativeStore {
       salaryCurrency?: FinanceCurrency | null;
     },
   ): Promise<AdministrativeRecord>;
+  /** Soft-deactivate profile + linked User (parity with Student/Teacher). */
+  softDelete(id: string): Promise<AdministrativeRecord>;
+  /**
+   * Permanently remove profile + User. Caller must ensure the row is inactive.
+   * Throws AdministrativeDeleteBlockedError when FK constraints block removal.
+   */
+  hardDelete(id: string): Promise<void>;
 }
 
 export function toAdministrativeDto(
@@ -204,4 +231,27 @@ export async function updateAdministrative(
 
   const record = await store.update(id, patch);
   return toAdministrativeDto(record);
+}
+
+export async function deleteAdministrative(
+  store: AdministrativeStore,
+  id: string,
+): Promise<Administrative> {
+  const existing = await store.findById(id);
+  if (!existing) throw new AdministrativeNotFoundError();
+  const record = await store.softDelete(id);
+  return toAdministrativeDto(record);
+}
+
+/**
+ * Permanent removal of an already-inactive administrative (AMP-04 extension).
+ */
+export async function purgeAdministrative(
+  store: AdministrativeStore,
+  id: string,
+): Promise<void> {
+  const existing = await store.findById(id);
+  if (!existing) throw new AdministrativeNotFoundError();
+  if (existing.isActive) throw new AdministrativeStillActiveError();
+  await store.hardDelete(id);
 }

@@ -1,9 +1,12 @@
 import type {
+  AssignGroupAuxiliaryTeacherRequest,
   AssignGroupTeacherRequest,
   CreateGroupRequest,
   Group,
+  GroupAuxiliaryTeacher,
   UpdateGroupRequest,
 } from '@academia/shared';
+import { MAX_GROUP_AUXILIARY_TEACHERS } from '@academia/shared';
 
 export class GroupNotFoundError extends Error {
   constructor(message = 'Group not found.') {
@@ -45,6 +48,12 @@ export interface GroupScheduleRef {
   isActive: boolean;
 }
 
+export interface GroupAuxiliaryTeacherRecord {
+  groupId: string;
+  teacherId: string;
+  createdAt: Date;
+}
+
 export interface GroupStore {
   list(): Promise<GroupRecord[]>;
   findById(id: string): Promise<GroupRecord | null>;
@@ -68,6 +77,20 @@ export interface GroupStore {
     },
   ): Promise<GroupRecord>;
   softDelete(id: string): Promise<GroupRecord>;
+  /** AMP-01 */
+  listAuxiliaryTeachers(
+    groupId: string,
+  ): Promise<GroupAuxiliaryTeacherRecord[]>;
+  addAuxiliaryTeacher(
+    groupId: string,
+    teacherId: string,
+  ): Promise<GroupAuxiliaryTeacherRecord>;
+  removeAuxiliaryTeacher(
+    groupId: string,
+    teacherId: string,
+  ): Promise<boolean>;
+  /** True when teacher is principal or auxiliary on the group. */
+  teacherHasGroupAccess(groupId: string, teacherId: string): Promise<boolean>;
 }
 
 export function toGroupDto(record: GroupRecord): Group {
@@ -176,6 +199,9 @@ export async function assignGroupTeacher(
     throw new GroupValidationError('Teacher is inactive.');
   }
 
+  // Promoting an auxiliary to principal: drop the auxiliary row first.
+  await store.removeAuxiliaryTeacher(groupId, input.teacherId);
+
   const updated = await store.update(groupId, { teacherId: input.teacherId });
   return { groupId: updated.id, teacherId: updated.teacherId! };
 }
@@ -190,4 +216,77 @@ export async function unassignGroupTeacher(
     throw new GroupNotFoundError('Group has no teacher assigned.');
   }
   await store.update(groupId, { teacherId: null });
+}
+
+function toAuxiliaryDto(
+  record: GroupAuxiliaryTeacherRecord,
+): GroupAuxiliaryTeacher {
+  return {
+    groupId: record.groupId,
+    teacherId: record.teacherId,
+    createdAt: record.createdAt.toISOString(),
+  };
+}
+
+export async function listGroupAuxiliaryTeachers(
+  store: GroupStore,
+  groupId: string,
+): Promise<GroupAuxiliaryTeacher[]> {
+  const group = await store.findById(groupId);
+  if (!group) throw new GroupNotFoundError();
+  return (await store.listAuxiliaryTeachers(groupId)).map(toAuxiliaryDto);
+}
+
+export async function assignGroupAuxiliaryTeacher(
+  store: GroupStore,
+  groupId: string,
+  input: AssignGroupAuxiliaryTeacherRequest,
+): Promise<GroupAuxiliaryTeacher> {
+  const group = await store.findById(groupId);
+  if (!group) throw new GroupNotFoundError();
+
+  if (group.teacherId === input.teacherId) {
+    throw new GroupValidationError(
+      'Teacher is already the principal for this group.',
+    );
+  }
+
+  const teacher = await store.findTeacher(input.teacherId);
+  if (!teacher) {
+    throw new GroupValidationError('Teacher not found.');
+  }
+  if (!teacher.isActive) {
+    throw new GroupValidationError('Teacher is inactive.');
+  }
+
+  const existing = await store.listAuxiliaryTeachers(groupId);
+  if (existing.some((row) => row.teacherId === input.teacherId)) {
+    throw new GroupValidationError(
+      'Teacher is already an auxiliary for this group.',
+    );
+  }
+  if (existing.length >= MAX_GROUP_AUXILIARY_TEACHERS) {
+    throw new GroupValidationError(
+      `A group may have at most ${MAX_GROUP_AUXILIARY_TEACHERS} auxiliary teachers.`,
+    );
+  }
+
+  return toAuxiliaryDto(
+    await store.addAuxiliaryTeacher(groupId, input.teacherId),
+  );
+}
+
+export async function unassignGroupAuxiliaryTeacher(
+  store: GroupStore,
+  groupId: string,
+  teacherId: string,
+): Promise<void> {
+  const group = await store.findById(groupId);
+  if (!group) throw new GroupNotFoundError();
+  const removed = await store.removeAuxiliaryTeacher(groupId, teacherId);
+  if (!removed) {
+    throw new GroupNotFoundError(
+      'Group has no such auxiliary teacher assigned.',
+    );
+  }
 }

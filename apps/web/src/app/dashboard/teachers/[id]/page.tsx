@@ -64,7 +64,7 @@ export default function TeacherDetailPage({
   const [editForm, setEditForm] = useState({
     firstName: '',
     lastName: '',
-    level: 'A1' as TeacherLevel,
+    levels: ['A1'] as TeacherLevel[],
     availability: 'AVAILABLE' as TeacherAvailability,
     academyPercentageOverride: null as FrozenAcademyPercentage | null,
   })
@@ -86,7 +86,7 @@ export default function TeacherDetailPage({
     setEditForm({
       firstName: result.data.firstName,
       lastName: result.data.lastName,
-      level: result.data.level,
+      levels: [...result.data.levels],
       availability: result.data.availability,
       academyPercentageOverride: result.data.academyPercentageOverride,
     })
@@ -102,12 +102,16 @@ export default function TeacherDetailPage({
 
   async function saveEdits() {
     if (!teacher || saving) return
+    if (editForm.levels.length === 0) {
+      setError('Seleccioná al menos un nivel CEFR.')
+      return
+    }
     setSaving(true)
     setError('')
     const result = await updateTeacherBrowser(teacher.id, {
       firstName: editForm.firstName,
       lastName: editForm.lastName,
-      level: editForm.level,
+      levels: editForm.levels,
       availability: editForm.availability,
       ...(canEditCompensation
         ? { academyPercentageOverride: editForm.academyPercentageOverride }
@@ -204,9 +208,13 @@ export default function TeacherDetailPage({
               <h2 className="font-semibold">Información académica</h2>
               <div className="mt-5 grid gap-5 sm:grid-cols-2">
                 <div>
-                  <p className="text-xs text-muted-foreground">Nivel</p>
-                  <div className="mt-2">
-                    <Badge tone="info">{teacher.level}</Badge>
+                  <p className="text-xs text-muted-foreground">Niveles</p>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {teacher.levels.map((level) => (
+                      <Badge key={level} tone="info">
+                        {level}
+                      </Badge>
+                    ))}
                   </div>
                 </div>
                 <div>
@@ -279,24 +287,41 @@ export default function TeacherDetailPage({
                     El email no se edita desde este formulario.
                   </p>
                 </Field>
-                <Field label="Nivel" htmlFor="teacher-edit-level">
-                  <Select
-                    id="teacher-edit-level"
-                    value={editForm.level}
-                    onChange={(event) =>
-                      setEditForm((current) => ({
-                        ...current,
-                        level: event.target.value as TeacherLevel,
-                      }))
-                    }
-                  >
-                    {TEACHER_LEVELS.map((level) => (
-                      <option key={level} value={level}>
-                        {level}
-                      </option>
-                    ))}
-                  </Select>
-                </Field>
+                <fieldset className="sm:col-span-2">
+                  <legend className="text-sm font-medium text-foreground">
+                    Niveles que enseña
+                  </legend>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Seleccioná uno o más niveles CEFR.
+                  </p>
+                  <div className="mt-3 flex flex-wrap gap-3">
+                    {TEACHER_LEVELS.map((level) => {
+                      const checked = editForm.levels.includes(level)
+                      return (
+                        <label
+                          key={level}
+                          className="inline-flex items-center gap-2 text-sm"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => {
+                              setEditForm((current) => ({
+                                ...current,
+                                levels: checked
+                                  ? current.levels.filter(
+                                      (item) => item !== level,
+                                    )
+                                  : [...current.levels, level],
+                              }))
+                            }}
+                          />
+                          {level}
+                        </label>
+                      )
+                    })}
+                  </div>
+                </fieldset>
                 <Field
                   label="Disponibilidad"
                   htmlFor="teacher-edit-availability"

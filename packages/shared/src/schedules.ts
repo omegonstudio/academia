@@ -123,3 +123,38 @@ export const groupTeacherResponseSchema = z.object({
 });
 
 export type GroupTeacherResponse = z.infer<typeof groupTeacherResponseSchema>;
+
+/** Soft cap of auxiliary teachers per group (AMP-01). */
+export const MAX_GROUP_AUXILIARY_TEACHERS = 5;
+
+export const assignGroupAuxiliaryTeacherRequestSchema = z.object({
+  teacherId: z.string().uuid(),
+});
+
+export type AssignGroupAuxiliaryTeacherRequest = z.infer<
+  typeof assignGroupAuxiliaryTeacherRequestSchema
+>;
+
+export const groupAuxiliaryTeacherSchema = z.object({
+  groupId: z.string().uuid(),
+  teacherId: z.string().uuid(),
+  createdAt: z.string().datetime(),
+});
+
+export type GroupAuxiliaryTeacher = z.infer<typeof groupAuxiliaryTeacherSchema>;
+
+export const groupAuxiliaryTeacherListResponseSchema = z.object({
+  auxiliaries: z.array(groupAuxiliaryTeacherSchema),
+});
+
+export type GroupAuxiliaryTeacherListResponse = z.infer<
+  typeof groupAuxiliaryTeacherListResponseSchema
+>;
+
+export const groupAuxiliaryTeacherResponseSchema = z.object({
+  auxiliary: groupAuxiliaryTeacherSchema,
+});
+
+export type GroupAuxiliaryTeacherResponse = z.infer<
+  typeof groupAuxiliaryTeacherResponseSchema
+>;

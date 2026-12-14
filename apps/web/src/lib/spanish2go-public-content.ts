@@ -185,7 +185,7 @@ export const blabla2go = {
     'La inscripción en plataforma propia aún no está automatizada: el pago vigente sale por el enlace Stripe publicado en Spanish2Go.',
   ],
   commercialNote:
-    'Datos de la 6ª edición publicados en spanish2go.online (marzo 2026, 62 € / 3 meses IVA incl.). Precio, fechas y plazas pueden cambiar en ediciones futuras; no inventamos cupos.',
+    '',
   pending: [
     'Inscripción y cobro nativos en spanish2go (hoy: Payment Link externo de Stripe).',
     'Calendario de sesiones y grabaciones dentro del dashboard del alumno.',

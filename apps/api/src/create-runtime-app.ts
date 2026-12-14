@@ -35,6 +35,8 @@ import {
   createPrismaMembershipStore,
   createPrismaMembershipSubscriptionStore,
 } from './domain/membership/prisma-membership-store.js';
+import { createPrismaBlabla2GoOfferStore } from './domain/blabla2go/prisma-blabla2go-store.js';
+import { createBlabla2GoService } from './domain/blabla2go/blabla2go-service.js';
 import { createMembershipService } from './domain/membership/membership-service.js';
 import { createPrismaPaymentSubmissionStore } from './domain/finance/prisma-payment-submission-store.js';
 import { createAccountInvitationService } from './domain/identity/account-invitation-service.js';
@@ -173,6 +175,9 @@ export async function createRuntimeApp(): Promise<RuntimeApp> {
   const paymentSubmissions = createPrismaPaymentSubmissionStore(database);
   const membershipStore = createPrismaMembershipStore(database);
   const membership = createMembershipService(membershipStore);
+  const blabla2go = createBlabla2GoService(
+    createPrismaBlabla2GoOfferStore(database),
+  );
   const objectStorage = createObjectStorage(env);
   const notificationStore = createNotificationStore(database);
   const emailTemplates = createEmailTemplateStore(database);
@@ -356,6 +361,14 @@ export async function createRuntimeApp(): Promise<RuntimeApp> {
       notifications: notificationPublisher,
       audience: notificationAudience,
     },
+    studentTeacherCatalog: {
+      authenticate: authOptions,
+      students: studentProfiles,
+      teachers: teacherProfiles,
+      assignments: teacherAssignments,
+      notifications: notificationPublisher,
+      audience: notificationAudience,
+    },
     courses: {
       authenticate: authOptions,
       courses,
@@ -478,6 +491,10 @@ export async function createRuntimeApp(): Promise<RuntimeApp> {
             }),
           ),
       },
+    },
+    blabla2go: {
+      authenticate: authOptions,
+      blabla2go,
     },
     studentMembership: {
       authenticate: authOptions,

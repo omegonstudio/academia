@@ -219,7 +219,7 @@ describe('Student Hub self-scoped routes', () => {
         password: 'teacher-password-12',
         firstName: 'Tea',
         lastName: 'Cher',
-        level: 'C1',
+        levels: ['C1'],
       });
     expect(teacher.status).toBe(201);
 
@@ -345,7 +345,7 @@ describe('Student Hub self-scoped routes', () => {
       passwordHash: await hashPassword('teacher-password-12'),
       firstName: 'Tea',
       lastName: 'Cher',
-      level: 'C1',
+      levels: ['C1'],
       availability: 'AVAILABLE',
       isActive: true,
     });
@@ -495,7 +495,7 @@ describe('Student Hub self-scoped routes', () => {
       passwordHash: await hashPassword('teacher-password-12'),
       firstName: 'Pay',
       lastName: 'Tea',
-      level: 'C1',
+      levels: ['C1'],
       availability: 'AVAILABLE',
       isActive: true,
     });

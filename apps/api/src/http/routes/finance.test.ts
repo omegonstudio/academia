@@ -137,7 +137,7 @@ describe('Finance HTTP API (Stage 6B-2)', () => {
       passwordHash: await hashPassword('teacher-password-12'),
       firstName: 'Tito',
       lastName: 'Garcia',
-      level: 'B2',
+      levels: ['B2'],
       availability: 'AVAILABLE',
       isActive: true,
     });
@@ -271,7 +271,7 @@ describe('Finance HTTP API (Stage 6B-2)', () => {
       passwordHash: await hashPassword('teacher-password-12'),
       firstName: 'Doc',
       lastName: 'Stripe',
-      level: 'C1',
+      levels: ['C1'],
       availability: 'AVAILABLE',
       isActive: true,
     });
@@ -386,7 +386,7 @@ describe('Finance HTTP API (Stage 6B-2)', () => {
       passwordHash: await hashPassword('teacher-password-12'),
       firstName: 'Cora',
       lastName: 'Diaz',
-      level: 'C1',
+      levels: ['C1'],
       availability: 'AVAILABLE',
       isActive: true,
     });
@@ -491,7 +491,7 @@ describe('Finance HTTP API (Stage 6B-2)', () => {
       passwordHash: await hashPassword('teacher-password-12'),
       firstName: 'Legacy',
       lastName: 'Teacher',
-      level: 'B2',
+      levels: ['B2'],
       availability: 'AVAILABLE',
       isActive: true,
     });
@@ -548,7 +548,7 @@ describe('Finance HTTP API (Stage 6B-2)', () => {
       passwordHash: await hashPassword('teacher-password-12'),
       firstName: 'A',
       lastName: 'One',
-      level: 'B1',
+      levels: ['B1'],
       availability: 'AVAILABLE',
       isActive: true,
     });
@@ -557,7 +557,7 @@ describe('Finance HTTP API (Stage 6B-2)', () => {
       passwordHash: await hashPassword('teacher-password-12'),
       firstName: 'B',
       lastName: 'Two',
-      level: 'B2',
+      levels: ['B2'],
       availability: 'AVAILABLE',
       isActive: true,
     });
@@ -610,7 +610,7 @@ describe('Finance HTTP API (Stage 6B-2)', () => {
       passwordHash: await hashPassword('teacher-password-12'),
       firstName: 'Tea',
       lastName: 'A',
-      level: 'B1',
+      levels: ['B1'],
       availability: 'AVAILABLE',
       isActive: true,
     });
@@ -619,7 +619,7 @@ describe('Finance HTTP API (Stage 6B-2)', () => {
       passwordHash: await hashPassword('teacher-password-12'),
       firstName: 'Tea',
       lastName: 'B',
-      level: 'B2',
+      levels: ['B2'],
       availability: 'AVAILABLE',
       isActive: true,
     });
@@ -763,7 +763,7 @@ describe('Finance HTTP API (Stage 6B-2)', () => {
       passwordHash: await hashPassword('teacher-password-12'),
       firstName: 'Ad',
       lastName: 'Tea',
-      level: 'B1',
+      levels: ['B1'],
       availability: 'AVAILABLE',
       isActive: true,
     });
@@ -893,7 +893,7 @@ describe('Mercado Pago native webhook HTTP', () => {
       passwordHash: await hashPassword('teacher-password-12'),
       firstName: 'Mp',
       lastName: 'Tea',
-      level: 'C1',
+      levels: ['C1'],
       availability: 'AVAILABLE',
       isActive: true,
     });

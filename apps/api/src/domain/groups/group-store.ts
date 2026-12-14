@@ -97,5 +97,53 @@ export function createGroupStore(database: Database): GroupStore {
       });
       return mapRow(row);
     },
+
+    async listAuxiliaryTeachers(groupId) {
+      const rows = await database.groupAuxiliaryTeacher.findMany({
+        where: { groupId },
+        orderBy: [{ createdAt: 'asc' }],
+      });
+      return rows.map((row) => ({
+        groupId: row.groupId,
+        teacherId: row.teacherId,
+        createdAt: row.createdAt,
+      }));
+    },
+
+    async addAuxiliaryTeacher(groupId, teacherId) {
+      const row = await database.groupAuxiliaryTeacher.create({
+        data: { groupId, teacherId },
+      });
+      return {
+        groupId: row.groupId,
+        teacherId: row.teacherId,
+        createdAt: row.createdAt,
+      };
+    },
+
+    async removeAuxiliaryTeacher(groupId, teacherId) {
+      const result = await database.groupAuxiliaryTeacher.deleteMany({
+        where: { groupId, teacherId },
+      });
+      return result.count > 0;
+    },
+
+    async teacherHasGroupAccess(groupId, teacherId) {
+      const group = await database.group.findUnique({
+        where: { id: groupId },
+        select: {
+          teacherId: true,
+          auxiliaryTeachers: {
+            where: { teacherId },
+            select: { id: true },
+            take: 1,
+          },
+        },
+      });
+      if (!group) return false;
+      return (
+        group.teacherId === teacherId || group.auxiliaryTeachers.length > 0
+      );
+    },
   };
 }

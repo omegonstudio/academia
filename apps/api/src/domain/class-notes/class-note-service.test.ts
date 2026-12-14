@@ -23,6 +23,7 @@ describe('class-note service', () => {
         groupId: '33333333-3333-4333-8333-333333333333',
         isActive: true,
         teacherId,
+        auxiliaryTeacherIds: [],
       },
     ],
     [
@@ -32,6 +33,7 @@ describe('class-note service', () => {
         groupId: '77777777-7777-4777-8777-777777777777',
         isActive: true,
         teacherId: '88888888-8888-4888-8888-888888888888',
+        auxiliaryTeacherIds: [],
       },
     ],
   ]);
@@ -48,6 +50,7 @@ describe('class-note service', () => {
           groupId: '33333333-3333-4333-8333-333333333333',
           isActive: true,
           teacherId,
+          auxiliaryTeacherIds: [],
         },
       ],
       [
@@ -57,6 +60,7 @@ describe('class-note service', () => {
           groupId: '77777777-7777-4777-8777-777777777777',
           isActive: true,
           teacherId: '88888888-8888-4888-8888-888888888888',
+          auxiliaryTeacherIds: [],
         },
       ],
     ]);
@@ -117,6 +121,7 @@ describe('class-note service', () => {
       groupId: '33333333-3333-4333-8333-333333333333',
       isActive: false,
       teacherId,
+      auxiliaryTeacherIds: [],
     });
     await expect(
       createClassNote(
@@ -132,6 +137,7 @@ describe('class-note service', () => {
       groupId: '33333333-3333-4333-8333-333333333333',
       isActive: true,
       teacherId,
+      auxiliaryTeacherIds: [],
     });
     await expect(
       createClassNote(

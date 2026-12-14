@@ -93,7 +93,10 @@ export interface ClassSessionRecord {
 export interface ClassSessionGroupContext {
   id: string;
   isActive: boolean;
+  /** Principal teacher (finance freeze still uses this alone). */
   teacherId: string | null;
+  /** AMP-01: auxiliary teachers with operational access. */
+  auxiliaryTeacherIds: string[];
   scheduleOptionId: string | null;
   serviceType: CourseServiceType;
   courseIsActive: boolean;
@@ -298,10 +301,16 @@ function assertGroupReadyForSession(context: ClassSessionGroupContext): void {
 
 function assertWritableByActor(
   actor: ClassSessionWriteActor,
-  groupTeacherId: string | null,
+  context: Pick<
+    ClassSessionGroupContext,
+    'teacherId' | 'auxiliaryTeacherIds'
+  >,
 ): void {
   if (actor.mode === 'admin') return;
-  if (groupTeacherId !== actor.teacherId) {
+  const allowed =
+    context.teacherId === actor.teacherId ||
+    context.auxiliaryTeacherIds.includes(actor.teacherId);
+  if (!allowed) {
     throw new ClassSessionForbiddenError(
       'You are not allowed to modify class sessions for this group.',
     );
@@ -406,7 +415,13 @@ async function assertReadableByScope(
 
   if (scope.mode === 'teacher') {
     const context = await store.findGroupContext(record.groupId);
-    if (context?.teacherId === scope.teacherId) return;
+    if (
+      context &&
+      (context.teacherId === scope.teacherId ||
+        context.auxiliaryTeacherIds.includes(scope.teacherId))
+    ) {
+      return;
+    }
     throw new ClassSessionForbiddenError();
   }
 
@@ -570,7 +585,7 @@ export async function createClassSession(
   actor: ClassSessionWriteActor = { mode: 'admin' },
 ): Promise<ClassSession> {
   const context = await requireGroupContext(store, input.groupId);
-  assertWritableByActor(actor, context.teacherId);
+  assertWritableByActor(actor, context);
   assertGroupReadyForSession(context);
 
   const startAt = new Date(input.startAt);
@@ -582,7 +597,7 @@ export async function createClassSession(
   return store.withTeacherScheduleLock(context.teacherId, async (locked) => {
     // Re-read in case teacher assignment changed while waiting for the lock.
     const lockedContext = await requireGroupContext(locked, input.groupId);
-    assertWritableByActor(actor, lockedContext.teacherId);
+    assertWritableByActor(actor, lockedContext);
     assertGroupReadyForSession(lockedContext);
     await assertNoTeacherConflict(locked, lockedContext.teacherId, {
       startAt,
@@ -613,7 +628,7 @@ export async function updateClassSession(
   if (!existing) throw new ClassSessionNotFoundError();
 
   const context = await requireGroupContext(store, existing.groupId);
-  assertWritableByActor(actor, context.teacherId);
+  assertWritableByActor(actor, context);
   const durationMinutes = durationMinutesForServiceType(context.serviceType);
 
   let startAt = existing.startAt;
@@ -641,7 +656,7 @@ export async function updateClassSession(
 
   return store.withTeacherScheduleLock(context.teacherId, async (locked) => {
     const lockedContext = await requireGroupContext(locked, existing.groupId);
-    assertWritableByActor(actor, lockedContext.teacherId);
+    assertWritableByActor(actor, lockedContext);
     assertGroupReadyForSession(lockedContext);
     await assertNoTeacherConflict(
       locked,
@@ -671,6 +686,6 @@ export async function deleteClassSession(
   const existing = await store.findById(id);
   if (!existing) throw new ClassSessionNotFoundError();
   const context = await requireGroupContext(store, existing.groupId);
-  assertWritableByActor(actor, context.teacherId);
+  assertWritableByActor(actor, context);
   return toClassSessionDto(await store.softDelete(id), context);
 }

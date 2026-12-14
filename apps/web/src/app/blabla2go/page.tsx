@@ -7,18 +7,18 @@ import {
   PendingBlock,
   PublicOfferShell,
 } from '@/components/public/offer-page'
-import { blabla2go } from '@/lib/spanish2go-public-content'
+import { loadBlabla2goLanding } from '@/lib/blabla2go-offer'
 import { site } from '@/lib/site'
 
 export const metadata: Metadata = {
-  title: 'Blabla2Go — 6ª edición marzo 2026',
+  title: 'Blabla2Go — club para profes no nativos',
   description:
-    'Blabla2Go: club mensual de 2 horas para profes de español no nativos. WhatsApp privado, material incluido, 62 € por 3 meses. Primera sesión 25 de marzo 2026.',
+    'Blabla2Go: club mensual de 2 horas para profes de español no nativos. WhatsApp privado, material incluido y ediciones de 3 meses.',
   alternates: { canonical: `${site.url}/blabla2go` },
   openGraph: {
-    title: 'Blabla2Go — 6ª edición marzo 2026',
+    title: 'Blabla2Go — club para profes no nativos',
     description:
-      'Espacio privado para profes no nativos: hablar por los codos una vez al mes, comunidad WhatsApp y 10% en formaciones.',
+      'Espacio privado para profes no nativos: hablar por los codos una vez al mes, comunidad WhatsApp y descuento en formaciones.',
     locale: site.locale,
     type: 'website',
     url: `${site.url}/blabla2go`,
@@ -42,23 +42,36 @@ function Section({
   )
 }
 
-export default function Blabla2GoPage() {
+export default async function Blabla2GoPage() {
+  const content = await loadBlabla2goLanding()
+  const sessionBits = [
+    content.scheduleSummary,
+    content.firstSessionDate
+      ? `Primera sesión: ${content.firstSessionDate}${
+          content.firstSessionTime
+            ? ` a las ${content.firstSessionTime}`
+            : ''
+        }${content.timezoneLabel ? ` (${content.timezoneLabel})` : ''}`
+      : null,
+    content.durationLabel ? `Duración: ${content.durationLabel}` : null,
+  ].filter(Boolean)
+
   return (
     <PublicOfferShell activePath="/blabla2go">
       <OfferHero
-        eyebrow={blabla2go.eyebrow}
-        title={blabla2go.title}
-        lead={blabla2go.lead}
+        eyebrow={content.editionLabel}
+        title={content.title}
+        lead={content.lead}
       />
 
       <div className="mx-auto flex max-w-6xl flex-wrap gap-3 px-5 pb-4 lg:px-8">
         <a
-          href={blabla2go.enrollUrl}
+          href={content.enrollUrl}
           target="_blank"
           rel="noopener noreferrer"
           className="inline-flex rounded-xl bg-accent px-5 py-3 text-sm font-medium text-accent-foreground transition hover:opacity-90"
         >
-          {blabla2go.enrollLabel}
+          {content.enrollLabel}
         </a>
         <Link
           href="/asesoria"
@@ -68,20 +81,30 @@ export default function Blabla2GoPage() {
         </Link>
       </div>
 
+      {sessionBits.length > 0 ? (
+        <div className="mx-auto max-w-6xl px-5 pb-2 lg:px-8">
+          <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">
+            {sessionBits.map((item) => (
+              <li key={item}>{item}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
       <Section title="¿Es para vos?">
         <ul className="list-disc space-y-3 pl-5 text-sm leading-7 text-muted-foreground md:text-base">
-          {blabla2go.audienceQuestions.map((item) => (
+          {content.audienceQuestions.map((item) => (
             <li key={item}>{item}</li>
           ))}
         </ul>
         <p className="mt-6 max-w-3xl text-sm leading-7 text-muted-foreground md:text-base">
-          {blabla2go.tagline}
+          {content.tagline}
         </p>
       </Section>
 
       <Section title="Lo que dicen quienes se formaron con Sara">
         <ul className="grid gap-4 sm:grid-cols-2">
-          {blabla2go.testimonials.map((quote) => (
+          {content.testimonials.map((quote) => (
             <li
               key={quote}
               className="rounded-2xl border border-border bg-surface px-5 py-4 text-sm leading-7 text-muted-foreground"
@@ -97,7 +120,7 @@ export default function Blabla2GoPage() {
 
       <Section title="Qué es Blabla2Go">
         <ul className="list-disc space-y-3 pl-5 text-sm leading-7 text-muted-foreground md:text-base">
-          {blabla2go.whatItIs.map((item) => (
+          {content.whatItIs.map((item) => (
             <li key={item}>{item}</li>
           ))}
         </ul>
@@ -105,7 +128,7 @@ export default function Blabla2GoPage() {
 
       <Section title="Cómo funciona">
         <ul className="list-disc space-y-3 pl-5 text-sm leading-7 text-muted-foreground md:text-base">
-          {blabla2go.howItWorks.map((item) => (
+          {content.howItWorks.map((item) => (
             <li key={item}>{item}</li>
           ))}
         </ul>
@@ -114,29 +137,29 @@ export default function Blabla2GoPage() {
       <section className="mx-auto grid max-w-6xl gap-8 px-5 py-10 lg:grid-cols-2 lg:px-8">
         <div className="rounded-2xl border border-border bg-surface p-6">
           <h2 className="text-xl font-semibold tracking-tight">
-            {blabla2go.price.label}
+            {content.price.label}
           </h2>
           <p className="mt-4 text-4xl font-semibold tracking-tight text-foreground">
-            {blabla2go.price.amount}
+            {content.price.amount}
           </p>
           <p className="mt-2 text-sm text-muted-foreground">
-            {blabla2go.price.note}
+            {content.price.note}
           </p>
           <h3 className="mt-8 text-sm font-semibold text-foreground">
             Compromiso con vos
           </h3>
           <ul className="mt-3 list-disc space-y-2 pl-5 text-sm leading-6 text-muted-foreground">
-            {blabla2go.commitments.map((item) => (
+            {content.commitments.map((item) => (
               <li key={item}>{item}</li>
             ))}
           </ul>
           <a
-            href={blabla2go.enrollUrl}
+            href={content.enrollUrl}
             target="_blank"
             rel="noopener noreferrer"
             className="mt-8 inline-flex rounded-xl bg-accent px-5 py-3 text-sm font-medium text-accent-foreground transition hover:opacity-90"
           >
-            {blabla2go.enrollLabel}
+            {content.enrollLabel}
           </a>
         </div>
         <div>
@@ -144,7 +167,7 @@ export default function Blabla2GoPage() {
             Si no podés al directo
           </h2>
           <ul className="mt-5 list-disc space-y-3 pl-5 text-sm leading-7 text-muted-foreground md:text-base">
-            {blabla2go.ifYouMissLive.map((item) => (
+            {content.ifYouMissLive.map((item) => (
               <li key={item}>{item}</li>
             ))}
           </ul>
@@ -152,7 +175,7 @@ export default function Blabla2GoPage() {
             Qué no es
           </h2>
           <ul className="mt-5 list-disc space-y-3 pl-5 text-sm leading-7 text-muted-foreground md:text-base">
-            {blabla2go.notAssumed.map((item) => (
+            {content.notAssumed.map((item) => (
               <li key={item}>{item}</li>
             ))}
           </ul>
@@ -161,28 +184,33 @@ export default function Blabla2GoPage() {
 
       <Section title="Quién hay detrás">
         <ul className="list-disc space-y-3 pl-5 text-sm leading-7 text-muted-foreground md:text-base">
-          {blabla2go.aboutSara.map((item) => (
+          {content.aboutSara.map((item) => (
             <li key={item}>{item}</li>
           ))}
         </ul>
         <p className="mt-6 max-w-3xl text-base font-medium leading-7 text-foreground">
-          {blabla2go.closing}
+          {content.closing}
         </p>
         <p className="mt-4 text-sm text-muted-foreground">
-          {blabla2go.commercialNote}{' '}
-          <a
-            href={blabla2go.sourceUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="underline underline-offset-2 hover:text-foreground"
-          >
-            Ver fuente original
-          </a>
-          .
+          {content.commercialNote}
+          {content.sourceUrl ? (
+            <>
+              {' '}
+              <a
+                href={content.sourceUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline underline-offset-2 hover:text-foreground"
+              >
+                Ver fuente original
+              </a>
+              .
+            </>
+          ) : null}
         </p>
       </Section>
 
-      <PendingBlock items={blabla2go.pending} />
+      <PendingBlock items={[...content.pending]} />
       <OfferCtaBand
         title="¿Te interesa Blabla2Go?"
         text="Podés inscribirte con el enlace de pago de la edición vigente, o pedir primero la asesoría gratuita de 30 minutos si querés orientarte."
