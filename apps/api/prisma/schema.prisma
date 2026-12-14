@@ -179,6 +179,7 @@ model User {
   financeSettingsUpdates AcademyFinanceSettings[]
   chargesCreated         Charge[]                 @relation("ChargeCreatedBy")
   paymentsCreated        Payment[]                @relation("PaymentCreatedBy")
+  membershipPlanRevisions MembershipPlanRevision[] @relation("MembershipPlanRevisionChangedBy")
   notifications          Notification[]
   emailTemplatesUpdated  NotificationEmailTemplate[] @relation("EmailTemplateUpdatedBy")
   onlineCourseAccessesGranted OnlineCourseAccess[] @relation("OnlineCourseAccessGrantedBy")
@@ -710,9 +711,40 @@ model MembershipPlan {
   updatedAt DateTime @updatedAt @map("updated_at")
 
   subscriptions MembershipSubscription[]
+  revisions     MembershipPlanRevision[]
 
   @@index([isActive, sortOrder])
   @@map("membership_plans")
+}
+
+/// Append-only audit of the live plan's list price/copy (S11-MEM-06, #65).
+/// One row on create (initial) and one per material update, holding the NEW
+/// snapshot. Not a second price table: checkout reads MembershipPlan only, and
+/// subscriptions keep their own frozen fields. UPDATE/DELETE are blocked by a
+/// trigger in the migration.
+model MembershipPlanRevision {
+  id String @id @default(uuid()) @db.Uuid
+
+  planId String         @map("plan_id") @db.Uuid
+  plan   MembershipPlan @relation(fields: [planId], references: [id], onDelete: Restrict)
+
+  name                   String                  @db.VarChar(80)
+  billingPeriod          MembershipBillingPeriod @map("billing_period")
+  amountMinor            BigInt                  @map("amount_minor")
+  currency               FinanceCurrency
+  monthlyEquivalentMinor BigInt?                 @map("monthly_equivalent_minor")
+  savingsPercent         Int?                    @map("savings_percent")
+  /// string[] snapshot
+  highlights             Json                    @default("[]")
+
+  /// Null for the backfilled/seeded initial row.
+  changedByUserId String? @map("changed_by_user_id") @db.Uuid
+  changedBy       User?   @relation("MembershipPlanRevisionChangedBy", fields: [changedByUserId], references: [id], onDelete: Restrict)
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([planId, createdAt])
+  @@map("membership_plan_revisions")
 }
 
 /// Student membership contract with fields frozen at checkout (#65).

@@ -5,8 +5,11 @@ import type {
   MembershipSubscriptionStore,
 } from './membership-store.js';
 import {
+  isMaterialPlanChange,
   isNonTerminalSubscriptionStatus,
+  toRevisionSnapshot,
   type MembershipPlanRecord,
+  type MembershipPlanRevisionRecord,
   type MembershipSubscriptionRecord,
 } from './membership-types.js';
 
@@ -39,6 +42,22 @@ export function createInMemoryMembershipStore(): MembershipPlanStore &
   } {
   const rows = new Map<string, MembershipPlanRecord>();
   const subscriptions = new Map<string, MembershipSubscriptionRecord>();
+  /** Insertion order == chronological order. */
+  const revisions: MembershipPlanRevisionRecord[] = [];
+
+  function appendRevision(
+    plan: MembershipPlanRecord,
+    actorUserId: string | null,
+  ): void {
+    revisions.push({
+      id: randomUUID(),
+      planId: plan.id,
+      ...toRevisionSnapshot(plan),
+      changedByUserId: actorUserId,
+      changedByName: null,
+      createdAt: new Date(),
+    });
+  }
 
   function clearRecommendedExcept(id: string): void {
     for (const [key, row] of rows) {
@@ -52,6 +71,7 @@ export function createInMemoryMembershipStore(): MembershipPlanStore &
     clear() {
       rows.clear();
       subscriptions.clear();
+      revisions.length = 0;
     },
 
     async findSubscriptionById(id) {
@@ -152,7 +172,7 @@ export function createInMemoryMembershipStore(): MembershipPlanStore &
       return null;
     },
 
-    async create(data) {
+    async create(data, actorUserId = null) {
       for (const row of rows.values()) {
         if (row.code === data.code) {
           throw new MembershipConflictError(
@@ -170,10 +190,11 @@ export function createInMemoryMembershipStore(): MembershipPlanStore &
       };
       if (record.isRecommended) clearRecommendedExcept(record.id);
       rows.set(record.id, record);
+      appendRevision(record, actorUserId);
       return copy(record);
     },
 
-    async update(id, patch) {
+    async update(id, patch, actorUserId = null) {
       const existing = rows.get(id);
       if (!existing) return null;
       const next: MembershipPlanRecord = {
@@ -186,7 +207,18 @@ export function createInMemoryMembershipStore(): MembershipPlanStore &
       };
       if (next.isRecommended) clearRecommendedExcept(id);
       rows.set(id, next);
+      if (isMaterialPlanChange(existing, next)) appendRevision(next, actorUserId);
       return copy(next);
+    },
+
+    async listRevisions(planId) {
+      return revisions
+        .filter((revision) => revision.planId === planId)
+        .reverse()
+        .map((revision) => ({
+          ...revision,
+          highlights: [...revision.highlights],
+        }));
     },
 
     async reorder(orderedIds) {

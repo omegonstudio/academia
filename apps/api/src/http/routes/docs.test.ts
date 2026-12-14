@@ -80,6 +80,7 @@ describe('OpenAPI document', () => {
     expect(doc.paths).toHaveProperty('/membership/plans');
     expect(doc.paths).toHaveProperty('/membership/plans/reorder');
     expect(doc.paths).toHaveProperty('/membership/plans/{id}/deactivate');
+    expect(doc.paths).toHaveProperty('/membership/plans/{id}/history');
     expect(doc.paths).toHaveProperty('/finance/settings');
     expect(doc.paths).toHaveProperty('/finance/webhooks/mercado-pago');
 

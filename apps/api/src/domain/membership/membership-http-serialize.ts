@@ -1,12 +1,14 @@
 import {
   moneyMinorToString,
   type MembershipPlan,
+  type MembershipPlanRevision,
   type StudentMembershipCharge,
   type StudentMembershipSubscription,
 } from '@academia/shared';
 import type { ChargeRecord } from '../finance/finance-types.js';
 import type {
   MembershipPlanRecord,
+  MembershipPlanRevisionRecord,
   MembershipSubscriptionRecord,
 } from './membership-types.js';
 
@@ -31,6 +33,28 @@ export function toMembershipPlanDto(
     isActive: record.isActive,
     createdAt: record.createdAt.toISOString(),
     updatedAt: record.updatedAt.toISOString(),
+  };
+}
+
+export function toMembershipPlanRevisionDto(
+  record: MembershipPlanRevisionRecord,
+): MembershipPlanRevision {
+  return {
+    id: record.id,
+    planId: record.planId,
+    name: record.name,
+    billingPeriod: record.billingPeriod,
+    amountMinor: moneyMinorToString(record.amountMinor),
+    currency: record.currency,
+    monthlyEquivalentMinor:
+      record.monthlyEquivalentMinor === null
+        ? null
+        : moneyMinorToString(record.monthlyEquivalentMinor),
+    savingsPercent: record.savingsPercent,
+    highlights: [...record.highlights],
+    changedByUserId: record.changedByUserId,
+    changedByName: record.changedByName,
+    createdAt: record.createdAt.toISOString(),
   };
 }
 

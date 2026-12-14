@@ -963,7 +963,22 @@ catalogs or rewriting historical contracts.
             approve/reject beyond the existing payment-succeeded notice.
       - [x] Admin Finance DTOs expose `subscriptionId` on shared `chargeSchema` /
             `serializeCharge` (nullable FK; null for class/enrollment charges).
-- [ ] **S11-MEM-06** Plan/price change history & frozen contracts — **P2**.
+- [x] **S11-MEM-06** Plan/price change history & frozen contracts — **P2**.
+      **Done (2026-12-14):** append-only `MembershipPlanRevision`
+      (`membership_plan_revisions`, migration `20261214120000`; DB trigger blocks
+      UPDATE/DELETE; backfills one initial row per existing plan). The store appends
+      the NEW snapshot (name, billingPeriod, amount, currency, monthly equivalent,
+      savings, highlights + `changedByUserId`) in the same transaction on plan create
+      and on material price/copy updates only (flag/order/activation edits and no-ops
+      are not logged). `GET /membership/plans/:id/history` (SUPER_ADMIN + DIRECTOR,
+      newest first, minor-unit strings); no write route for history. Frozen
+      `MembershipSubscription.frozen*` are never rewritten (tested in service, HTTP and
+      integration suites). Web: «Historial de precios» table (fecha, precio, modificado
+      por) in the admin panel with loading/empty/error. **Not built (by design):**
+      PlanPrice as a second live price table, auto-renewal, pause self-service.
+      **Pending:** history is not shown to ADMINISTRATIVE (read stays
+      SUPER_ADMIN/DIRECTOR); no optional `reason/note` column; list endpoint is not
+      paginated (small per-plan volume).
 
 ### Acceptance
 - [x] Stage 11 recorded in `TODO.md` with ordered tickets; first = S11-MEM-01.

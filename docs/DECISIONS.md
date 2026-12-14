@@ -1700,6 +1700,22 @@ lapse/reactivation transitions, checkout, and `/students/me/membership*` routes.
   permissions are unchanged. The refund records the ledger only; it does not call
   the PSP.
 
+### S11-MEM-06 — plan price/copy history (#65, 2026-12-14)
+
+- `MembershipPlanRevision` is an **append-only audit of the live plan**, not a second
+  price table: checkout and the catalog keep reading `MembershipPlan`; subscriptions keep
+  their own `frozen*` fields, which a catalog edit never rewrites.
+- Each row stores the **new** snapshot (name, billing period, amount, currency, monthly
+  equivalent, savings, highlights) plus `changedByUserId` (null for the seeded/backfilled
+  initial row). Written by the plan store in the same transaction as create/update, only
+  when price or copy actually changes; active/recommended/order edits are not logged.
+  Per-plan `benefits` do not exist (shared constant), so they are not snapshotted.
+- A DB trigger rejects UPDATE/DELETE on the table and FKs are `RESTRICT`; the API only
+  exposes `GET /membership/plans/:id/history` (SUPER_ADMIN + DIRECTOR). Integration test
+  cleanup lifts the trigger inside a transaction on disposable data only.
+- Migration backfills one initial revision per existing plan at its `created_at` with the
+  current values; earlier edits made before this ticket are unknowable.
+
 ### S11-MEM-05d — membership transfer receipts (#65 / #66, 2026-12-14)
 
 - `/students/me/finance/submissions*` stays blocked for `MEMBERSHIP_ONLY` (guard

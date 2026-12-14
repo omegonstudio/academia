@@ -65,6 +65,69 @@ export interface UpdateMembershipPlanInput {
   isRecommended?: boolean;
 }
 
+/**
+ * Append-only catalog audit row (S11-MEM-06, #65): the live plan's list
+ * price/copy right AFTER a change. Not read by checkout.
+ */
+export interface MembershipPlanRevisionRecord {
+  id: string;
+  planId: string;
+  name: string;
+  billingPeriod: MembershipBillingPeriod;
+  amountMinor: bigint;
+  currency: FinanceCurrency;
+  monthlyEquivalentMinor: bigint | null;
+  savingsPercent: number | null;
+  highlights: string[];
+  changedByUserId: string | null;
+  /** Resolved by stores that can see users; null otherwise. */
+  changedByName: string | null;
+  createdAt: Date;
+}
+
+/** Catalog fields a revision snapshots (what staff care about over time). */
+export type MembershipPlanRevisionSnapshot = Pick<
+  MembershipPlanRevisionRecord,
+  | 'name'
+  | 'billingPeriod'
+  | 'amountMinor'
+  | 'currency'
+  | 'monthlyEquivalentMinor'
+  | 'savingsPercent'
+  | 'highlights'
+>;
+
+export function toRevisionSnapshot(
+  plan: MembershipPlanRevisionSnapshot,
+): MembershipPlanRevisionSnapshot {
+  return {
+    name: plan.name,
+    billingPeriod: plan.billingPeriod,
+    amountMinor: plan.amountMinor,
+    currency: plan.currency,
+    monthlyEquivalentMinor: plan.monthlyEquivalentMinor,
+    savingsPercent: plan.savingsPercent,
+    highlights: [...plan.highlights],
+  };
+}
+
+/** True when a plan edit changed price or catalog copy (not flags/order). */
+export function isMaterialPlanChange(
+  before: MembershipPlanRevisionSnapshot,
+  after: MembershipPlanRevisionSnapshot,
+): boolean {
+  return (
+    before.name !== after.name ||
+    before.billingPeriod !== after.billingPeriod ||
+    before.amountMinor !== after.amountMinor ||
+    before.currency !== after.currency ||
+    before.monthlyEquivalentMinor !== after.monthlyEquivalentMinor ||
+    before.savingsPercent !== after.savingsPercent ||
+    before.highlights.length !== after.highlights.length ||
+    before.highlights.some((item, index) => item !== after.highlights[index])
+  );
+}
+
 /** Subscription states that count toward "one open contract per student". */
 export const NON_TERMINAL_SUBSCRIPTION_STATUSES: readonly MembershipSubscriptionStatus[] =
   ['PENDING_PAYMENT', 'ACTIVE', 'PAST_DUE', 'PAUSED'];

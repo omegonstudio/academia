@@ -131,6 +131,40 @@ export type UpdateMembershipPlanRequest = z.infer<
   typeof updateMembershipPlanRequestSchema
 >;
 
+/**
+ * Append-only catalog audit (S11-MEM-06, #65): the live plan's list price and
+ * copy right after each material change. Never read by checkout; frozen
+ * subscriptions keep their own snapshot.
+ */
+export const membershipPlanRevisionSchema = z.object({
+  id: z.string().uuid(),
+  planId: z.string().uuid(),
+  name: z.string(),
+  billingPeriod: membershipBillingPeriodSchema,
+  amountMinor: nonNegativeMoneyMinorStringSchema,
+  currency: financeCurrencySchema,
+  monthlyEquivalentMinor: nonNegativeMoneyMinorStringSchema.nullable(),
+  savingsPercent: z.number().int().nullable(),
+  highlights: z.array(z.string()),
+  /** Null for the seeded/backfilled initial row or a deleted actor. */
+  changedByUserId: z.string().nullable(),
+  changedByName: z.string().nullable(),
+  createdAt: z.string().datetime(),
+});
+
+export type MembershipPlanRevision = z.infer<
+  typeof membershipPlanRevisionSchema
+>;
+
+/** GET /membership/plans/:id/history — newest first. */
+export const membershipPlanHistoryResponseSchema = z.object({
+  revisions: z.array(membershipPlanRevisionSchema),
+});
+
+export type MembershipPlanHistoryResponse = z.infer<
+  typeof membershipPlanHistoryResponseSchema
+>;
+
 export const reorderMembershipPlansRequestSchema = z.object({
   orderedIds: z.array(z.string().uuid()).min(1),
 });

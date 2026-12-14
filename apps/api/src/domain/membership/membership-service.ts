@@ -21,6 +21,7 @@ import type {
   MembershipPlanCreateData,
   MembershipPlanPatch,
   MembershipPlanRecord,
+  MembershipPlanRevisionRecord,
   UpdateMembershipPlanInput,
 } from './membership-types.js';
 
@@ -117,11 +118,22 @@ export interface MembershipService {
   listAll(): Promise<MembershipPlanRecord[]>;
   listActiveCatalog(): Promise<MembershipPlanRecord[]>;
   getById(id: string): Promise<MembershipPlanRecord>;
-  create(input: CreateMembershipPlanInput): Promise<MembershipPlanRecord>;
+  /** `actorUserId` is recorded on the initial history revision (MEM-06). */
+  create(
+    input: CreateMembershipPlanInput,
+    actorUserId?: string | null,
+  ): Promise<MembershipPlanRecord>;
+  /**
+   * Edits the live plan only; existing subscriptions keep their frozen
+   * fields. Price/copy changes append a history revision (MEM-06).
+   */
   update(
     id: string,
     input: UpdateMembershipPlanInput,
+    actorUserId?: string | null,
   ): Promise<MembershipPlanRecord>;
+  /** Append-only catalog history of one plan, newest first. */
+  listHistory(id: string): Promise<MembershipPlanRevisionRecord[]>;
   activate(id: string): Promise<MembershipPlanRecord>;
   deactivate(id: string): Promise<MembershipPlanRecord>;
   reorder(orderedIds: string[]): Promise<MembershipPlanRecord[]>;
@@ -221,7 +233,7 @@ export function createMembershipService(
       return requirePlan(id);
     },
 
-    async create(input) {
+    async create(input, actorUserId = null) {
       await ensureDefaults();
       const code = input.code.trim();
       if (!MEMBERSHIP_PLAN_CODE_PATTERN.test(code)) {
@@ -245,10 +257,10 @@ export function createMembershipService(
         isActive: input.isActive ?? true,
       };
       assertPlanInvariants(data);
-      return store.create(data);
+      return store.create(data, actorUserId);
     },
 
-    async update(id, input) {
+    async update(id, input, actorUserId = null) {
       await ensureDefaults();
       const current = await requirePlan(id);
       const next = {
@@ -282,9 +294,15 @@ export function createMembershipService(
         highlights: next.highlights,
         isRecommended: next.isRecommended,
       };
-      const updated = await store.update(id, patch);
+      const updated = await store.update(id, patch, actorUserId);
       if (!updated) throw new MembershipNotFoundError('Membership plan not found.');
       return updated;
+    },
+
+    async listHistory(id) {
+      await ensureDefaults();
+      await requirePlan(id);
+      return store.listRevisions(id);
     },
 
     async activate(id) {

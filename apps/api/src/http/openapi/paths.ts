@@ -3387,6 +3387,27 @@ export function buildOpenApiPaths(): Record<string, Record<string, Operation>> {
       },
     },
 
+    '/membership/plans/{id}/history': {
+      get: {
+        tags: ['Membership'],
+        summary: 'Membership plan price/copy history',
+        description:
+          'SUPER_ADMIN or DIRECTOR only. Append-only audit of the live plan (list price and copy after each material change), newest first. Read-only: there is no write route. Existing subscriptions keep their frozen fields (MEM-06, #65).',
+        operationId: 'listMembershipPlanHistory',
+        security: session,
+        parameters: [idParam('id', 'Plan id')],
+        responses: {
+          '200': {
+            description: 'Revisions, newest first',
+            ...jsonSchema('MembershipPlanHistoryResponse'),
+          },
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Not found'),
+        },
+      },
+    },
+
     '/membership/subscriptions/lapse-expired': {
       post: {
         tags: ['Membership'],

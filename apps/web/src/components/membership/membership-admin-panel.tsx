@@ -19,6 +19,7 @@ import {
   parseAmountInputToMinor,
 } from '@/lib/membership-catalog'
 import { formatMembershipPrice } from '@/lib/membership-plans'
+import { MembershipPlanHistory } from './membership-plan-history'
 
 type MembershipAdminPanelProps = {
   /** SUPER_ADMIN / DIRECTOR edit; ADMINISTRATIVE gets a read-only view. */
@@ -135,6 +136,8 @@ export function MembershipAdminPanel({
   const [actionError, setActionError] = useState('')
   const [saving, setSaving] = useState(false)
   const [busyId, setBusyId] = useState<string | null>(null)
+  const [historyPlanId, setHistoryPlanId] = useState<string | null>(null)
+  const [historyVersion, setHistoryVersion] = useState(0)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -158,9 +161,11 @@ export function MembershipAdminPanel({
   }, [editingId])
 
   const editing = plans.find((plan) => plan.id === editingId) ?? null
+  const historyPlan = plans.find((plan) => plan.id === historyPlanId) ?? null
 
   function startEdit(plan: MembershipPlan) {
     setEditingId(plan.id)
+    setHistoryPlanId(plan.id)
     setForm(toForm(plan))
     setErrors({})
     setSaveError('')
@@ -210,6 +215,7 @@ export function MembershipAdminPanel({
       return
     }
     replacePlan(result.data)
+    setHistoryVersion((value) => value + 1)
     setNotice(`Plan «${result.data.name}» guardado.`)
     cancelEdit()
     onChanged?.()
@@ -378,6 +384,20 @@ export function MembershipAdminPanel({
                             type="button"
                             size="sm"
                             variant="outline"
+                            aria-pressed={historyPlanId === plan.id}
+                            onClick={() =>
+                              setHistoryPlanId(
+                                historyPlanId === plan.id ? null : plan.id,
+                              )
+                            }
+                            aria-label={`${historyPlanId === plan.id ? 'Ocultar' : 'Ver'} historial de precios del plan ${plan.name}`}
+                          >
+                            Historial
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
                             disabled={busyId !== null}
                             onClick={() => void toggleActive(plan)}
                             aria-label={`${plan.isActive ? 'Desactivar' : 'Activar'} plan ${plan.name}`}
@@ -417,6 +437,10 @@ export function MembershipAdminPanel({
             </table>
           </div>
         )}
+
+        {canEdit && historyPlan ? (
+          <MembershipPlanHistory plan={historyPlan} version={historyVersion} />
+        ) : null}
 
         {canEdit && editing && form ? (
           <form

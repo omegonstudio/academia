@@ -17,6 +17,7 @@ import {
   paymentSubmissionResponseSchema,
   receiptUploadResponseSchema,
   studentMembershipResponseSchema,
+  membershipPlanHistoryResponseSchema,
   membershipPlanListResponseSchema,
   membershipPlanResponseSchema,
   reorderMembershipPlansRequestSchema,
@@ -240,6 +241,7 @@ import {
   type CreateMembershipPlanRequest,
   type MembershipCatalogResponse,
   type MembershipPlan,
+  type MembershipPlanRevision,
   type UpdateMembershipPlanRequest,
   type UpdateOnlineLessonRequest,
   type UpdateStudentRequest,
@@ -4017,6 +4019,13 @@ function parseMembershipPlan(json: unknown): MembershipPlan | null {
   return parsed.success ? parsed.data.plan : null;
 }
 
+function parseMembershipPlanHistory(
+  json: unknown,
+): MembershipPlanRevision[] | null {
+  const parsed = membershipPlanHistoryResponseSchema.safeParse(json);
+  return parsed.success ? parsed.data.revisions : null;
+}
+
 /** Active plans + benefits. Any authenticated role. */
 export function getMembershipCatalogBrowser(): Promise<
   BrowserApiResult<MembershipCatalogResponse>
@@ -4041,6 +4050,18 @@ export function listMembershipPlansBrowser(): Promise<
     undefined,
     parseMembershipPlanList,
     'No pudimos cargar los planes de membresía.',
+  );
+}
+
+/** Append-only price/copy history, newest first. SUPER_ADMIN / DIRECTOR. */
+export function listMembershipPlanHistoryBrowser(
+  id: string,
+): Promise<BrowserApiResult<MembershipPlanRevision[]>> {
+  return membershipRequest(
+    `/membership/plans/${encodeURIComponent(id)}/history`,
+    undefined,
+    parseMembershipPlanHistory,
+    'No pudimos cargar el historial de precios.',
   );
 }
 
