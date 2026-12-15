@@ -1,3 +1,5 @@
+'use client'
+
 import {
   BookOpen,
   CalendarDays,
@@ -7,10 +9,12 @@ import {
   MessageCircle,
   Sparkles,
 } from 'lucide-react'
+import { usePublicExperience } from '@/components/public/public-experience-provider'
+import { heroCopyForAudience } from '@/lib/public-experience'
 
 /**
  * Decorative hero panel inspired by the original Home composition on `main`.
- * Illustrates the teacher-oriented commercial offer — not live product data.
+ * Greeting copy follows the anonymous public audience preference (MEJ-03a).
  */
 const spotlightItems = [
   {
@@ -46,6 +50,9 @@ function toneClasses(tone: 'primary' | 'accent' | 'secondary') {
 }
 
 export function HomeHeroPanel() {
+  const { audience } = usePublicExperience()
+  const hero = heroCopyForAudience(audience)
+
   return (
     <div
       className="relative mx-auto w-full max-w-md lg:max-w-none"
@@ -56,10 +63,10 @@ export function HomeHeroPanel() {
           <div className="mb-8 flex items-start justify-between gap-3">
             <div>
               <p className="text-xs font-medium uppercase tracking-[0.15em] text-muted-foreground">
-                Tu espacio docente
+                {hero.eyebrow}
               </p>
               <p className="mt-2 text-2xl font-semibold tracking-tight">
-                Hola, profe
+                {hero.greeting}
               </p>
             </div>
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">

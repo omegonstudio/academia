@@ -15,7 +15,7 @@ Legend:
 
 | Status | Route       | Notes                                                              |
 | ------ | ----------- | ------------------------------------------------------------------ |
-| `[x]`  | `/`         | Home pública Spanish2Go: propuesta de valor + secciones oferta + cursos destacados (`GET /public/online-courses`) + CTA asesoría. |
+| `[x]`  | `/`         | Home pública Spanish2Go: propuesta de valor + secciones oferta + cursos destacados (`GET /public/online-courses`) + CTA asesoría. Modal client-only de primera visita (MEJ-03a: audiencia estudiante/profesor + locale UI preferido en `localStorage`); sin ruta nueva ni SEO por preferencia. |
 | `[x]`  | `/profesores-no-nativos` | Página pública formación/comunidad para profes no nativos (copy documentado). En sitemap. |
 | `[x]`  | `/cursos` | Catálogo público de cursos online (`GET /public/online-courses`). Solo PUBLISHED + isActive. En sitemap. |
 | `[x]`  | `/cursos/[slug]` | Landing pública de curso online (`GET /public/online-courses/:slug`). No está en `privateRoutePrefixes`. Slugs PUBLISHED+isActive enumerados en `sitemap.xml`. |
