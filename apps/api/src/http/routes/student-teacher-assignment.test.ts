@@ -75,7 +75,7 @@ describe('Student → Teacher assignment', () => {
         password: 'teacher-password-12',
         firstName: 'Eva',
         lastName: 'Ruiz',
-        level: 'C1',
+        levels: ['A1', 'C1'],
       });
     expect(response.status).toBe(201);
     return {
@@ -178,6 +178,34 @@ describe('Student → Teacher assignment', () => {
       .delete(`/students/${student.id}/teacher`)
       .set('Cookie', cookie!);
     expect(removed.status).toBe(204);
+    expect(await fixture.assignments.findByStudentId(student.id)).toBeNull();
+  });
+
+  it('rejects incompatible teacher/student levels (MEJ-01)', async () => {
+    await seedRole('DIRECTOR', 'directora@academia.test', 'director-password-12');
+    const cookie = await loginAs(
+      'directora@academia.test',
+      'director-password-12',
+    );
+    const student = await createStudent(cookie!, 'alumno@academia.test');
+    const teacher = await request(fixture.app)
+      .post('/teachers')
+      .set('Cookie', cookie!)
+      .send({
+        email: 'solo-c2@academia.test',
+        password: 'teacher-password-12',
+        firstName: 'Clara',
+        lastName: 'C2',
+        levels: ['C2'],
+      });
+    expect(teacher.status).toBe(201);
+
+    const response = await request(fixture.app)
+      .post(`/students/${student.id}/teacher`)
+      .set('Cookie', cookie!)
+      .send({ teacherId: teacher.body.teacher.id });
+    expect(response.status).toBe(400);
+    expect(response.body.error.message).toMatch(/compatible|level/i);
     expect(await fixture.assignments.findByStudentId(student.id)).toBeNull();
   });
 

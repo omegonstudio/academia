@@ -1678,10 +1678,20 @@ lapse/reactivation transitions, checkout, and `/students/me/membership*` routes.
   right before lapsing so a renewal payment that landed meanwhile wins, and Prisma
   runs subscription + scope in one transaction per row.
 - Exposed as `POST /membership/subscriptions/lapse-expired` (SUPER_ADMIN +
-  DIRECTOR). There is no scheduler yet: production can call it from a scheduled
-  job (cron / GitHub Action / platform scheduler) using a privileged session; a
-  native job or token-based service auth is a follow-up. The `MEMBERSHIP_ONLY`
-  allowlist and checkout/reactivation flows are unchanged.
+  DIRECTOR session). The `MEMBERSHIP_ONLY` allowlist and checkout/reactivation
+  flows are unchanged.
+- **Scheduler (2026-12-14).** Instead of a privileged user session, the same route
+  also accepts header `x-cron-secret` equal to optional env
+  `MEMBERSHIP_LAPSE_CRON_SECRET` (>= 32 chars when set), compared in constant time
+  (`middleware/cron-secret.ts`). The cron path is opt-in on this single route only
+  (the header opens no other membership route); with the secret unset/empty any
+  `x-cron-secret` header is rejected (403) and a wrong value is 401 (no fallback
+  to a session). The secret is never logged or returned. Trigger:
+  `.github/workflows/membership-lapse.yml` (daily 06:15 UTC + manual), driven by
+  GitHub secrets `MEMBERSHIP_LAPSE_API_URL` / `MEMBERSHIP_LAPSE_CRON_SECRET`; it
+  skips without failing when they are missing. QA and Prod must each configure
+  their own URL + secret (no sharing across environments). Student notification on
+  lapse remains a follow-up.
 
 ### S11-MEM-05c — membership refund (#65 / #66, 2026-12-12)
 
@@ -1715,6 +1725,105 @@ lapse/reactivation transitions, checkout, and `/students/me/membership*` routes.
   cleanup lifts the trigger inside a transaction on disposable data only.
 - Migration backfills one initial revision per existing plan at its `created_at` with the
   current values; earlier edits made before this ticket are unknowable.
+
+## 67. Blabla2Go landing is an admin-editable singleton
+
+**Context.** The public `/blabla2go` page started as scraped static copy. Product
+needs Directors to change price, duration, first-session date/time, schedule
+summary and paste replacement bullets without a deploy.
+
+**Decision.** Persist one `Blabla2GoOffer` row (`id = 'singleton'`). Public
+`GET /public/blabla2go` (no auth). Staff `GET|PATCH /blabla2go/offer`
+(SUPER_ADMIN + DIRECTOR mutate; ADMINISTRATIVE read-only). Money as minor units;
+enroll URL must be https. No booking/checkout in this table — external Payment
+Link only until native enrollment exists.
+
+**Consequence.** Admin nav «Blabla2Go» under Academia (below Membresía) edits
+the same content the landing reads. Static fallback remains if the API is down.
+
+## 71. Public experience preference (student/teacher + UI locale) — MEJ-03a
+
+**Context.** The Spanish2Go public landing serves both learners and teachers.
+Product wants a first-visit choice that personalizes navigation copy without
+changing auth roles. Full landing i18n (EN/ZH/FR/IT/DE/PT/AR) is the end state
+(MEJ-03b) after director-general / subdirector org work; this increment only
+scaffolds preference + modal localization.
+
+**Decision.** Store an anonymous visitor preference in `localStorage`
+(`spanish2go-public-experience`: `{ audience: student|teacher, locale, version }`).
+On `/` only, if missing, show a blocking welcome modal: flag language selector
+(ES first/default, then EN/ZH/FR/IT/DE/PT/AR; modal copy only) + two equal CTAs.
+Choosing persists audience + locale and never reopens unless storage is cleared.
+`HomeHeroPanel` greeting switches in Spanish (`TU ESPACIO DOCENTE` /
+`Hola, profe` vs `TU ESPACIO DE APRENDIZAJE` / `Hola, estudiante`). Preferencia ≠
+rol: no permissions, no account binding. `PublicContentScope` +
+`isAudienceVisible` exist for later section rules but **must not hide** existing
+public sections in this stage. No header “change experience” control in MEJ-03a.
+
+**Consequence.** Landing body stays `es-AR` until MEJ-03b. MEJ-02 (auth CTAs)
+remains separate. Future work can mount the provider on more public shells and
+wire scope tags without redesigning storage.
+
+## 70. Student private teacher picker (AMP-05)
+
+**Context.** Staff assign 1:1 teachers via `/students/:id/teacher`
+(`assignments.create`). Product wants authenticated students to choose a
+compatible teacher under «Mi membresía», without a public marketplace.
+
+**Decision.** Add self-scoped endpoints `GET /students/me/teachers`,
+`GET|POST /students/me/teacher`. Session STUDENT only; `accessScope` middleware
+keeps them behind FULL (MEMBERSHIP_ONLY sees membership UI copy, not the
+catalog). Catalog filters: `isActive`, `availability !== UNAVAILABLE`, and
+MEJ-01 level compatibility. DTO is sanitized (name, levels, availability —
+no email, userId, or finance %). Self-assign reuses `assignTeacherToStudent`
+with actor STUDENT (no `assignments.create` grant). Staff admin routes
+unchanged. Deferred: photos, bio, class-type tags, Preply-style booking modal.
+
+**Consequence.** UI block under membership panel on `/dashboard/membership`.
+Students can replace their assignment; staff can still override via admin
+assignment APIs.
+
+## 69. Group auxiliary teachers (AMP-01)
+
+**Context.** Groups had a single optional `Group.teacherId` used both for
+operational ownership (classes, attendance, notes, materials, hubs) and for
+finance freeze (`RevenueAllocation.teacherId`). Product needs co-teachers on
+group courses without inventing a multi-teacher payout model yet.
+
+**Decision.** Keep `Group.teacherId` as **principal**. Add join table
+`group_auxiliary_teachers` (unique `(groupId, teacherId)`, max 5). Auxiliaries
+get the same **operational** access as the principal (read group/roster;
+classes / attendance / notes / materials R/W; Teacher Hub related students).
+They cannot assign/unassign teachers or change principal. Promoting an
+auxiliary to principal drops the auxiliary row. Assigning the principal as
+auxiliary is rejected. **Finance unchanged:** allocations and settlements still
+resolve only `Group.teacherId` (#41). Proration of the teacher share across
+auxiliaries is deferred.
+
+**Consequence.** API: `GET|POST /groups/:id/auxiliaries`,
+`DELETE /groups/:id/auxiliaries/:teacherId`. UI on group detail. Schedule
+conflict detection includes groups where the teacher is principal or auxiliary.
+
+## 68. Teacher teaches N CEFR levels (AMP-02 + MEJ-01)
+
+**Context.** Stage 2 stored a single `teachers.level`. Product needs one teacher
+to teach several CEFR bands, and assignments must not pair a student with a
+teacher who does not teach that student's placement level.
+
+**Decision.** Replace singular `level` with join table `teacher_cefr_levels`
+(`TeacherCefrLevel`: unique `(teacherId, level)`). Public DTO field is
+`levels: TeacherLevel[]` (min 1). Migration backfills from the old column then
+drops it. Domain stores sort/dedupe via `sortTeacherLevels`. Assignment
+(`POST /students/:id/teacher`) rejects when
+`!teacherLevelsIncludeStudent(teacher.levels, student.level)`. UI: checkboxes on
+teacher create/edit; assignment modal filters the teacher list to compatible
+active teachers.
+
+**Consequence.** Clients that sent/received `level` must use `levels`. OpenAPI
+keeps a plain array schema (no Zod `.transform`). AMP-05 catalog can reuse
+`levels` without another schema change.
+
+---
 
 ### S11-MEM-05d — membership transfer receipts (#65 / #66, 2026-12-14)
 

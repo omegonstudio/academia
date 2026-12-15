@@ -67,7 +67,7 @@ describe('Teacher Hub self-scoped routes', () => {
         password: 'teacher-password-12',
         firstName: 'Ana',
         lastName: 'Alpha',
-        level: 'C1',
+        levels: ['C1'],
       });
     expect(a.status).toBe(201);
     const b = await request(fixture.app)
@@ -78,7 +78,7 @@ describe('Teacher Hub self-scoped routes', () => {
         password: 'teacher-password-12',
         firstName: 'Beto',
         lastName: 'Beta',
-        level: 'C1',
+        levels: ['C1'],
       });
     expect(b.status).toBe(201);
 
@@ -106,7 +106,7 @@ describe('Teacher Hub self-scoped routes', () => {
         password: 'teacher-password-12',
         firstName: 'Tea',
         lastName: 'A',
-        level: 'C1',
+        levels: ['C1'],
       });
     const teacherB = await request(fixture.app)
       .post('/teachers')
@@ -116,7 +116,7 @@ describe('Teacher Hub self-scoped routes', () => {
         password: 'teacher-password-12',
         firstName: 'Tea',
         lastName: 'B',
-        level: 'C1',
+        levels: ['C1'],
       });
     expect(teacherA.status).toBe(201);
     expect(teacherB.status).toBe(201);
@@ -193,7 +193,7 @@ describe('Teacher Hub self-scoped routes', () => {
         password: 'teacher-password-12',
         firstName: 'Mat',
         lastName: 'A',
-        level: 'C1',
+        levels: ['C1'],
       });
     const teacherB = await request(fixture.app)
       .post('/teachers')
@@ -203,7 +203,7 @@ describe('Teacher Hub self-scoped routes', () => {
         password: 'teacher-password-12',
         firstName: 'Mat',
         lastName: 'B',
-        level: 'C1',
+        levels: ['C1'],
       });
     expect(teacherA.status).toBe(201);
     expect(teacherB.status).toBe(201);
@@ -282,7 +282,7 @@ describe('Teacher Hub self-scoped routes', () => {
         password: 'teacher-password-12',
         firstName: 'Att',
         lastName: 'A',
-        level: 'C1',
+        levels: ['C1'],
       });
     const teacherB = await request(fixture.app)
       .post('/teachers')
@@ -292,7 +292,7 @@ describe('Teacher Hub self-scoped routes', () => {
         password: 'teacher-password-12',
         firstName: 'Att',
         lastName: 'B',
-        level: 'C1',
+        levels: ['C1'],
       });
     expect(teacherA.status).toBe(201);
     expect(teacherB.status).toBe(201);

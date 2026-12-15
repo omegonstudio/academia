@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Check, Search, UserPlus, X } from 'lucide-react'
 import type { Student, Teacher } from '@academia/shared'
+import { teacherLevelsIncludeStudent } from '@academia/shared'
 import { DashboardShell, PageHeader } from '@/components/dashboard-shell'
 import { Alert, Badge, Button, Skeleton } from '@/components/ui/primitives'
 import {
@@ -100,6 +101,22 @@ export default function AssignmentsPage() {
       }),
     [rows, query, status],
   )
+
+  const selectedStudentRecord = useMemo(
+    () => students.find((student) => student.id === selectedStudent) ?? null,
+    [students, selectedStudent],
+  )
+
+  const compatibleTeachers = useMemo(() => {
+    const active = teachers.filter((teacher) => teacher.isActive)
+    if (!selectedStudentRecord) return active
+    return active.filter((teacher) =>
+      teacherLevelsIncludeStudent(
+        teacher.levels,
+        selectedStudentRecord.level,
+      ),
+    )
+  }, [teachers, selectedStudentRecord])
 
   async function saveAssignment() {
     if (!selectedStudent || !selectedTeacher || saving) return
@@ -256,7 +273,10 @@ export default function AssignmentsPage() {
                 Estudiante
                 <select
                   value={selectedStudent}
-                  onChange={(event) => setSelectedStudent(event.target.value)}
+                  onChange={(event) => {
+                    setSelectedStudent(event.target.value)
+                    setSelectedTeacher('')
+                  }}
                   className="h-11 rounded-xl border border-border bg-background px-3 font-normal"
                 >
                   <option value="">Seleccionar estudiante</option>
@@ -273,17 +293,27 @@ export default function AssignmentsPage() {
                   value={selectedTeacher}
                   onChange={(event) => setSelectedTeacher(event.target.value)}
                   className="h-11 rounded-xl border border-border bg-background px-3 font-normal"
+                  disabled={!selectedStudent}
                 >
-                  <option value="">Seleccionar profesor</option>
-                  {teachers
-                    .filter((teacher) => teacher.isActive)
-                    .map((teacher) => (
-                      <option key={teacher.id} value={teacher.id}>
-                        {personFullName(teacher)} ·{' '}
-                        {teacherAvailabilityLabels[teacher.availability]}
-                      </option>
-                    ))}
+                  <option value="">
+                    {selectedStudent
+                      ? 'Seleccionar profesor compatible'
+                      : 'Primero elegí un estudiante'}
+                  </option>
+                  {compatibleTeachers.map((teacher) => (
+                    <option key={teacher.id} value={teacher.id}>
+                      {personFullName(teacher)} ·{' '}
+                      {teacher.levels.join(', ')} ·{' '}
+                      {teacherAvailabilityLabels[teacher.availability]}
+                    </option>
+                  ))}
                 </select>
+                {selectedStudent && compatibleTeachers.length === 0 ? (
+                  <p className="text-xs font-normal text-muted-foreground">
+                    No hay profesores activos con el nivel{' '}
+                    {selectedStudentRecord?.level}.
+                  </p>
+                ) : null}
               </label>
             </div>
             <div className="mt-6 flex justify-end gap-3">

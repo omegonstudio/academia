@@ -1,4 +1,11 @@
-import type { MembershipPlan as ApiMembershipPlan } from '@academia/shared';
+import {
+  MEMBERSHIP_HIGHLIGHT_MAX_LENGTH,
+  MEMBERSHIP_HIGHLIGHTS_MAX_ITEMS,
+  MEMBERSHIP_PLAN_CODE_PATTERN,
+  MEMBERSHIP_PLAN_NAME_MAX_LENGTH,
+  type CreateMembershipPlanRequest,
+  type MembershipPlan as ApiMembershipPlan,
+} from '@academia/shared';
 import type {
   MembershipBillingPeriod,
   MembershipPlan,
@@ -66,4 +73,102 @@ export function apiPlanToUiPlan(plan: ApiMembershipPlan): MembershipPlan {
     highlighted: plan.isRecommended,
     highlights: plan.highlights,
   };
+}
+
+export type CreatePlanForm = {
+  code: string
+  name: string
+  billingPeriod: ApiMembershipPlan['billingPeriod']
+  price: string
+  monthlyEquivalent: string
+  savingsPercent: string
+  highlights: string
+  isRecommended: boolean
+}
+
+export type CreatePlanErrors = Partial<Record<keyof CreatePlanForm, string>>
+
+export const EMPTY_CREATE_PLAN_FORM: CreatePlanForm = {
+  code: '',
+  name: '',
+  billingPeriod: 'MONTH',
+  price: '',
+  monthlyEquivalent: '',
+  savingsPercent: '',
+  highlights: '',
+  isRecommended: false,
+}
+
+/**
+ * Create-plan form → POST body (money as exact minor-unit strings) or field
+ * errors in Spanish. Mirrors the server rules; the server remains the authority.
+ */
+export function buildCreatePlanRequest(
+  form: CreatePlanForm,
+): { body: CreateMembershipPlanRequest } | { errors: CreatePlanErrors } {
+  const errors: CreatePlanErrors = {}
+
+  const code = form.code.trim()
+  if (!MEMBERSHIP_PLAN_CODE_PATTERN.test(code)) {
+    errors.code =
+      'Usá minúsculas, números, «-» o «_» (2-32 caracteres, empieza con letra).'
+  }
+
+  const name = form.name.trim()
+  if (name.length === 0 || name.length > MEMBERSHIP_PLAN_NAME_MAX_LENGTH) {
+    errors.name = `Ingresá un nombre de hasta ${MEMBERSHIP_PLAN_NAME_MAX_LENGTH} caracteres.`
+  }
+
+  const amountMinor = parseAmountInputToMinor(form.price)
+  if (!amountMinor) {
+    errors.price = 'Ingresá un precio mayor a 0 (ej. 31,00).'
+  }
+
+  const isMonthly = form.billingPeriod === 'MONTH'
+  let monthlyEquivalentMinor: string | null = null
+  let savingsPercent: number | null = null
+
+  if (!isMonthly) {
+    if (form.monthlyEquivalent.trim() !== '') {
+      monthlyEquivalentMinor = parseAmountInputToMinor(form.monthlyEquivalent)
+      if (!monthlyEquivalentMinor) {
+        errors.monthlyEquivalent = 'Ingresá un monto válido (ej. 17,05).'
+      } else if (amountMinor && BigInt(monthlyEquivalentMinor) > BigInt(amountMinor)) {
+        errors.monthlyEquivalent = 'No puede superar el precio del período.'
+      }
+    }
+    if (form.savingsPercent.trim() !== '') {
+      const text = form.savingsPercent.trim()
+      if (!/^\d{1,3}$/.test(text) || Number(text) > 100) {
+        errors.savingsPercent = 'Ingresá un entero entre 0 y 100.'
+      } else {
+        savingsPercent = Number(text)
+      }
+    }
+  }
+
+  const highlights = form.highlights
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0)
+  if (
+    highlights.length > MEMBERSHIP_HIGHLIGHTS_MAX_ITEMS ||
+    highlights.some((line) => line.length > MEMBERSHIP_HIGHLIGHT_MAX_LENGTH)
+  ) {
+    errors.highlights = `Hasta ${MEMBERSHIP_HIGHLIGHTS_MAX_ITEMS} líneas de ${MEMBERSHIP_HIGHLIGHT_MAX_LENGTH} caracteres.`
+  }
+
+  if (Object.keys(errors).length > 0 || !amountMinor) return { errors }
+
+  return {
+    body: {
+      code,
+      name,
+      billingPeriod: form.billingPeriod,
+      amountMinor,
+      ...(isMonthly ? {} : { monthlyEquivalentMinor, savingsPercent }),
+      highlights,
+      isRecommended: form.isRecommended,
+    },
+  }
 }

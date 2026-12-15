@@ -31,7 +31,12 @@ export function createClassNoteStore(database: DbClient): ClassNoteStore {
           id: true,
           groupId: true,
           isActive: true,
-          group: { select: { teacherId: true } },
+          group: {
+            select: {
+              teacherId: true,
+              auxiliaryTeachers: { select: { teacherId: true } },
+            },
+          },
         },
       });
       if (!row) return null;
@@ -40,6 +45,9 @@ export function createClassNoteStore(database: DbClient): ClassNoteStore {
         groupId: row.groupId,
         isActive: row.isActive,
         teacherId: row.group.teacherId,
+        auxiliaryTeacherIds: row.group.auxiliaryTeachers.map(
+          (entry) => entry.teacherId,
+        ),
       };
     },
 

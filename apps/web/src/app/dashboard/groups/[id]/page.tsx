@@ -6,9 +6,11 @@ import { notFound } from 'next/navigation'
 import { ArrowLeft, Edit3, UserMinus, UserPlus } from 'lucide-react'
 import {
   GROUP_MAX_ACTIVE_ENROLLMENTS,
+  MAX_GROUP_AUXILIARY_TEACHERS,
   type Course,
   type Enrollment,
   type Group,
+  type GroupAuxiliaryTeacher,
   type ScheduleOption,
   type Student,
   type Teacher,
@@ -26,16 +28,19 @@ import {
   Skeleton,
 } from '@/components/ui/primitives'
 import {
+  assignGroupAuxiliaryBrowser,
   assignGroupTeacherBrowser,
   deactivateGroupBrowser,
   enrollStudentInGroupBrowser,
   getCourseBrowser,
   getGroupBrowser,
+  listGroupAuxiliariesBrowser,
   listGroupEnrollmentsBrowser,
   listScheduleOptionsBrowser,
   listStudentsBrowser,
   listTeachersBrowser,
   personFullName,
+  unassignGroupAuxiliaryBrowser,
   unassignGroupTeacherBrowser,
   unenrollStudentFromGroupBrowser,
   updateGroupBrowser,
@@ -63,6 +68,8 @@ export default function GroupDetailPage({
   const [teacherId, setTeacherId] = useState('')
   const [scheduleOptionId, setScheduleOptionId] = useState('')
   const [enrollStudentId, setEnrollStudentId] = useState('')
+  const [auxiliaries, setAuxiliaries] = useState<GroupAuxiliaryTeacher[]>([])
+  const [auxiliaryTeacherId, setAuxiliaryTeacherId] = useState('')
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -73,12 +80,14 @@ export default function GroupDetailPage({
       studentsResult,
       schedulesResult,
       enrollmentsResult,
+      auxiliariesResult,
     ] = await Promise.all([
       getGroupBrowser(id),
       listTeachersBrowser(),
       listStudentsBrowser(),
       listScheduleOptionsBrowser(),
       listGroupEnrollmentsBrowser(id),
+      listGroupAuxiliariesBrowser(id),
     ])
 
     if (!groupResult.ok) {
@@ -99,6 +108,11 @@ export default function GroupDetailPage({
     if (teachersResult.ok) setTeachers(teachersResult.data)
     if (studentsResult.ok) setStudents(studentsResult.data)
     if (schedulesResult.ok) setScheduleOptions(schedulesResult.data)
+    if (auxiliariesResult.ok) {
+      setAuxiliaries(auxiliariesResult.data)
+    } else {
+      setAuxiliaries([])
+    }
     if (enrollmentsResult.ok) {
       setEnrollments(enrollmentsResult.data)
     } else {
@@ -196,6 +210,42 @@ export default function GroupDetailPage({
       return
     }
     setGroup({ ...group, teacherId: result.data.teacherId })
+    // Promoting principal removes them from auxiliaries server-side.
+    setAuxiliaries((current) =>
+      current.filter((row) => row.teacherId !== result.data.teacherId),
+    )
+  }
+
+  async function addAuxiliary() {
+    if (!group || !auxiliaryTeacherId || saving) return
+    setSaving(true)
+    setError('')
+    const result = await assignGroupAuxiliaryBrowser(
+      group.id,
+      auxiliaryTeacherId,
+    )
+    setSaving(false)
+    if (!result.ok) {
+      setError(result.message)
+      return
+    }
+    setAuxiliaries((current) => [...current, result.data])
+    setAuxiliaryTeacherId('')
+  }
+
+  async function removeAuxiliary(teacherAuxId: string) {
+    if (!group || saving) return
+    setSaving(true)
+    setError('')
+    const result = await unassignGroupAuxiliaryBrowser(group.id, teacherAuxId)
+    setSaving(false)
+    if (!result.ok) {
+      setError(result.message)
+      return
+    }
+    setAuxiliaries((current) =>
+      current.filter((row) => row.teacherId !== teacherAuxId),
+    )
   }
 
   async function saveSchedule() {
@@ -341,7 +391,7 @@ export default function GroupDetailPage({
               <h2 className="font-semibold">Profesor y horario</h2>
               <div className="mt-5 grid gap-5 sm:grid-cols-2">
                 <Info
-                  label="Profesor"
+                  label="Profesor principal"
                   value={
                     currentTeacher
                       ? personFullName(currentTeacher)
@@ -352,6 +402,21 @@ export default function GroupDetailPage({
                   label="Horario"
                   value={currentSchedule?.label ?? 'Sin horario'}
                 />
+                <div className="sm:col-span-2">
+                  <p className="text-xs text-muted-foreground">Auxiliares</p>
+                  <p className="mt-2 text-sm font-medium">
+                    {auxiliaries.length === 0
+                      ? 'Sin auxiliares'
+                      : auxiliaries
+                          .map((row) => {
+                            const teacher = teacherById.get(row.teacherId)
+                            return teacher
+                              ? personFullName(teacher)
+                              : row.teacherId
+                          })
+                          .join(' · ')}
+                  </p>
+                </div>
               </div>
             </Card>
           </div>
@@ -382,11 +447,12 @@ export default function GroupDetailPage({
             <Card className="p-6">
               <h2 className="font-semibold">Asignar profesor</h2>
               <p className="mt-1 text-sm text-muted-foreground">
-                Un profesor actual por grupo (sin historial).
+                Principal (finance) y hasta {MAX_GROUP_AUXILIARY_TEACHERS}{' '}
+                auxiliares con acceso operativo.
               </p>
               <div className="mt-5 flex flex-col gap-4 sm:flex-row sm:items-end">
                 <div className="flex-1">
-                  <Field label="Profesor" htmlFor="group-teacher-select">
+                  <Field label="Profesor principal" htmlFor="group-teacher-select">
                     <Select
                       id="group-teacher-select"
                       value={teacherId}
@@ -402,8 +468,82 @@ export default function GroupDetailPage({
                   </Field>
                 </div>
                 <Button onClick={() => void saveTeacher()} disabled={saving}>
-                  Guardar profesor
+                  Guardar principal
                 </Button>
+              </div>
+              <div className="mt-6 border-t border-border pt-5">
+                <h3 className="text-sm font-semibold">Auxiliares</h3>
+                <ul className="mt-3 flex flex-col gap-2">
+                  {auxiliaries.map((row) => {
+                    const teacher = teacherById.get(row.teacherId)
+                    return (
+                      <li
+                        key={row.teacherId}
+                        className="flex items-center justify-between gap-3 text-sm"
+                      >
+                        <span>
+                          {teacher
+                            ? personFullName(teacher)
+                            : row.teacherId}
+                        </span>
+                        <Button
+                          variant="ghost"
+                          onClick={() => void removeAuxiliary(row.teacherId)}
+                          disabled={saving}
+                          aria-label={`Quitar auxiliar ${teacher ? personFullName(teacher) : row.teacherId}`}
+                        >
+                          <UserMinus className="size-4" />
+                          Quitar
+                        </Button>
+                      </li>
+                    )
+                  })}
+                </ul>
+                <div className="mt-4 flex flex-col gap-4 sm:flex-row sm:items-end">
+                  <div className="flex-1">
+                    <Field
+                      label="Agregar auxiliar"
+                      htmlFor="group-auxiliary-select"
+                    >
+                      <Select
+                        id="group-auxiliary-select"
+                        value={auxiliaryTeacherId}
+                        onChange={(event) =>
+                          setAuxiliaryTeacherId(event.target.value)
+                        }
+                        disabled={
+                          auxiliaries.length >= MAX_GROUP_AUXILIARY_TEACHERS
+                        }
+                      >
+                        <option value="">Seleccionar profesor</option>
+                        {activeTeachers
+                          .filter(
+                            (teacher) =>
+                              teacher.id !== group?.teacherId &&
+                              !auxiliaries.some(
+                                (row) => row.teacherId === teacher.id,
+                              ),
+                          )
+                          .map((teacher) => (
+                            <option key={teacher.id} value={teacher.id}>
+                              {personFullName(teacher)}
+                            </option>
+                          ))}
+                      </Select>
+                    </Field>
+                  </div>
+                  <Button
+                    onClick={() => void addAuxiliary()}
+                    disabled={
+                      saving ||
+                      !auxiliaryTeacherId ||
+                      auxiliaries.length >= MAX_GROUP_AUXILIARY_TEACHERS
+                    }
+                  >
+                    <UserPlus className="size-4" />
+                    Agregar
+                  </Button>
+                </div>
               </div>
             </Card>
 

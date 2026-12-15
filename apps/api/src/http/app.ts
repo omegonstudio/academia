@@ -38,6 +38,10 @@ import {
   type StudentTeacherAssignmentDependencies,
 } from './routes/student-teacher-assignment.js';
 import {
+  createStudentTeacherCatalogRouter,
+  type StudentTeacherCatalogDependencies,
+} from './routes/student-teacher-catalog.js';
+import {
   createCoursesRouter,
   type CoursesDependencies,
 } from './routes/courses.js';
@@ -70,6 +74,10 @@ import {
   createFinanceRouter,
   type FinanceDependencies,
 } from './routes/finance.js';
+import {
+  createBlabla2GoRouter,
+  type Blabla2GoDependencies,
+} from './routes/blabla2go.js';
 import {
   createMembershipRouter,
   type MembershipDependencies,
@@ -114,6 +122,7 @@ export interface AppDependencies {
   teacherHub: TeacherHubDependencies;
   teacherRegistry: TeacherRegistryDependencies;
   studentTeacherAssignment: StudentTeacherAssignmentDependencies;
+  studentTeacherCatalog: StudentTeacherCatalogDependencies;
   courses: CoursesDependencies;
   groups: GroupsDependencies;
   scheduleOptions: ScheduleOptionsDependencies;
@@ -123,6 +132,7 @@ export interface AppDependencies {
   publicOnlineCourses: PublicOnlineCoursesDependencies;
   finance: FinanceDependencies;
   membership: MembershipDependencies;
+  blabla2go: Blabla2GoDependencies;
   studentMembership: StudentMembershipDependencies;
   administrativePermissions: AdministrativePermissionsDependencies;
   notifications: NotificationsDependencies;
@@ -152,6 +162,7 @@ export function createApp({
   teacherHub,
   teacherRegistry,
   studentTeacherAssignment,
+  studentTeacherCatalog,
   courses,
   groups,
   scheduleOptions,
@@ -161,6 +172,7 @@ export function createApp({
   publicOnlineCourses,
   finance,
   membership,
+  blabla2go,
   studentMembership,
   administrativePermissions,
   notifications,
@@ -207,6 +219,8 @@ export function createApp({
   // Teacher Hub before registry so `/teachers/me` is not captured by `:id`.
   app.use(createTeacherHubRouter(teacherHub));
   app.use(createTeacherRegistryRouter(teacherRegistry));
+  // `/students/me/teacher*` before `/students/:id/teacher` so `:id` never captures `me`.
+  app.use(createStudentTeacherCatalogRouter(studentTeacherCatalog));
   app.use(createStudentTeacherAssignmentRouter(studentTeacherAssignment));
   app.use(createCoursesRouter(courses));
   app.use(createGroupsRouter(groups));
@@ -218,6 +232,8 @@ export function createApp({
   app.use(createOnlineCoursesRouter(onlineCourses));
   app.use(createFinanceRouter(finance));
   app.use(createMembershipRouter(membership));
+  // Public landing content (`/public/blabla2go`) + staff admin (`/blabla2go/offer`).
+  app.use(createBlabla2GoRouter(blabla2go));
   app.use(createStudentMembershipRouter(studentMembership));
   app.use(createAdministrativePermissionsRouter(administrativePermissions));
   app.use(createNotificationsRouter(notifications));

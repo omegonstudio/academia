@@ -1,21 +1,22 @@
 import type {
-  AssignmentParticipant,
   AssignmentRecord,
+  AssignmentStudent,
+  AssignmentTeacher,
   TeacherAssignmentStore,
 } from './assignment-service.js';
 
 export interface InMemoryTeacherAssignmentStore extends TeacherAssignmentStore {
   clear(): void;
-  seedStudent(participant: AssignmentParticipant): void;
-  seedTeacher(participant: AssignmentParticipant): void;
+  seedStudent(participant: AssignmentStudent): void;
+  seedTeacher(participant: AssignmentTeacher): void;
   setStudentActive(id: string, isActive: boolean): void;
   setTeacherActive(id: string, isActive: boolean): void;
 }
 
 export function createInMemoryTeacherAssignmentStore(): InMemoryTeacherAssignmentStore {
   const byStudentId = new Map<string, AssignmentRecord>();
-  const students = new Map<string, AssignmentParticipant>();
-  const teachers = new Map<string, AssignmentParticipant>();
+  const students = new Map<string, AssignmentStudent>();
+  const teachers = new Map<string, AssignmentTeacher>();
 
   function clone(record: AssignmentRecord): AssignmentRecord {
     return {
@@ -33,11 +34,16 @@ export function createInMemoryTeacherAssignmentStore(): InMemoryTeacherAssignmen
     },
 
     seedStudent(participant) {
-      students.set(participant.id, { ...participant });
+      students.set(participant.id, {
+        ...participant,
+      });
     },
 
     seedTeacher(participant) {
-      teachers.set(participant.id, { ...participant });
+      teachers.set(participant.id, {
+        ...participant,
+        levels: [...participant.levels],
+      });
     },
 
     setStudentActive(id, isActive) {
@@ -64,7 +70,7 @@ export function createInMemoryTeacherAssignmentStore(): InMemoryTeacherAssignmen
 
     async findTeacher(id) {
       const row = teachers.get(id);
-      return row ? { ...row } : null;
+      return row ? { ...row, levels: [...row.levels] } : null;
     },
 
     async upsert(studentId, teacherId) {

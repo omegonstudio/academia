@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { use, useCallback, useEffect, useState } from 'react'
-import { notFound } from 'next/navigation'
+import { notFound, useRouter } from 'next/navigation'
 import { ArrowLeft, Edit3 } from 'lucide-react'
 import type { Administrative, FinanceCurrency } from '@academia/shared'
 import { FINANCE_CURRENCIES } from '@academia/shared'
@@ -13,13 +13,16 @@ import {
   Badge,
   Button,
   Card,
+  ConfirmDialog,
   Field,
   Input,
   Select,
   Skeleton,
 } from '@/components/ui/primitives'
 import {
+  deactivateAdministrativeBrowser,
   getAdministrativeBrowser,
+  purgeAdministrativeBrowser,
   updateAdministrativeBrowser,
 } from '@/lib/api-browser'
 import { formatMoneyMinor } from '@/lib/finance-display'
@@ -47,6 +50,7 @@ export default function AdministrativeDetailPage({
   params: Promise<{ id: string }>
 }) {
   const { id } = use(params)
+  const router = useRouter()
   const user = useSessionUser()
   const canEditCompensation = canEditCompensationUi(user.role)
 
@@ -54,6 +58,8 @@ export default function AdministrativeDetailPage({
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [editing, setEditing] = useState(false)
+  const [confirmDeactivate, setConfirmDeactivate] = useState(false)
+  const [confirmPurge, setConfirmPurge] = useState(false)
   const [saving, setSaving] = useState(false)
   const [firstName, setFirstName] = useState('')
   const [lastName, setLastName] = useState('')
@@ -133,6 +139,49 @@ export default function AdministrativeDetailPage({
     setEditing(false)
   }
 
+  async function confirmSoftDelete() {
+    if (!row || saving) return
+    setSaving(true)
+    setError('')
+    const result = await deactivateAdministrativeBrowser(row.id)
+    setSaving(false)
+    setConfirmDeactivate(false)
+    if (!result.ok) {
+      setError(result.message)
+      return
+    }
+    setRow(result.data)
+    setIsActive(false)
+  }
+
+  async function reactivate() {
+    if (!row || saving) return
+    setSaving(true)
+    setError('')
+    const result = await updateAdministrativeBrowser(row.id, { isActive: true })
+    setSaving(false)
+    if (!result.ok) {
+      setError(result.message)
+      return
+    }
+    setRow(result.data)
+    setIsActive(true)
+  }
+
+  async function confirmHardDelete() {
+    if (!row || saving) return
+    setSaving(true)
+    setError('')
+    const result = await purgeAdministrativeBrowser(row.id)
+    setSaving(false)
+    setConfirmPurge(false)
+    if (!result.ok) {
+      setError(result.message)
+      return
+    }
+    router.push('/dashboard/administratives')
+  }
+
   return (
     <DashboardShell title="Detalle administrativo">
       <Link
@@ -155,19 +204,47 @@ export default function AdministrativeDetailPage({
             title={`${row.firstName} ${row.lastName}`}
             description={row.email}
             action={
-              <Button
-                variant="outline"
-                onClick={() => setEditing(!editing)}
-                disabled={saving}
-              >
-                <Edit3 />
-                {editing ? 'Cancelar' : 'Editar'}
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  variant="outline"
+                  onClick={() => setEditing(!editing)}
+                  disabled={saving}
+                >
+                  <Edit3 />
+                  {editing ? 'Cancelar' : 'Editar'}
+                </Button>
+                {row.isActive ? (
+                  <Button
+                    variant="danger"
+                    onClick={() => setConfirmDeactivate(true)}
+                    disabled={saving}
+                  >
+                    Desactivar
+                  </Button>
+                ) : (
+                  <>
+                    <Button
+                      variant="outline"
+                      onClick={() => void reactivate()}
+                      disabled={saving}
+                    >
+                      {saving ? 'Reactivando…' : 'Reactivar'}
+                    </Button>
+                    <Button
+                      variant="danger"
+                      onClick={() => setConfirmPurge(true)}
+                      disabled={saving}
+                    >
+                      Borrar perfil
+                    </Button>
+                  </>
+                )}
+              </div>
             }
           />
           {error ? (
             <div className="mb-5">
-              <Alert>{error}</Alert>
+              <Alert tone="danger">{error}</Alert>
             </div>
           ) : null}
           <div className="grid gap-5 lg:grid-cols-2">
@@ -284,8 +361,41 @@ export default function AdministrativeDetailPage({
               </Button>
             </Card>
           ) : null}
+
+          {confirmDeactivate ? (
+            <ConfirmDialog
+              title="¿Querés desactivar este administrativo?"
+              description="No podrá iniciar sesión hasta que lo reactives."
+              confirmLabel="Desactivar"
+              onConfirm={() => {
+                void confirmSoftDelete()
+              }}
+              onClose={() => setConfirmDeactivate(false)}
+            />
+          ) : null}
+
+          {confirmPurge ? (
+            <ConfirmDialog
+              title="¿Estás seguro de borrar este perfil?"
+              description="Esta acción elimina el perfil y el acceso de forma permanente. No se puede deshacer."
+              confirmLabel="Borrar definitivamente"
+              onConfirm={() => {
+                void confirmHardDelete()
+              }}
+              onClose={() => setConfirmPurge(false)}
+            />
+          ) : null}
         </>
-      ) : null}
+      ) : (
+        <div>
+          <Alert tone="danger">
+            {error || 'No pudimos cargar el administrativo.'}
+          </Alert>
+          <Button className="mt-3" variant="outline" onClick={() => void load()}>
+            Reintentar
+          </Button>
+        </div>
+      )}
     </DashboardShell>
   )
 }

@@ -107,6 +107,7 @@ Make access control real and manageable.
 ### TODO (remaining Stage 1)
 - [ ] Expand authorization-matrix coverage beyond Stage 1 routes → tracked under Stage 9.
 - [x] List/detail/patch ADMINISTRATIVE profiles + optional HR salary (#55).
+- [x] Completar ABM administrativos (baja / activo-inactivo; verificar gaps de edición) → **AMP-04** (DELETE soft-deactivate + UI Desactivar/Reactivar).
 
 ### Acceptance criteria
 - Unauthorized API requests fail. *(met for implemented routes)*
@@ -131,6 +132,7 @@ Create the academy's people registry.
 
 ### TODO
 - *(none for Stage 2 MVP registry — later UX polish lives in Stages 7–8)*
+- Post-MVP: profesor → N niveles (checkboxes) → **AMP-02** (done); selector privado de profesores para estudiantes → **AMP-05**.
 
 ### Acceptance criteria — met
 - Director/Admin with permission can manage records.
@@ -156,6 +158,8 @@ Model who teaches whom and which educational offering they belong to.
 
 ### TODO
 - [ ] Assignment history (reemplazos no conservan filas históricas).
+- [x] Profesores auxiliares en grupos (principal + auxiliares; split diferido) → **AMP-01** (done 2026-12-14).
+- [x] Filtros de asignación por niveles compatibles estudiante↔profesor → **MEJ-01** (con **AMP-02**, done 2026-12-14).
 
 ### Acceptance criteria
 - Director can assign a student to a teacher. *(met via API + UI)*
@@ -642,6 +646,7 @@ Distinct from live `Course` → `Group` → `ClassSession`. Uses `OnlineCourse*`
 ### Front público Spanish2Go (oferta comercial)
 - [x] Home + nav pública: Profesores no nativos, Cursos online, Píldoras, Mentorías, Blabla2Go, CTA asesoría gratis.
 - [x] Páginas `/profesores-no-nativos`, `/pildoras-educativas`, `/mentorias`, `/blabla2go`, `/asesoria` con copy documentado en `_research_out/spanish2go_migration/OFERTA_COMERCIAL_PUBLICA.md`.
+- [x] Blabla2Go admin-editable (#67): singleton DB + `/dashboard/blabla2go` (bajo Membresía) para precio/fecha/horario/copys; landing lee `GET /public/blabla2go`.
 - [x] Catálogo `/cursos` reutilizado (`GET /public/online-courses`); cursos DRAFT no se publican solos.
 - [ ] Descargas reales de recursos/ebooks (“píldoras”) cuando haya assets migrados.
 - [ ] Booking automático de asesoría/mentorías (Spanish2Go usaba Booking Calendar; Academia solo mailto/tel).
@@ -882,7 +887,10 @@ catalogs or rewriting historical contracts.
       (catalog-fed student cards, static fallback). Prices in minor-unit strings;
       SUPER_ADMIN+DIRECTOR mutate; ADMINISTRATIVE read-only.
       **Pending to close:** apply migration on QA/Neon (unpooled) + manual QA;
-      optional create-plan UI (API exists); benefits still a server constant.
+      benefits still a server constant. **Create-plan UI done (2026-12-14):**
+      «Crear plan» form on the admin panel (SUPER_ADMIN/DIRECTOR; code, name,
+      period, price, optional equivalent/savings/highlights/recommended; Spanish
+      validation, list refresh on success).
 - [x] **S11-MEM-03** Student sidebar «Mi membresía» wired to catalog API —
       **done 2026-12-12**. `STUDENT_LINKS` → «Mi membresía»; staff Academia →
       «Membresía»; TEACHER sin nav + mensaje en página; catálogo ya vía API
@@ -929,10 +937,17 @@ catalogs or rewriting historical contracts.
             `listSubscriptionsDueForLapse(now)` in the store (in-memory + Prisma),
             `POST /membership/subscriptions/lapse-expired` (SUPER_ADMIN + DIRECTOR,
             manual/ops trigger), domain + HTTP tests (+ Prisma integration case,
-            **needs a DB run in CI/QA**). **Pending:** a real scheduler (cron /
-            GitHub Action / platform job calling the endpoint with a service
-            session, or a native job), `PAST_DUE` transition + renewal charges
-            (auto-renewal), notification to the student on lapse.
+            **needs a DB run in CI/QA**). **Scheduler done in code (2026-12-14):**
+            optional `MEMBERSHIP_LAPSE_CRON_SECRET` (>= 32 chars) + header
+            `x-cron-secret` (timing-safe; scoped to this one route; unset secret →
+            403) and `.github/workflows/membership-lapse.yml` (daily `15 6 * * *`
+            UTC + `workflow_dispatch`; skips if secrets are missing). **Pending
+            ops:** configure `MEMBERSHIP_LAPSE_API_URL` +
+            `MEMBERSHIP_LAPSE_CRON_SECRET` (GitHub secrets) and the same
+            `MEMBERSHIP_LAPSE_CRON_SECRET` on the API for QA and Prod separately
+            (scheduled workflows only run from the default branch). **Still
+            pending:** `PAST_DUE` transition + renewal charges (auto-renewal),
+            notification to the student on lapse.
       - [~] **MEM-05c** Refund of a membership Payment. **Done (2026-12-12):**
             `confirmTotalRefund` branches on `charge.subscriptionId`: Refund +
             Payment → `REFUNDED` with **no** RevenueAllocation (`originalAllocation` /
@@ -993,8 +1008,8 @@ catalogs or rewriting historical contracts.
 - Existing Nivel Plata UI components (reuse visual language; replace hardcoded
   data source).
 - Flip of `accessScope` on payment success is implemented in S11-MEM-05 (#66);
-  the automatic lapse is available as a manual/ops endpoint (MEM-05b); the
-  scheduler is still pending. Guard + manual PATCH exist
+  the automatic lapse is available as an ops endpoint (MEM-05b) with a
+  GitHub Action scheduler that still needs its secrets configured per env. Guard + manual PATCH exist
   since MEM-04.
 
 ## Organizational scopes (multi-director tracks) — PLANNED (docs only)
@@ -1048,6 +1063,175 @@ academy, database, Finance, or auth. Design locked in `docs/DECISIONS.md` #56.
 - Per-track Finance ledgers or academy split settings.
 - Track directors managing settlements, refunds, or seeing money amounts.
 
+## Product backlog — Ampliaciones, Mejoras y Diseño — PLANNED (docs only)
+
+Documentado 2026-12-14. **Solo backlog:** no implementar hasta priorización explícita.
+Tickets nuevos usan prefijos `AMP-` / `MEJ-` / `UI-` (ampliaciones / mejoras / estilos).
+Las prioridades y el orden de implementación son **propuestas** (modificables);
+no son dependencias técnicas obligatorias salvo las relaciones listadas abajo.
+
+### Clasificación
+
+| Categoría | Tickets |
+| --- | --- |
+| Ampliaciones | AMP-01 … AMP-05 |
+| Mejoras | MEJ-01, MEJ-02, MEJ-03a, MEJ-03b |
+| Fixes | *(ninguno en esta tanda)* |
+| Estilos y diseño | UI-01 |
+
+### Prioridades propuestas (orientativas)
+
+**Alta:** *(AMP-01, AMP-02, AMP-04, AMP-05, MEJ-01, MEJ-03a done)*  
+**Media:** AMP-03, MEJ-02, UI-01  
+**Diferido (post director general / subdirectores):** MEJ-03b
+
+### Orden sugerido de implementación (propuesta, no gate)
+
+1. **AMP-04** — Completar ABM de administrativos. **DONE (2026-12-14)**
+2. **AMP-02 + MEJ-01** — Relación profesor↔niveles y filtros de asignación. **DONE (2026-12-14)**
+3. **AMP-01** — Profesores auxiliares en cursos grupales. **DONE (2026-12-14)**
+4. **AMP-05** — Selector de profesores (panel estudiante). **DONE (2026-12-14)**
+5. **MEJ-03a** — Modal experiencia pública + locale preferido (1A). **DONE (2026-12-14)**
+6. **AMP-03 + MEJ-02 + UI-01** — Contenidos `.online`, accesos públicos y revisión visual. *(siguiente)*
+
+### Dependencias documentadas
+
+- **AMP-02 ↔ MEJ-01:** tratar en conjunto (niveles multi-select alimentan filtros
+  de asignación compatibles).
+- **AMP-05:** antes de implementar, auditar membresías (Stage 11), reservas/clases
+  (Stage 4), cursos/grupos (Stage 3) y catálogo de profesores (Stage 2).
+- **AMP-01:** revisar asignación actual Group→Teacher (1 principal) y el impacto
+  en el revenue split vigente (#41: `academyPercentage` 40–90; teacher = 100 − academy).
+  No asumir un split fijo 85/15 si la config de academia difiere.
+- **AMP-03:** inventariar primero cada enlace `.online` y su contenido; no asumir
+  la misma estrategia de integración para todos.
+
+### Solapes / no duplicar
+
+- **AMP-04** vs Stage 1 / auditoría **[PERM][P2] #55:** create + list/detail/PATCH
+  y ficha HR ya figuran como hechos. AMP-04 cubre el **hueco restante** (baja /
+  activo-inactivo / completar modificación si la UI aún no lo refleja) — verificar
+  estado real antes de reabrir CRUD completo.
+- **AMP-02** vs Stage 2 «Level field» (CEFR único en Teacher): AMP-02 **reemplaza**
+  el dropdown de un solo nivel por relación **1 profesor → N niveles** (checkboxes).
+- **AMP-01** vs Stage 3 Group→Teacher (un teacher actual): AMP-01 añade **auxiliares**
+  sin eliminar el principal; historial de assignment sigue deferred.
+- **AMP-05** vs Future backlog «Public teacher marketplace»: AMP-05 es **privado**
+  (solo estudiantes autenticados, bajo membresía); el marketplace público sigue
+  fuera de MVP y no se fusiona con este ticket.
+- **UI-01** vs Stage 9 SEO/a11y audits y tokens provisionales (Stage 0): UI-01 es
+  revisión de producto/diseño con la directora; no sustituye auditorías técnicas.
+
+---
+
+### Ampliaciones
+
+- [x] **AMP-01** — Profesores auxiliares en cursos grupales — **P alta**. **DONE (2026-12-14)**
+  - Join `group_auxiliary_teachers`; principal = `Group.teacherId` (#69).
+  - API `GET|POST /groups/:id/auxiliaries`, `DELETE .../:teacherId`; max 5.
+  - Ownership operativo (clases/asistencia/notas/materiales/hub) = principal OR
+    auxiliar; finance freeze sigue solo en principal.
+  - UI en `/dashboard/groups/[id]`.
+  - **Diferido:** prorrateo del teacher share entre auxiliares.
+
+- [x] **AMP-02** — Relación profesor ↔ niveles (multi-select) — **P alta**. **DONE (2026-12-14)**
+  - DTO `levels[]` (CEFR); join `teacher_cefr_levels`; migración backfill desde
+    `teachers.level` y drop de columna singular (#68).
+  - UI create/edit: checkboxes CEFR; listado muestra niveles unidos.
+  - OpenAPI-friendly Zod (sin `.transform`); orden/dedupe en stores.
+
+- [ ] **AMP-03** — Integración de contenido `.online` — **P media**.
+  - Inventariar enlaces que hoy apuntan a páginas externas `.online`.
+  - Por cada enlace: qué contenido ofrece y cómo integrarlo en Academia (página
+    propia, embed, CMS, redirect interno, etc.).
+  - No asumir implementación uniforme; preservar navegación/UX.
+  - Depende de: inventario previo; solapa parcialmente con oferta pública
+    Spanish2Go / Blabla2Go ya migrados — no rehacer lo ya integrado.
+  - Relacionado: orden sugerido paso 5; MEJ-02 / UI-01.
+
+- [x] **AMP-04** — Completar ABM de administrativos — **P alta**. **DONE (2026-12-14)**
+  - Alta/list/detail/PATCH + HR salario ya existían (#55).
+  - Soft-deactivate: `DELETE /administratives/:id` (`users.update`; catálogo sin
+    `users.delete`) → `isActive=false` en profile + User; idempotente.
+  - Hard delete: `DELETE /administratives/:id/permanent` solo si ya inactivo
+    (204); 409 si activo o FKs bloquean.
+  - UI detalle: Desactivar (confirm) + Reactivar; si inactivo, **Borrar perfil**
+    (modal «¿Estás seguro…?»).
+  - OpenAPI registry paths; HTTP tests authz + login bloqueado tras baja + purge.
+  - Relacionado: Stage 1 `/dashboard/administratives`.
+
+- [x] **AMP-05** — Selector de profesores para estudiantes (panel privado) — **P alta**. **DONE (2026-12-14)**
+  - UI bajo membresía en `/dashboard/membership` (`StudentTeacherPicker`).
+  - API: `GET /students/me/teachers`, `GET|POST /students/me/teacher` (#70).
+  - Solo STUDENT + FULL; MEMBERSHIP_ONLY ve copy de reactivación.
+  - Catálogo: nombre, `levels`, availability (sin foto/bio aún); MEJ-01.
+  - **Diferido:** fotos, tipos de clase en Teacher, modal Preply/reservas.
+  - Distinto del Future backlog «Public teacher marketplace».
+
+---
+
+### Mejoras
+
+- [x] **MEJ-01** — Filtros de asignación estudiante↔profesor por niveles — **P alta**. **DONE (2026-12-14)**
+  - API: `assignTeacherToStudent` exige
+    `teacherLevelsIncludeStudent(teacher.levels, student.level)`.
+  - UI `/dashboard/assignments`: selector de profesores filtrado por nivel del
+    estudiante; mensaje vacío si no hay compatibles.
+
+- [ ] **MEJ-02** — Accesos diferenciados en la interfaz pública — **P media**.
+  - Dos CTAs públicos: «¿Eres estudiante?» y «¿Eres profe?».
+  - Cada uno dirige al flujo de acceso/autenticación adecuado al perfil.
+  - Revisar rutas y mecanismos de auth existentes (`/login`, recuperación,
+    hubs por rol) antes de implementar; no inventar un segundo login stack.
+  - Distinto de MEJ-03a (preferencia de experiencia/navegación, no auth).
+  - Relacionado: Stage 10 AUTH; orden sugerido paso 6.
+
+- [x] **MEJ-03a** — Experiencia pública estudiante/profesor + locale UI (1A) — **P alta**. **DONE (2026-12-14)**
+  - Modal one-shot en `/` (banderas ES/EN/ZH/FR/IT/DE/PT/AR + dos CTAs;
+    default ES).
+  - Persistencia `localStorage` (`spanish2go-public-experience`); no reaparece
+    salvo borrar historial/caché/storage. Preferencia ≠ rol/auth.
+  - Modal traducido por locale; landing body sigue en español.
+  - `HomeHeroPanel`: copy ES por audiencia (espacio docente vs aprendizaje).
+  - Stub `PublicContentScope` / `isAudienceVisible` para etapas futuras;
+    **no** ocultar secciones aún (#71).
+  - Relacionado: MEJ-03b; MEJ-02.
+
+- [ ] **MEJ-03b** — i18n real de la landing pública Spanish2Go (1C) — **diferido**.
+  - Traducir contenidos/secciones públicas a EN/ZH/FR/IT/DE/PT/AR usando el
+    locale preferido de MEJ-03a.
+  - Gate de producto: después de director general / subdirectores
+    (organizational scopes).
+  - Relacionado: #71; no reabrir rutas legacy EN (#47).
+
+---
+
+### Fixes
+
+*(Ningún fix nuevo en esta actualización documental.)*
+
+---
+
+### Estilos y diseño
+
+- [ ] **UI-01** — Revisión visual general con la directora — **P media**.
+  - Sesión de revisión de diseño (no cambios visuales presupuestos).
+  - Alcance: imágenes en secciones, estilos generales, consistencia entre
+    secciones, componentes a ajustar; **registrar observaciones** de la
+    directora como input para tickets UI posteriores.
+  - No sustituye auditorías SEO/a11y de Stage 9 ni el lockup de marca actual.
+  - Relacionado: orden sugerido paso 5; AMP-03 / MEJ-02.
+
+### Acceptance (fase documental — actual)
+- [x] Tickets AMP-01…05, MEJ-01…02, UI-01 incorporados con IDs únicos.
+- [x] MEJ-03a/MEJ-03b documentados (#71); MEJ-03a implementado (modal + hero).
+- [x] Clasificación, prioridades propuestas, dependencias y orden sugerido
+      documentados.
+- [x] Solapes con Stage 1–3 / #55 / marketplace público explicitados (sin
+      borrar historial previo).
+- [x] AMP-04 implementado (soft-deactivate + UI); resto del backlog pendiente
+      de priorización/definición.
+
 ## Future backlog
 
 These must remain visible in the roadmap but are not MVP:
@@ -1056,10 +1240,11 @@ These must remain visible in the roadmap but are not MVP:
 - [ ] Gamification.
 - [ ] Chat.
 - [ ] Mobile app.
-- [ ] Public teacher marketplace.
+- [ ] Public teacher marketplace *(distinto de AMP-05: selector privado en panel estudiante)*.
 - [ ] Automated payouts.
 - [ ] Advanced CRM.
 - [ ] Advanced certification.
 - [x] Automated Zoom meeting provisioning (API lifecycle + `/zoom/status` + UI selector + Calendar sync).
 - [ ] Advanced analytics.
 - [ ] Organizational scopes / multi-director tracks (see dedicated section + #56).
+- [ ] Product backlog AMP / MEJ / UI (see dedicated section — AMP-01…05, MEJ-01…02, UI-01).

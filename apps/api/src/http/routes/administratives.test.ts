@@ -224,3 +224,194 @@ describe('POST /users/administratives', () => {
     expect(response.body.error.code).toBe('CONFLICT');
   });
 });
+
+describe('DELETE /administratives/:id (AMP-04 soft-deactivate)', () => {
+  let fixture: TestApp;
+
+  beforeEach(async () => {
+    fixture = await buildTestApp();
+  });
+
+  async function loginAs(
+    email: string,
+    password: string,
+  ): Promise<string | undefined> {
+    const response = await request(fixture.app)
+      .post('/auth/login')
+      .send({ email, password });
+    return cookieFrom(response.headers['set-cookie'], SESSION_COOKIE);
+  }
+
+  it('rejects anonymous callers', async () => {
+    const response = await request(fixture.app).delete(
+      '/administratives/00000000-0000-4000-8000-000000000001',
+    );
+    expect(response.status).toBe(401);
+  });
+
+  it('forbids TEACHER from deactivating', async () => {
+    fixture.users.seed({
+      id: 't-1',
+      email: 'docente@academia.test',
+      name: 'Docente',
+      role: 'TEACHER',
+      isActive: true,
+      passwordHash: await hashPassword('teacher-password-12'),
+    });
+    const cookie = await loginAs('docente@academia.test', 'teacher-password-12');
+
+    const response = await request(fixture.app)
+      .delete('/administratives/00000000-0000-4000-8000-000000000001')
+      .set('Cookie', cookie!);
+
+    expect(response.status).toBe(403);
+  });
+
+  it('lets DIRECTOR soft-deactivate; login blocked; re-DELETE stays inactive', async () => {
+    fixture.users.seed({
+      id: 'd-1',
+      email: 'directora@academia.test',
+      name: 'Directora',
+      role: 'DIRECTOR',
+      isActive: true,
+      passwordHash: await hashPassword('director-password-12'),
+    });
+    const cookie = await loginAs(
+      'directora@academia.test',
+      'director-password-12',
+    );
+
+    const created = await request(fixture.app)
+      .post('/users/administratives')
+      .set('Cookie', cookie!)
+      .send({
+        email: 'staff@academia.test',
+        password: 'admin-password-12',
+        firstName: 'Ana',
+        lastName: 'Staff',
+      });
+    expect(created.status).toBe(201);
+    const id = created.body.administrative.id as string;
+
+    const deactivated = await request(fixture.app)
+      .delete(`/administratives/${id}`)
+      .set('Cookie', cookie!);
+    expect(deactivated.status).toBe(200);
+    expect(deactivated.body.administrative.isActive).toBe(false);
+
+    const login = await request(fixture.app).post('/auth/login').send({
+      email: 'staff@academia.test',
+      password: 'admin-password-12',
+    });
+    expect(login.status).toBe(401);
+
+    const again = await request(fixture.app)
+      .delete(`/administratives/${id}`)
+      .set('Cookie', cookie!);
+    expect(again.status).toBe(200);
+    expect(again.body.administrative.isActive).toBe(false);
+
+    const reactivated = await request(fixture.app)
+      .patch(`/administratives/${id}`)
+      .set('Cookie', cookie!)
+      .send({ isActive: true });
+    expect(reactivated.status).toBe(200);
+    expect(reactivated.body.administrative.isActive).toBe(true);
+
+    const loginAgain = await request(fixture.app).post('/auth/login').send({
+      email: 'staff@academia.test',
+      password: 'admin-password-12',
+    });
+    expect(loginAgain.status).toBe(200);
+  });
+
+  it('returns 404 for unknown id', async () => {
+    fixture.users.seed({
+      id: 'd-1',
+      email: 'directora@academia.test',
+      name: 'Directora',
+      role: 'DIRECTOR',
+      isActive: true,
+      passwordHash: await hashPassword('director-password-12'),
+    });
+    const cookie = await loginAs(
+      'directora@academia.test',
+      'director-password-12',
+    );
+
+    const response = await request(fixture.app)
+      .delete('/administratives/00000000-0000-4000-8000-000000000099')
+      .set('Cookie', cookie!);
+    expect(response.status).toBe(404);
+  });
+});
+
+describe('DELETE /administratives/:id/permanent', () => {
+  let fixture: TestApp;
+
+  beforeEach(async () => {
+    fixture = await buildTestApp();
+  });
+
+  async function loginAs(
+    email: string,
+    password: string,
+  ): Promise<string | undefined> {
+    const response = await request(fixture.app)
+      .post('/auth/login')
+      .send({ email, password });
+    return cookieFrom(response.headers['set-cookie'], SESSION_COOKIE);
+  }
+
+  it('conflicts while still active; purges after deactivate', async () => {
+    fixture.users.seed({
+      id: 'd-1',
+      email: 'directora@academia.test',
+      name: 'Directora',
+      role: 'DIRECTOR',
+      isActive: true,
+      passwordHash: await hashPassword('director-password-12'),
+    });
+    const cookie = await loginAs(
+      'directora@academia.test',
+      'director-password-12',
+    );
+
+    const created = await request(fixture.app)
+      .post('/users/administratives')
+      .set('Cookie', cookie!)
+      .send({
+        email: 'purge-me@academia.test',
+        password: 'admin-password-12',
+        firstName: 'Borrar',
+        lastName: 'Me',
+      });
+    expect(created.status).toBe(201);
+    const id = created.body.administrative.id as string;
+
+    const whileActive = await request(fixture.app)
+      .delete(`/administratives/${id}/permanent`)
+      .set('Cookie', cookie!);
+    expect(whileActive.status).toBe(409);
+
+    await request(fixture.app)
+      .delete(`/administratives/${id}`)
+      .set('Cookie', cookie!);
+
+    const purged = await request(fixture.app)
+      .delete(`/administratives/${id}/permanent`)
+      .set('Cookie', cookie!);
+    expect(purged.status).toBe(204);
+
+    const gone = await request(fixture.app)
+      .get(`/administratives/${id}`)
+      .set('Cookie', cookie!);
+    expect(gone.status).toBe(404);
+
+    const login = await request(fixture.app).post('/auth/login').send({
+      email: 'purge-me@academia.test',
+      password: 'admin-password-12',
+    });
+    expect(login.status).toBe(401);
+  });
+});

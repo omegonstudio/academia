@@ -59,7 +59,7 @@ function TeacherForm({
     lastName: '',
     email: '',
     password: '',
-    level: 'A1' as TeacherLevel,
+    levels: ['A1'] as TeacherLevel[],
     availability: 'AVAILABLE' as TeacherAvailability,
     academyPercentageOverride: null as FrozenAcademyPercentage | null,
   })
@@ -74,6 +74,10 @@ function TeacherForm({
     event.preventDefault()
     if (saving) return
     setError('')
+    if (form.levels.length === 0) {
+      setError('Seleccioná al menos un nivel CEFR.')
+      return
+    }
     if (form.password && form.password.length < 12) {
       setError('La contraseña debe tener al menos 12 caracteres.')
       return
@@ -84,7 +88,7 @@ function TeacherForm({
       lastName: form.lastName,
       email: form.email,
       ...(form.password ? { password: form.password } : {}),
-      level: form.level,
+      levels: form.levels,
       availability: form.availability,
       ...(canEditCompensation
         ? { academyPercentageOverride: form.academyPercentageOverride }
@@ -159,21 +163,39 @@ function TeacherForm({
               onChange={(event) => update('email', event.target.value)}
             />
           </Field>
-          <Field label="Nivel" htmlFor="teacher-level">
-            <Select
-              id="teacher-level"
-              value={form.level}
-              onChange={(event) =>
-                update('level', event.target.value as TeacherLevel)
-              }
-            >
-              {TEACHER_LEVELS.map((level) => (
-                <option key={level} value={level}>
-                  {level}
-                </option>
-              ))}
-            </Select>
-          </Field>
+          <fieldset className="sm:col-span-2">
+            <legend className="text-sm font-medium text-foreground">
+              Niveles que enseña
+            </legend>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Seleccioná uno o más niveles CEFR.
+            </p>
+            <div className="mt-3 flex flex-wrap gap-3">
+              {TEACHER_LEVELS.map((level) => {
+                const checked = form.levels.includes(level)
+                return (
+                  <label
+                    key={level}
+                    className="inline-flex items-center gap-2 text-sm"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => {
+                        update(
+                          'levels',
+                          checked
+                            ? form.levels.filter((item) => item !== level)
+                            : [...form.levels, level],
+                        )
+                      }}
+                    />
+                    {level}
+                  </label>
+                )
+              })}
+            </div>
+          </fieldset>
           <Field
             label="Contraseña (opcional)"
             htmlFor="teacher-password"
@@ -357,7 +379,7 @@ export default function TeachersPage() {
                       </p>
                     </td>
                     <td className="px-5 py-4">
-                      <Badge tone="info">{teacher.level}</Badge>
+                      <Badge tone="info">{teacher.levels.join(' · ')}</Badge>
                     </td>
                     <td className="px-5 py-4">
                       <Badge tone={availabilityTone(teacher.availability)}>
@@ -398,7 +420,7 @@ export default function TeachersPage() {
                     {teacher.email}
                   </p>
                   <div className="mt-3 flex flex-wrap gap-2">
-                    <Badge tone="info">{teacher.level}</Badge>
+                    <Badge tone="info">{teacher.levels.join(' · ')}</Badge>
                     <Badge tone={availabilityTone(teacher.availability)}>
                       {teacherAvailabilityLabels[teacher.availability]}
                     </Badge>

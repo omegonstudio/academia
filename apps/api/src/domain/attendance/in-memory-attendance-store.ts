@@ -105,7 +105,15 @@ export function createInMemoryAttendanceStore(
       const results: StudentAttendanceHistoryRecord[] = [];
       for (const row of byKey.values()) {
         const session = await deps.findClassSession(row.classSessionId);
-        if (!session || session.teacherId !== input.teacherId) continue;
+        if (
+          !session ||
+          !(
+            session.teacherId === input.teacherId ||
+            session.auxiliaryTeacherIds.includes(input.teacherId)
+          )
+        ) {
+          continue;
+        }
         const context = deps.resolveHistoryContext
           ? await deps.resolveHistoryContext(row.classSessionId)
           : null;

@@ -38,7 +38,13 @@ export function createTeacherRelatedStudentsStore(
         database.enrollment.findMany({
           where: {
             isActive: true,
-            group: { teacherId, isActive: true },
+            group: {
+              isActive: true,
+              OR: [
+                { teacherId },
+                { auxiliaryTeachers: { some: { teacherId } } },
+              ],
+            },
           },
           select: {
             student: {

@@ -83,7 +83,7 @@ describe('group teacher + schedule option integration', () => {
         userId: teacherUser.id,
         firstName: 'Eva',
         lastName: 'Ruiz',
-        level: 'C1',
+        cefrLevels: { create: [{ level: 'C1' }] },
         availability: 'AVAILABLE',
         isActive: true,
       },

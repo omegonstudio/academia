@@ -103,7 +103,7 @@ describe('ClassSession Zoom lifecycle', () => {
         password: 'teacher-password-12',
         firstName: 'Zoom',
         lastName: 'Teacher',
-        level: 'C1',
+        levels: ['C1'],
       });
     expect(teacher.status).toBe(201);
 

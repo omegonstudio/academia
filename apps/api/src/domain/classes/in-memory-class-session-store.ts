@@ -64,7 +64,11 @@ export function createInMemoryClassSessionStore(deps?: {
     if (scope.mode === 'teacher') {
       const context =
         (await deps?.findGroupContext?.(groupId)) ?? groups.get(groupId) ?? null;
-      return context?.teacherId === scope.teacherId;
+      if (!context) return false;
+      return (
+        context.teacherId === scope.teacherId ||
+        context.auxiliaryTeacherIds.includes(scope.teacherId)
+      );
     }
     if (deps?.hasActiveEnrollment) {
       return deps.hasActiveEnrollment(groupId, scope.studentId);
@@ -167,7 +171,15 @@ export function createInMemoryClassSessionStore(deps?: {
           continue;
         }
         const context = await store.findGroupContext(row.groupId);
-        if (!context || context.teacherId !== input.teacherId) continue;
+        if (
+          !context ||
+          !(
+            context.teacherId === input.teacherId ||
+            context.auxiliaryTeacherIds.includes(input.teacherId)
+          )
+        ) {
+          continue;
+        }
         return clone(row);
       }
       return null;

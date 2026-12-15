@@ -19,6 +19,7 @@ import {
   parseAmountInputToMinor,
 } from '@/lib/membership-catalog'
 import { formatMembershipPrice } from '@/lib/membership-plans'
+import { MembershipPlanCreateForm } from './membership-plan-create-form'
 import { MembershipPlanHistory } from './membership-plan-history'
 
 type MembershipAdminPanelProps = {
@@ -138,6 +139,7 @@ export function MembershipAdminPanel({
   const [busyId, setBusyId] = useState<string | null>(null)
   const [historyPlanId, setHistoryPlanId] = useState<string | null>(null)
   const [historyVersion, setHistoryVersion] = useState(0)
+  const [creating, setCreating] = useState(false)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -163,7 +165,31 @@ export function MembershipAdminPanel({
   const editing = plans.find((plan) => plan.id === editingId) ?? null
   const historyPlan = plans.find((plan) => plan.id === historyPlanId) ?? null
 
+  function startCreate() {
+    cancelEdit()
+    setHistoryPlanId(null)
+    setNotice('')
+    setActionError('')
+    setCreating(true)
+  }
+
+  async function handleCreated(created: MembershipPlan) {
+    setCreating(false)
+    setActionError('')
+    // Refetch so ordering and the single-recommended invariant come from the server.
+    const refreshed = await listMembershipPlansBrowser()
+    if (refreshed.ok) {
+      setPlans(refreshed.data)
+    } else {
+      setPlans((current) => [...current, created])
+    }
+    setNotice(`Plan «${created.name}» creado.`)
+    onChanged?.()
+    document.getElementById('membership-admin-heading')?.focus()
+  }
+
   function startEdit(plan: MembershipPlan) {
+    setCreating(false)
     setEditingId(plan.id)
     setHistoryPlanId(plan.id)
     setForm(toForm(plan))
@@ -292,12 +318,25 @@ export function MembershipAdminPanel({
   return (
     <section aria-labelledby="membership-admin-heading" className="mb-10">
       <Card className="p-6 sm:p-8">
-        <h2
-          id="membership-admin-heading"
-          className="text-xl font-semibold tracking-tight"
-        >
-          Administrar planes
-        </h2>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <h2
+            id="membership-admin-heading"
+            tabIndex={-1}
+            className="text-xl font-semibold tracking-tight"
+          >
+            Administrar planes
+          </h2>
+          {canEdit && !creating ? (
+            <Button
+              type="button"
+              size="sm"
+              disabled={saving || busyId !== null}
+              onClick={startCreate}
+            >
+              Crear plan
+            </Button>
+          ) : null}
+        </div>
         <p className="mt-1 text-sm text-muted-foreground">
           {canEdit
             ? 'Los precios se guardan en el servidor. Los cambios no afectan suscripciones ni cobros ya creados.'
@@ -440,6 +479,13 @@ export function MembershipAdminPanel({
 
         {canEdit && historyPlan ? (
           <MembershipPlanHistory plan={historyPlan} version={historyVersion} />
+        ) : null}
+
+        {canEdit && creating ? (
+          <MembershipPlanCreateForm
+            onCreated={(plan) => void handleCreated(plan)}
+            onCancel={() => setCreating(false)}
+          />
         ) : null}
 
         {canEdit && editing && form ? (

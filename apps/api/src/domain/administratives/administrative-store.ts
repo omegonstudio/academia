@@ -1,9 +1,10 @@
 import type { FinanceCurrency } from '@academia/shared';
 import { splitDisplayName } from '@academia/shared';
 import type { Database } from '../../lib/prisma.js';
-import type {
-  AdministrativeRecord,
-  AdministrativeStore,
+import {
+  AdministrativeDeleteBlockedError,
+  type AdministrativeRecord,
+  type AdministrativeStore,
 } from './administrative-service.js';
 
 function mapRow(row: {
@@ -166,6 +167,45 @@ export function createAdministrativeStore(
         return profile;
       });
       return mapRow(updated);
+    },
+
+    async softDelete(id) {
+      const updated = await database.$transaction(async (tx) => {
+        const profile = await tx.administrativeProfile.update({
+          where: { id },
+          data: { isActive: false },
+          include: includeUser,
+        });
+        await tx.user.update({
+          where: { id: profile.userId },
+          data: { isActive: false },
+        });
+        return profile;
+      });
+      return mapRow(updated);
+    },
+
+    async hardDelete(id) {
+      const existing = await database.administrativeProfile.findUnique({
+        where: { id },
+        select: { userId: true },
+      });
+      if (!existing) return;
+      try {
+        await database.$transaction(async (tx) => {
+          await tx.administrativeProfile.delete({ where: { id } });
+          await tx.user.delete({ where: { id: existing.userId } });
+        });
+      } catch (error) {
+        const code =
+          error && typeof error === 'object' && 'code' in error
+            ? String((error as { code: unknown }).code)
+            : '';
+        if (code === 'P2003' || code === 'P2014') {
+          throw new AdministrativeDeleteBlockedError();
+        }
+        throw error;
+      }
     },
   };
 }

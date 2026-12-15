@@ -11,6 +11,7 @@ import { MembershipPauseInfo } from '@/components/membership/membership-pause-in
 import { MembershipPlans } from '@/components/membership/membership-plans'
 import { MembershipReceiptPanel } from '@/components/membership/membership-receipt-panel'
 import { MembershipStudentPanel } from '@/components/membership/membership-student-panel'
+import { StudentTeacherPicker } from '@/components/membership/student-teacher-picker'
 import { useSessionUser } from '@/components/session-provider'
 import { Alert } from '@/components/ui/primitives'
 import {
@@ -189,6 +190,9 @@ export default function MembershipPage() {
           onCheckout={() => void handleCheckout()}
           onRefresh={() => void loadMembership()}
         />
+      ) : null}
+      {isStudent ? (
+        <StudentTeacherPicker canSelect={!accessPaused} />
       ) : null}
       {isStudent && membership?.openCharge ? (
         <MembershipReceiptPanel

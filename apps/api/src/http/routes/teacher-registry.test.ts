@@ -50,7 +50,7 @@ describe('Teacher registry CRUD', () => {
       password: 'teacher-password-12',
       firstName: 'Eva',
       lastName: 'Ruiz',
-      level: 'C1',
+      levels: ['C1'],
     });
     expect(create.status).toBe(401);
   });
@@ -72,7 +72,7 @@ describe('Teacher registry CRUD', () => {
         password: 'teacher-password-12',
         firstName: 'Eva',
         lastName: 'Ruiz',
-        level: 'C1',
+        levels: ['C1'],
       });
     expect(create.status).toBe(403);
   });
@@ -92,7 +92,7 @@ describe('Teacher registry CRUD', () => {
         password: 'teacher-password-12',
         firstName: 'Eva',
         lastName: 'Ruiz',
-        level: 'C1',
+        levels: ['C1'],
         availability: 'AVAILABLE',
       });
 
@@ -101,7 +101,7 @@ describe('Teacher registry CRUD', () => {
       email: 'eva@academia.test',
       firstName: 'Eva',
       lastName: 'Ruiz',
-      level: 'C1',
+      levels: ['C1'],
       availability: 'AVAILABLE',
       isActive: true,
     });
@@ -124,10 +124,10 @@ describe('Teacher registry CRUD', () => {
     const patched = await request(fixture.app)
       .patch(`/teachers/${id}`)
       .set('Cookie', cookie!)
-      .send({ availability: 'LIMITED', level: 'C2' });
+      .send({ availability: 'LIMITED', levels: ['C2'] });
     expect(patched.status).toBe(200);
     expect(patched.body.teacher.availability).toBe('LIMITED');
-    expect(patched.body.teacher.level).toBe('C2');
+    expect(patched.body.teacher.levels).toEqual(['C2']);
     expect(patched.body.teacher.isActive).toBe(true);
 
     const removed = await request(fixture.app)
@@ -151,7 +151,7 @@ describe('Teacher registry CRUD', () => {
         email: 'not-an-email',
         firstName: 'Eva',
         lastName: 'Ruiz',
-        level: 'Z9',
+        levels: ['Z9'],
         availability: 'MAYBE',
       });
 
@@ -173,7 +173,7 @@ describe('Teacher registry CRUD', () => {
         password: 'teacher-password-12',
         firstName: 'Uno',
         lastName: 'Docente',
-        level: 'B2',
+        levels: ['B2'],
       });
     const second = await request(fixture.app)
       .post('/teachers')
@@ -183,7 +183,7 @@ describe('Teacher registry CRUD', () => {
         password: 'teacher-password-12',
         firstName: 'Dos',
         lastName: 'Docente',
-        level: 'C1',
+        levels: ['C1'],
       });
 
     const ownCookie = await loginAs('one@academia.test', 'teacher-password-12');
@@ -222,7 +222,7 @@ describe('Teacher registry CRUD', () => {
         password: 'teacher-password-12',
         firstName: 'Nuevo',
         lastName: 'Docente',
-        level: 'B1',
+        levels: ['B1'],
         permissions: [{ module: 'teachers', action: 'create' }],
       });
 
