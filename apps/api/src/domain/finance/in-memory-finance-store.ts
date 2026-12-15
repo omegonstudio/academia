@@ -52,12 +52,29 @@ interface AcademicSeed {
   >;
   /** Mutable group teacher for freeze tests. */
   groupTeachers: Map<string, string | null>;
+  /** Per-teacher academy % override (#55). */
+  teacherOverrides: Map<string, number | null>;
 }
 
 export interface InMemoryFinanceStore extends FinanceStore {
   seedClassSession(context: ClassSessionFinanceContext & { studentId: string }): void;
   seedEnrollment(context: EnrollmentFinanceContext): void;
   setGroupTeacher(groupId: string, teacherId: string | null): void;
+  /**
+   * Wires membership activation (subscription + Student.accessScope live in
+   * other in-memory stores). Production uses the Prisma transaction instead.
+   */
+  setMembershipActivator(
+    activator: ((charge: ChargeRecord) => Promise<void>) | null,
+  ): void;
+  /** Wires membership refund reversal (subscription + accessScope). */
+  setMembershipRevoker(
+    revoker: ((charge: ChargeRecord) => Promise<void>) | null,
+  ): void;
+  setTeacherAcademyPercentageOverride(
+    teacherId: string,
+    academyPercentage: number | null,
+  ): void;
   setCoursePrice(
     courseId: string,
     amountMinor: bigint,
@@ -100,11 +117,17 @@ export function createInMemoryFinanceStore(): InMemoryFinanceStore {
     classSessions: new Map(),
     enrollments: new Map(),
     groupTeachers: new Map(),
+    teacherOverrides: new Map(),
   };
   const coursePrices = new Map<
     string,
     { amountMinor: bigint; currency: FinanceCurrency }
   >();
+
+  let membershipActivator: ((charge: ChargeRecord) => Promise<void>) | null =
+    null;
+  let membershipRevoker: ((charge: ChargeRecord) => Promise<void>) | null =
+    null;
 
   let depth = 0;
   let snapshot: {
@@ -130,6 +153,7 @@ export function createInMemoryFinanceStore(): InMemoryFinanceStore {
       academic.classSessions.clear();
       academic.enrollments.clear();
       academic.groupTeachers.clear();
+      academic.teacherOverrides.clear();
       coursePrices.clear();
     },
 
@@ -165,6 +189,32 @@ export function createInMemoryFinanceStore(): InMemoryFinanceStore {
       }
     },
 
+    setMembershipActivator(activator) {
+      membershipActivator = activator;
+    },
+
+    async activateMembershipForCharge(charge) {
+      if (!membershipActivator) {
+        throw new FinanceValidationError(
+          'Membership activation is not configured.',
+        );
+      }
+      await membershipActivator(charge);
+    },
+
+    setMembershipRevoker(revoker) {
+      membershipRevoker = revoker;
+    },
+
+    async revokeMembershipForCharge(charge) {
+      if (!membershipRevoker) {
+        throw new FinanceValidationError(
+          'Membership revocation is not configured.',
+        );
+      }
+      await membershipRevoker(charge);
+    },
+
     setGroupTeacher(groupId, teacherId) {
       academic.groupTeachers.set(groupId, teacherId);
       for (const session of academic.classSessions.values()) {
@@ -173,6 +223,10 @@ export function createInMemoryFinanceStore(): InMemoryFinanceStore {
       for (const enrollment of academic.enrollments.values()) {
         if (enrollment.groupId === groupId) enrollment.teacherId = teacherId;
       }
+    },
+
+    setTeacherAcademyPercentageOverride(teacherId, academyPercentage) {
+      academic.teacherOverrides.set(teacherId, academyPercentage);
     },
 
     setCoursePrice(courseId, amountMinor, currency) {
@@ -340,6 +394,12 @@ export function createInMemoryFinanceStore(): InMemoryFinanceStore {
           ) {
             return false;
           }
+          if (
+            filters.subscriptionId &&
+            row.subscriptionId !== filters.subscriptionId
+          ) {
+            return false;
+          }
           if (filters.status && row.status !== filters.status) return false;
           if (filters.currency && row.currency !== filters.currency) {
             return false;
@@ -390,6 +450,7 @@ export function createInMemoryFinanceStore(): InMemoryFinanceStore {
         groupId: input.groupId,
         enrollmentId: input.enrollmentId,
         classSessionId: input.classSessionId,
+        subscriptionId: input.subscriptionId ?? null,
         description: input.description,
         createdByUserId: input.createdByUserId,
         periodStart: input.periodStart,
@@ -828,6 +889,11 @@ export function createInMemoryFinanceStore(): InMemoryFinanceStore {
       throw new FinanceValidationError(
         'Charge has no commercial context for teacher resolution.',
       );
+    },
+
+    async findTeacherAcademyPercentageOverride(teacherId) {
+      if (!academic.teacherOverrides.has(teacherId)) return null;
+      return academic.teacherOverrides.get(teacherId) ?? null;
     },
   };
 

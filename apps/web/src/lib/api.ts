@@ -12,6 +12,7 @@ import {
   groupTeacherResponseSchema,
   materialListResponseSchema,
   scheduleOptionListResponseSchema,
+  DEFAULT_ACADEMY_TIMEZONE,
   sessionResponseSchema,
   studentListResponseSchema,
   studentResponseSchema,
@@ -72,15 +73,27 @@ async function apiFetch(path: string, init?: RequestInit): Promise<Response> {
  * resolving immediately. Returns null on any failure — an unreachable API means
  * "not authenticated", never "assume authenticated".
  */
-export async function getSession(): Promise<SessionUser | null> {
+export async function getSessionResponse(): Promise<
+  | { user: SessionUser; academyTimezone: string }
+  | null
+> {
   try {
     const response = await apiFetch('/auth/me');
     if (!response.ok) return null;
     const parsed = sessionResponseSchema.safeParse(await response.json());
-    return parsed.success ? parsed.data.user : null;
+    if (!parsed.success) return null;
+    return {
+      user: parsed.data.user,
+      academyTimezone: parsed.data.academyTimezone ?? DEFAULT_ACADEMY_TIMEZONE,
+    };
   } catch {
     return null;
   }
+}
+
+export async function getSession(): Promise<SessionUser | null> {
+  const session = await getSessionResponse();
+  return session?.user ?? null;
 }
 
 export type StudentsFetchResult =

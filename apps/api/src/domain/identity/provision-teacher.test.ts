@@ -70,6 +70,8 @@ describe('provisionTeacher', () => {
       email: 'docente@academia.test',
       name: 'María Docente',
       role: 'TEACHER',
+    timezone: null,
+    accessScope: 'FULL',
     });
 
     const hash = store.hashes.get('docente@academia.test');

@@ -243,7 +243,9 @@ export function createGoogleMeetService(options: {
         throw new GoogleMeetNotConfiguredError();
       }
 
-      assertMeetingStartNotInPast(input.startAtIso);
+      // Link/retry path must work after Zoom already exists — even if start
+      // has passed (DECISIONS #49 calendarSyncFailed recovery). Past check
+      // stays on createMeeting only.
 
       const accessToken = await refreshAccessToken(credentials, fetchFn);
       const calendarId = encodeURIComponent(credentials.calendarId);

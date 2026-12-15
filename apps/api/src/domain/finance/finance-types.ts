@@ -27,6 +27,8 @@ export interface ChargeRecord {
   groupId: string | null;
   enrollmentId: string | null;
   classSessionId: string | null;
+  /** Nivel Plata membership cycle (#65); null for class/enrollment charges. */
+  subscriptionId: string | null;
   description: string | null;
   createdByUserId: string;
   periodStart: Date | null;

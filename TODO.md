@@ -65,8 +65,11 @@ See `docs/DECISIONS.md` (1) and `docs/LAQQ-REFERENCE.md`.
 - [x] Three-tier hosting: local Dev (`dev`) / Vercel QA (`qa` + Neon QA) / Vercel Prod (`main` + Neon PROD). DigitalOcean Compose deferred (`docs/DECISIONS.md` #54).
 - [x] `ACADEMIA_ENV` (`local` | `qa` | `production`) — live payment-key rules only when `production`.
 - [x] Fluid API CJS entry (`server.cjs` + `build-vercel-bundle.mjs`); `.vercelignore` excludes stale `apps/api/dist`.
-- [x] Hosted smoke (2026-12-07): QA URL `https://academia-sigma-virid.vercel.app` — health + Director/SuperAdmin login.
-- [ ] Vercel Prod project `academia-prod` + Neon PROD + custom domain + live Resend/MP/Stripe (operator secrets).
+- [x] Hosted smoke (2026-12-07): QA `https://academia-sigma-virid.vercel.app` — `/api/health` + Director/SuperAdmin login.
+- [x] Vercel Prod project `academia-prod` (`main`, Node 22, `ACADEMIA_ENV=production` env skeleton).
+- [x] Canonical domains mapped: QA `spanish2go.omegon.com.ar` → `academia`; Prod `spanish2go.online` → `academia-prod` (env URLs + CORS updated; DNS/TXT verification operator).
+- [x] Neon PROD Marketplace on `academia-prod` + `db:deploy` + healthy deploy on `academia-prod.vercel.app` (2026-12-11). Follow-up: fix migration SQL `FinanceCurrency` → `finance_currency` in repo (hotfix applied on PROD only).
+- [ ] DNS/TLS for `spanish2go.online`: remove Bluehost A `162.241.230.134`; keep only Vercel `76.76.21.21` (dual A causes SSL failures). Then smoke custom host. Live Resend/MP/Stripe/Meet/Zoom still pending.
 - [ ] DigitalOcean Prod migration when free-tier limits require it (workflow `production.yml` retained).
 - Login throttle is per-process; needs a shared store before multiple API replicas (Stage 9).
 - Design tokens remain provisional; brand lockup uses Spanish2Go spiral + wordmark (`apps/web/public/brand/`, `BrandMark`).
@@ -103,7 +106,8 @@ Make access control real and manageable.
 
 ### TODO (remaining Stage 1)
 - [ ] Expand authorization-matrix coverage beyond Stage 1 routes → tracked under Stage 9.
-- [ ] List endpoint for ADMINISTRATIVE users (if product needs a directory; not in current API).
+- [x] List/detail/patch ADMINISTRATIVE profiles + optional HR salary (#55).
+- [x] Completar ABM administrativos (baja / activo-inactivo; verificar gaps de edición) → **AMP-04** (DELETE soft-deactivate + UI Desactivar/Reactivar).
 
 ### Acceptance criteria
 - Unauthorized API requests fail. *(met for implemented routes)*
@@ -128,6 +132,7 @@ Create the academy's people registry.
 
 ### TODO
 - *(none for Stage 2 MVP registry — later UX polish lives in Stages 7–8)*
+- Post-MVP: profesor → N niveles (checkboxes) → **AMP-02** (done); selector privado de profesores para estudiantes → **AMP-05**.
 
 ### Acceptance criteria — met
 - Director/Admin with permission can manage records.
@@ -153,6 +158,8 @@ Model who teaches whom and which educational offering they belong to.
 
 ### TODO
 - [ ] Assignment history (reemplazos no conservan filas históricas).
+- [x] Profesores auxiliares en grupos (principal + auxiliares; split diferido) → **AMP-01** (done 2026-12-14).
+- [x] Filtros de asignación por niveles compatibles estudiante↔profesor → **MEJ-01** (con **AMP-02**, done 2026-12-14).
 
 ### Acceptance criteria
 - Director can assign a student to a teacher. *(met via API + UI)*
@@ -342,6 +349,8 @@ Track payments and settlements using the academy's **configurable** revenue spli
 - Invoices; taxes; full accounting ledger; advanced reconciliation.
 - Backfill / repair job for GROUP_120 months when price was missing at enroll.
 - Native Academia bank transfer / QR providers; Telegram payment alerts (no infra today).
+- Administrative salary liquidation / settlements (HR field only — #55).
+- Per-group / per-charge revenue-split overrides (teacher profile override only — #55).
 
 ### Acceptance criteria (product — met by design in 6A; implemented in 6B/6C)
 - Director (and SuperAdmin) can select exactly one of the four allowed splits;
@@ -637,6 +646,7 @@ Distinct from live `Course` → `Group` → `ClassSession`. Uses `OnlineCourse*`
 ### Front público Spanish2Go (oferta comercial)
 - [x] Home + nav pública: Profesores no nativos, Cursos online, Píldoras, Mentorías, Blabla2Go, CTA asesoría gratis.
 - [x] Páginas `/profesores-no-nativos`, `/pildoras-educativas`, `/mentorias`, `/blabla2go`, `/asesoria` con copy documentado en `_research_out/spanish2go_migration/OFERTA_COMERCIAL_PUBLICA.md`.
+- [x] Blabla2Go admin-editable (#67): singleton DB + `/dashboard/blabla2go` (bajo Membresía) para precio/fecha/horario/copys; landing lee `GET /public/blabla2go`.
 - [x] Catálogo `/cursos` reutilizado (`GET /public/online-courses`); cursos DRAFT no se publican solos.
 - [ ] Descargas reales de recursos/ebooks (“píldoras”) cuando haya assets migrados.
 - [ ] Booking automático de asesoría/mentorías (Spanish2Go usaba Booking Calendar; Academia solo mailto/tel).
@@ -671,10 +681,9 @@ Plan de ejecución: ramas cortas → PR → `dev` solo con CI/tests verdes
 - [x] **[FINANZAS][P1]** Ampliar `academyPercentage` a `{40,50,60,70,80,90}` (retirar 20/30).
   - Rama: `feature/finance-split-40-90` (DONE).
 
-- [ ] **[PERM][P2]** List endpoint para usuarios ADMINISTRATIVE (directorio).
-  - Tipo: Funcionalidad faltante.
-  - Estado: solo `POST /users/administratives`; UI create-only.
-  - Dependencias: ninguna bloqueante de Finance.
+- [x] **[PERM][P2]** List endpoint para usuarios ADMINISTRATIVE (directorio) + ficha HR salario (#55).
+  - Rutas: `GET/PATCH /administratives`, UI `/dashboard/administratives` + `[id]`.
+  - Liquidación de salario administrativo: deferred (no Finance).
 
 - [ ] **[FINANZAS][P2]** Backfill de Charge cuando el Course obtiene precio *después* del enroll
       (GROUP_120 hoy no-op silencioso sin list price).
@@ -693,6 +702,536 @@ Plan de ejecución: ramas cortas → PR → `dev` solo con CI/tests verdes
 ### Criterio de merge por rama
 Ver `docs/BRANCHING.md` § Merge gates. No mergear WIP.
 
+## Stage 10 — MVP Functional Closure — DONE (Resend QA inbox still env-blocked)
+
+### Objective
+Close everyday academy ops before Multi-Director (#56), advanced hubs, or LMS
+expansion: self-service accounts, international timezones, reliable Meet/Zoom
+coordination, trustworthy notifications, and a cross-module logic audit.
+
+### Out of scope
+- Organizational scopes (#56); advanced LMS; RRULE; native video; gamification.
+- Do not mix Stage 10 feature work with Prod DNS/ops cutover.
+
+### Audit baseline (2026-12-11)
+- Auth session (login/logout/me + login throttle) **done**; password recovery /
+  activation invites / change-password **done** (AUTH-01..03).
+- Academy IANA timezone + `ClassSession.startAt` timestamptz **done**; per-user
+  timezone preference **done** (S10-TZ-01); viewer display **done** (S10-TZ-02).
+- Meet/Zoom create/update/delete **done** (academy TZ); S10-MEET-01 past-retry
+  fix applied; remaining orphan-remote gap documented.
+- Notifications: lifecycle + payment + security hooks **done**; Resend inbox on
+  QA still blocked by env vars.
+
+### P0 — Accounts & access
+- [x] **S10-AUTH-01** Password recovery — request + single-use token + expiry +
+      reset + invalidate prior tokens + anti-enumeration + rate limit.
+      - Delivered: `PasswordResetToken` (SHA-256 hash, 60m TTL); domain service;
+        `POST /auth/password/forgot` + `POST /auth/password/reset`; Resend hook
+        `PASSWORD_RESET_REQUESTED`; public UI `/recuperar-contrasena` +
+        `/restablecer-contrasena`; OpenAPI + domain/HTTP tests.
+      - Acceptance: same response for unknown email; expired token rejected;
+        prior tokens invalid after success; throttle on request endpoint.
+      - **QA (2026-12-11):** merged PR #17 → `qa`; migration
+        `20261211190000_password_reset_token` applied on Neon QA (`snowy-rice`);
+        deploy live on `spanish2go.omegon.com.ar`. Validated on QA: anti-enum
+        200/`{ok:true}`, expired+reuse → 400, successful reset → login with new
+        password, forgot rate limit → 429, pages `noindex`.
+      - **Resend email delivery on QA still pending:** Vercel QA has
+        `NOTIFICATIONS_ENABLED=false` and no `RESEND_API_KEY` /
+        `RESEND_FROM_EMAIL`. Forgot still creates DB tokens; live inbox proof
+        needs those vars enabled on project `academia` (Production).
+- [x] **S10-AUTH-02** Account activation invites (student/teacher) — provision
+      without emailing plaintext passwords; set-password link; expiry/resend.
+      - Delivered: `AccountInvitationToken` (SHA-256, 7d TTL); invite service;
+        create student/teacher without password → pending User + email
+        `ACCOUNT_ACTIVATION_INVITED`; `POST /auth/invitations/accept` +
+        `POST /auth/invitations/resend`; UI `/activar-cuenta`; admin forms
+        make password optional; OpenAPI + domain/HTTP tests.
+      - Depends: S10-AUTH-01 token patterns.
+      - **QA (2026-12-11):** merged PR #19 → `qa`; migration
+        `20261211200000_account_invitation_token` applied on Neon QA
+        (`snowy-rice`); `/api/health` ok (configuration+database pass).
+        Resend inbox proof still blocked by QA notification env (same as
+        AUTH-01).
+- [x] **S10-AUTH-03** Change password (current password check; security email;
+      session policy after rotate).
+      - Delivered: `POST /auth/password/change` (authenticated + rate limit);
+        domain service verifies current password; `PASSWORD_CHANGED` notify;
+        UI form on `/dashboard/settings` for all roles (nav link for
+        STUDENT/TEACHER); session cookie kept valid (stateless JWT — #61);
+        OpenAPI + domain/HTTP tests.
+      - Depends: notify hook.
+      - **QA (2026-12-11):** merged PR #20 → `qa` (with S10-TZ-01). Resend
+        inbox proof still blocked by QA notification env.
+
+### P0 — Timezones & meetings
+- [x] **S10-TZ-01** User timezone — browser IANA detect + profile persist +
+      manual edit + fallback `ACADEMY_TIMEZONE` /
+      `America/Argentina/Buenos_Aires`.
+      - Delivered: `User.timezone` (nullable IANA); `PATCH /auth/me/timezone`;
+        login/`/auth/me` expose `user.timezone` + `academyTimezone`; settings
+        form with browser detect + academy fallback; migration
+        `20261211210000_user_timezone`; OpenAPI + HTTP tests.
+      - **QA (2026-12-11):** PR #20; migration applied on Neon QA (`snowy-rice`);
+        `/api/health` ok. Display still academy TZ until S10-TZ-02.
+- [x] **S10-TZ-02** Display/scheduling in viewer TZ (calendar + class forms;
+      keep UTC storage). Depends: S10-TZ-01.
+      - Delivered: `useViewerTimezone`; calendar/class hubs/forms format and
+        interpret wall times in `user.timezone ?? academyTimezone`; generation
+        + calendar API civil bounds remain academy TZ.
+- [x] **S10-MEET-01** Audit Google Meet/Zoom datetime + update/cancel/duplicate;
+      fix only evidenced gaps. No RRULE.
+      - Delivered: remove past-start block from `createLinkEvent` (Zoom calendar
+        retry); matrix in `docs/audits/S10-AUDIT-01-EDGE-MATRIX.md`. Orphan
+        remote-after-DB-fail deferred.
+
+### P1 — Emails & notifications
+- [x] **S10-MAIL-01** Audit publisher (dedupe, Resend failure isolation, env
+      URLs, no real mail in local/QA unless flagged).
+      - Delivered: failure isolation already OK; production config gate requires
+        Resend keys **and** `APP_PUBLIC_URL` when `NOTIFICATIONS_ENABLED`.
+        Dedupe deferred (no evidenced double-send bug).
+- [x] **S10-MAIL-02** Missing events: class create/update/cancel; payment
+      succeeded (student). Invite/recovery/`PASSWORD_CHANGED` templates exist
+      in publisher defaults; still audit Resend delivery + admin template
+      coverage on QA.
+      - Delivered: `CLASS_CREATED` / `CLASS_UPDATED` / `CLASS_CANCELLED` /
+        `PAYMENT_SUCCEEDED` types + hooks + default templates; class routes
+        notify; `registerAfterPaymentSucceeded` emails student on ledger
+        succeed (webhooks/manual/approve).
+
+### P1 — Business-logic audit & regression
+- [x] **S10-AUDIT-01** Edge-case matrix (deactivate teacher/student, cancel
+      class+meeting, duplicate webhook, double enroll, concurrent class edit,
+      Resend/Meet failure) → small fix tickets only where gaps proven.
+      - Delivered: `docs/audits/S10-AUDIT-01-EDGE-MATRIX.md`; MEET past-retry
+        fix shipped; deactivate cascade / concurrent PATCH / orphan remote
+        documented as deferred.
+- [x] **S10-TEST-01** Regression: auth invites/recovery, TZ conversion,
+      meetings, notifications, enrollments, payments, permissions.
+      - Covered by existing domain/HTTP suites cited in the edge matrix;
+        TZ-02 covered by unit helpers + typecheck of viewer wiring.
+
+### Acceptance (Stage 10 — incremental)
+- [x] Stage 10 recorded in `TODO.md` with ordered tickets; first = S10-AUTH-01.
+- [x] Planned routes in `ROUTE-MAP.md`.
+- [x] **S10-AUTH-01** implemented and validated (domain + HTTP tests).
+- [x] **S10-AUTH-01** merged to QA + Neon migration + API/UI edge checks on
+      `spanish2go.omegon.com.ar` (Resend inbox proof blocked on QA env vars).
+- [x] **S10-AUTH-02** implemented (domain + HTTP tests); migrate
+      `20261211200000_account_invitation_token` on deploy.
+- [x] **S10-AUTH-03** + **S10-TZ-01** merged PR #20 + Neon migrate.
+- [x] **S10-TZ-02** / **S10-MEET-01** / **S10-MAIL-01..02** / **S10-AUDIT-01** /
+      **S10-TEST-01** implemented (Resend live inbox still QA-env blocked).
+
+**Boundary:** Stage 10 stays auth/TZ/meet/mail/audit. Do **not** fold Membership
+Management into Stage 10 tickets. Stage 11 is separate (also separate from #56).
+
+## Stage 11 — Membership Management & Student Reactivation — PLANNED
+
+### Objective
+Administrable membership catalog (Nivel Plata) with a single source of truth,
+student “Mi membresía” inside a private dashboard, limited access for inactive
+students, and reactivation only after a confirmed payment — without duplicating
+catalogs or rewriting historical contracts.
+
+### Product rules (locked for design)
+- **Roles that administer plans:** `SUPER_ADMIN` + `DIRECTOR` only.
+- **Student sidebar:** `Mi membresía` → current membership UI (keep visual design
+  of existing Nivel Plata cards); catalog updates appear automatically.
+- **Not public:** visitors without account → no access; TEACHER → no access
+  (unless authorized later); active/inactive STUDENT → can consult; inactive
+  STUDENT can contract to reactivate.
+- **Inactive login:** limited space for membership + checkout only — must **not**
+  unlock classes/materials until payment confirms reactivation.
+- **Reactivation** is bound to real payment success, not plan selection alone.
+- **Separation (see `docs/DECISIONS.md` #59):** Plan (catalog) ≠ Subscription
+  (student contract) ≠ Payment (money movement) ≠ Access state.
+
+### Audit snapshot (2026-12-11 → extended 2026-12-12, S11-MEM-01)
+- **UI only:** `/dashboard/membership` + `apps/web/src/lib/membership-plans.ts`
+  (hardcoded monthly/quarterly/annual EUR floats: 31 / 51.15 / 186). Local
+  selection; no subscription API. Components under
+  `apps/web/src/components/membership/*`.
+- **Nav:** staff shell appends «Membresía» under Academia
+  (`dashboard-shell.tsx`); `STUDENT_LINKS` / `TEACHER_LINKS` do **not** expose
+  membership; any authenticated role can open the URL (no role gate on page).
+- **No Prisma models** for MembershipPlan / Subscription (pre-MEM-02).
+- **Finance:** reuse `Charge` snapshot + `Payment` / `PaymentSubmission` (#44).
+  Do **not** overload Group `Enrollment`. `succeedPayment` today requires a
+  teacher for `RevenueAllocation` — membership Charges must skip teacher
+  allocation (#65).
+- **Auth gap:** `auth-service` rejects `!user.isActive` on login and session
+  reload — resolved by `Student.accessScope` (MEM-04, #66); commercial lapse
+  never uses `User.isActive=false`.
+- **Schema locked:** `docs/DECISIONS.md` #65 (`MembershipPlan`,
+  `MembershipSubscription`, `Charge.subscriptionId`, academy-retained payments).
+
+### Deliverables (when prioritized)
+- Admin CRUD for plans: create/edit, activate/deactivate, prices, billing
+  periods, discounts/savings, benefits, recommended flag, display order, copy.
+- Student «Mi membresía» + limited inactive shell.
+- Checkout → payment confirmation → reactivate access.
+- Price/catalog history without mutating existing subscriptions (MEM-06 / P2).
+
+### TODOs
+- [x] **S11-MEM-01** Audit membership vs Finance/Charge/Payment + schema
+      decision (#65) — **done 2026-12-12**.
+- [~] **S11-MEM-02** Admin plans & prices API + Director/SuperAdmin UI — **P1**.
+      Implemented 2026-12-12: Prisma `MembershipPlan` + `MembershipSubscription`
+      (+ `Charge.subscriptionId`, unused until MEM-05), migration
+      `20261212010000_membership_plans`, shared `membership.ts`, domain
+      `domain/membership/` (lazy + `db:seed` default plans, create-if-missing),
+      routes `/membership/*`, OpenAPI, web admin panel on `/dashboard/membership`
+      (catalog-fed student cards, static fallback). Prices in minor-unit strings;
+      SUPER_ADMIN+DIRECTOR mutate; ADMINISTRATIVE read-only.
+      **Pending to close:** apply migration on QA/Neon (unpooled) + manual QA;
+      benefits still a server constant. **Create-plan UI done (2026-12-14):**
+      «Crear plan» form on the admin panel (SUPER_ADMIN/DIRECTOR; code, name,
+      period, price, optional equivalent/savings/highlights/recommended; Spanish
+      validation, list refresh on success).
+- [x] **S11-MEM-03** Student sidebar «Mi membresía» wired to catalog API —
+      **done 2026-12-12**. `STUDENT_LINKS` → «Mi membresía»; staff Academia →
+      «Membresía»; TEACHER sin nav + mensaje en página; catálogo ya vía API
+      (MEM-02).
+- [~] **S11-MEM-04** Limited access for inactive students (authz + shell) — **P1**.
+      Implemented 2026-12-12 (#66): `Student.accessScope` (`FULL` default |
+      `MEMBERSHIP_ONLY`), migration `20261212120000_student_access_scope`,
+      `SessionUser.accessScope` (server-derived; staff always FULL; no
+      Subscription ≠ lapsed), central guard in `authenticate()` → 403
+      `ACADEMIC_ACCESS_PAUSED` with allowlist (`/auth/*`, `/membership/catalog`,
+      `/students/me/membership*`, `/notifications*`), staff-only
+      `PATCH /students/:id/access-scope` (SUPER_ADMIN + DIRECTOR), web
+      `AccessScopeGate` + limited nav + persistent alert. `User.isActive` unchanged.
+      **Pending to close:** apply migration on QA/Neon (unpooled) + manual QA;
+      MEM-05 must flip scope automatically (lapse → `MEMBERSHIP_ONLY`, Payment
+      `SUCCEEDED` → `FULL`) and add `/students/me/membership*` routes.
+- [~] **S11-MEM-05** Checkout + reactivation only after payment success — **P1**.
+      Wire `Charge.subscriptionId`; skip teacher `RevenueAllocation`.
+      **Done (2026-12-12, #65/#66):** `checkoutMembership` (PENDING_PAYMENT
+      subscription with frozen price + OPEN `Charge.subscriptionId`, idempotent for
+      the same plan, plan switch cancels the pending attempt unless a Payment is in
+      flight), `succeedPayment` membership branch (no teacher / no
+      `RevenueAllocation`; `SucceedPaymentResult.allocation` is `null`), activation
+      `FinanceStore.activateMembershipForCharge` **inside the same DB transaction**
+      → subscription `ACTIVE` + `Student.accessScope=FULL`, `ChargeRecord.subscriptionId`.
+      Migration `20261212130000_charge_membership_commercial_unit` extends
+      `charges_commercial_unit_check` so membership Charges (subscription + period)
+      are valid commercial units.
+      + `listCharges({subscriptionId})`, routes `GET /students/me/membership`,
+      `POST /students/me/membership/checkout`,
+      `POST /students/me/membership/charges/:chargeId/pay` (allowlisted for
+      `MEMBERSHIP_ONLY`; the generic `/students/me/finance/**` pay stays blocked),
+      `/dashboard/membership` student panel (Contratar / Reactivar / Continuar pago),
+      domain helper `lapseSubscriptionToMembershipOnly` (no cron yet), tests
+      (domain, HTTP, Prisma integration file — **needs a DB run in CI/QA**).
+      **Pending to close:** QA validation with real Stripe test checkout + webhook
+      (`?paid=1` return), run `membership-checkout.integration.test.ts` against
+      Postgres, and the items below.
+      - [~] **MEM-05b** Automatic lapse (period end / `PAST_DUE` → `EXPIRED` +
+            `MEMBERSHIP_ONLY`). **Done (2026-12-12):** domain
+            `lapseExpiredMemberships(ports, now)` (reuses
+            `lapseSubscriptionToMembershipOnly`; idempotent, re-checks the period
+            right before lapsing, per-row atomic in Prisma),
+            `listSubscriptionsDueForLapse(now)` in the store (in-memory + Prisma),
+            `POST /membership/subscriptions/lapse-expired` (SUPER_ADMIN + DIRECTOR,
+            manual/ops trigger), domain + HTTP tests (+ Prisma integration case,
+            **needs a DB run in CI/QA**). **Scheduler done in code (2026-12-14):**
+            optional `MEMBERSHIP_LAPSE_CRON_SECRET` (>= 32 chars) + header
+            `x-cron-secret` (timing-safe; scoped to this one route; unset secret →
+            403) and `.github/workflows/membership-lapse.yml` (daily `15 6 * * *`
+            UTC + `workflow_dispatch`; skips if secrets are missing). **Pending
+            ops:** configure `MEMBERSHIP_LAPSE_API_URL` +
+            `MEMBERSHIP_LAPSE_CRON_SECRET` (GitHub secrets) and the same
+            `MEMBERSHIP_LAPSE_CRON_SECRET` on the API for QA and Prod separately
+            (scheduled workflows only run from the default branch). **Still
+            pending:** `PAST_DUE` transition + renewal charges (auto-renewal),
+            notification to the student on lapse.
+      - [~] **MEM-05c** Refund of a membership Payment. **Done (2026-12-12):**
+            `confirmTotalRefund` branches on `charge.subscriptionId`: Refund +
+            Payment → `REFUNDED` with **no** RevenueAllocation (`originalAllocation` /
+            `reversalAllocation` are `null`); in the same transaction
+            `FinanceStore.revokeMembershipForCharge` (→ domain
+            `revokeSubscriptionOnPaymentRefunded`) sets the subscription to
+            `CANCELLED` and `Student.accessScope=MEMBERSHIP_ONLY`; a failure rolls
+            the refund back. Terminal (`CANCELLED`/`EXPIRED`) subscriptions are left
+            untouched so an old refund never downgrades a re-subscribed student.
+            Class/enrollment refunds unchanged (still require ORIGINAL + create
+            REVERSAL). Domain tests + Prisma integration case (**needs a DB run in
+            CI/QA**). **Pending:** enforce the 7-day refund policy (QUARTER/YEAR) —
+            deliberately NOT enforced in the MVP (staff decide), no UI refund
+            button for students; PSP-side refund call (the refund only records the
+            ledger, as for class payments); notify the student.
+      - [x] **MEM-05d** Manual transfer receipts for membership while
+            `MEMBERSHIP_ONLY`. **Done (2026-12-14):** membership-only mirror of the
+            student finance submissions under the allowlisted
+            `/students/me/membership/submissions*` (list/create/receipt upload ·
+            complete · download); only OWNED membership Charges (`subscriptionId`),
+            anything else → 404. Reuses `createPaymentSubmission`, receipt storage
+            and the staff notification. Creating/attaching never grants access:
+            staff approve via the existing `POST /finance/submissions/:id/approve`
+            → MANUAL Payment → `succeedPayment` → same activation as PSP pay. Web:
+            `MembershipReceiptPanel` on `/dashboard/membership` next to the PSP CTA.
+            HTTP + access-scope + web helper tests. **Pending:** no student-facing
+            receipt download link in the UI; no email to the student on
+            approve/reject beyond the existing payment-succeeded notice.
+      - [x] Admin Finance DTOs expose `subscriptionId` on shared `chargeSchema` /
+            `serializeCharge` (nullable FK; null for class/enrollment charges).
+- [x] **S11-MEM-06** Plan/price change history & frozen contracts — **P2**.
+      **Done (2026-12-14):** append-only `MembershipPlanRevision`
+      (`membership_plan_revisions`, migration `20261214120000`; DB trigger blocks
+      UPDATE/DELETE; backfills one initial row per existing plan). The store appends
+      the NEW snapshot (name, billingPeriod, amount, currency, monthly equivalent,
+      savings, highlights + `changedByUserId`) in the same transaction on plan create
+      and on material price/copy updates only (flag/order/activation edits and no-ops
+      are not logged). `GET /membership/plans/:id/history` (SUPER_ADMIN + DIRECTOR,
+      newest first, minor-unit strings); no write route for history. Frozen
+      `MembershipSubscription.frozen*` are never rewritten (tested in service, HTTP and
+      integration suites). Web: «Historial de precios» table (fecha, precio, modificado
+      por) in the admin panel with loading/empty/error. **Not built (by design):**
+      PlanPrice as a second live price table, auto-renewal, pause self-service.
+      **Pending:** history is not shown to ADMINISTRATIVE (read stays
+      SUPER_ADMIN/DIRECTOR); no optional `reason/note` column; list endpoint is not
+      paginated (small per-plan volume).
+
+### Acceptance
+- [x] Stage 11 recorded in `TODO.md` with ordered tickets; first = S11-MEM-01.
+- [x] Planned routes in `ROUTE-MAP.md`.
+- [x] Architecture decision #59 (Plan / Subscription / Payment / Access).
+- [x] Audit snapshot extended; schema decision #65.
+- [x] S11-MEM-01 closed — implementation may start at S11-MEM-02.
+- [ ] Do not mix with Stage 10 leftovers or multi-director scopes (#56).
+
+### Dependencies
+- Stage 1 auth/session; Stage 6 Finance (Charge/Payment providers) for checkout.
+- Existing Nivel Plata UI components (reuse visual language; replace hardcoded
+  data source).
+- Flip of `accessScope` on payment success is implemented in S11-MEM-05 (#66);
+  the automatic lapse is available as an ops endpoint (MEM-05b) with a
+  GitHub Action scheduler that still needs its secrets configured per env. Guard + manual PATCH exist
+  since MEM-04.
+
+## Organizational scopes (multi-director tracks) — PLANNED (docs only)
+
+### Objective
+Support one General Director plus track directors who operate teachers/students
+(and groups/classes) inside a language-native scope, without splitting the
+academy, database, Finance, or auth. Design locked in `docs/DECISIONS.md` #56.
+**Do not start implementation until this slice is explicitly prioritized.**
+
+### Deliverables (when prioritized)
+- Scope model (track/ámbito) with membership on teachers, students, groups, and
+  class sessions; no cross-scope assignments.
+- General Director vs track-director visibility; backend scope checks on every
+  relevant endpoint (not UI-only).
+- Scope reassignment: General Director / SuperAdmin only.
+- Finance for track directors: status-only DTOs (paid / unsettled, etc.) with
+  **no amounts**; no ledger mutations; escalate inconsistencies to General
+  Director (process first; optional in-app later).
+- UI list/create/assign flows scoped; ROUTE-MAP statuses updated when shipped.
+- Authorization / IDOR tests per scope.
+
+### TODOs
+- [ ] Persist scopes + FKs / backfill strategy for existing rows (#56).
+- [ ] Director↔scope membership (General = all scopes).
+- [ ] Domain rules: reject cross-scope teacher↔student assignment and related ops.
+- [ ] HTTP: enforce scope on teachers, students, assignments, groups, classes
+      (list + get + mutate).
+- [ ] HTTP/UI: Finance status-only projection for track directors; block
+      amount fields and finance write APIs.
+- [ ] HTTP: scope reassignment endpoints gated to General Director / SuperAdmin.
+- [ ] UI: track selectors, scoped directories, finance status panel copy.
+- [ ] Tests: IDOR matrix across two tracks + General Director.
+- [ ] Optional later: in-app “report inconsistency” flag/inbox for Sara.
+- [ ] Update `ROUTE-MAP.md` route statuses from `[ ]` → `[x]` when validated.
+
+### Acceptance criteria (documentation phase — current)
+- [x] Product rules recorded in `docs/DECISIONS.md` #56.
+- [x] This TODO section + planned routes in `ROUTE-MAP.md`.
+- [ ] No production behavior change until implementation slice ships.
+
+### Dependencies
+- Existing Stage 1 bypass (#18) must be narrowed for track directors without
+  breaking General Director / SuperAdmin.
+- Single Finance model (#41 / #44) remains; only visibility is scoped/redacted.
+- Effort band (orientative, 1 familiar dev): ~3–4 weeks for MVP of this slice
+  (process-based escalation; no inconsistency inbox).
+
+### Explicitly out of this slice
+- Multi-academy / multi-tenant DB or auth.
+- Per-track Finance ledgers or academy split settings.
+- Track directors managing settlements, refunds, or seeing money amounts.
+
+## Product backlog — Ampliaciones, Mejoras y Diseño — PLANNED (docs only)
+
+Documentado 2026-12-14. **Solo backlog:** no implementar hasta priorización explícita.
+Tickets nuevos usan prefijos `AMP-` / `MEJ-` / `UI-` (ampliaciones / mejoras / estilos).
+Las prioridades y el orden de implementación son **propuestas** (modificables);
+no son dependencias técnicas obligatorias salvo las relaciones listadas abajo.
+
+### Clasificación
+
+| Categoría | Tickets |
+| --- | --- |
+| Ampliaciones | AMP-01 … AMP-05 |
+| Mejoras | MEJ-01, MEJ-02, MEJ-03a, MEJ-03b |
+| Fixes | *(ninguno en esta tanda)* |
+| Estilos y diseño | UI-01 |
+
+### Prioridades propuestas (orientativas)
+
+**Alta:** *(AMP-01, AMP-02, AMP-04, AMP-05, MEJ-01, MEJ-03a done)*  
+**Media:** AMP-03, MEJ-02, UI-01  
+**Diferido (post director general / subdirectores):** MEJ-03b
+
+### Orden sugerido de implementación (propuesta, no gate)
+
+1. **AMP-04** — Completar ABM de administrativos. **DONE (2026-12-14)**
+2. **AMP-02 + MEJ-01** — Relación profesor↔niveles y filtros de asignación. **DONE (2026-12-14)**
+3. **AMP-01** — Profesores auxiliares en cursos grupales. **DONE (2026-12-14)**
+4. **AMP-05** — Selector de profesores (panel estudiante). **DONE (2026-12-14)**
+5. **MEJ-03a** — Modal experiencia pública + locale preferido (1A). **DONE (2026-12-14)**
+6. **AMP-03 + MEJ-02 + UI-01** — Contenidos `.online`, accesos públicos y revisión visual. *(siguiente)*
+
+### Dependencias documentadas
+
+- **AMP-02 ↔ MEJ-01:** tratar en conjunto (niveles multi-select alimentan filtros
+  de asignación compatibles).
+- **AMP-05:** antes de implementar, auditar membresías (Stage 11), reservas/clases
+  (Stage 4), cursos/grupos (Stage 3) y catálogo de profesores (Stage 2).
+- **AMP-01:** revisar asignación actual Group→Teacher (1 principal) y el impacto
+  en el revenue split vigente (#41: `academyPercentage` 40–90; teacher = 100 − academy).
+  No asumir un split fijo 85/15 si la config de academia difiere.
+- **AMP-03:** inventariar primero cada enlace `.online` y su contenido; no asumir
+  la misma estrategia de integración para todos.
+
+### Solapes / no duplicar
+
+- **AMP-04** vs Stage 1 / auditoría **[PERM][P2] #55:** create + list/detail/PATCH
+  y ficha HR ya figuran como hechos. AMP-04 cubre el **hueco restante** (baja /
+  activo-inactivo / completar modificación si la UI aún no lo refleja) — verificar
+  estado real antes de reabrir CRUD completo.
+- **AMP-02** vs Stage 2 «Level field» (CEFR único en Teacher): AMP-02 **reemplaza**
+  el dropdown de un solo nivel por relación **1 profesor → N niveles** (checkboxes).
+- **AMP-01** vs Stage 3 Group→Teacher (un teacher actual): AMP-01 añade **auxiliares**
+  sin eliminar el principal; historial de assignment sigue deferred.
+- **AMP-05** vs Future backlog «Public teacher marketplace»: AMP-05 es **privado**
+  (solo estudiantes autenticados, bajo membresía); el marketplace público sigue
+  fuera de MVP y no se fusiona con este ticket.
+- **UI-01** vs Stage 9 SEO/a11y audits y tokens provisionales (Stage 0): UI-01 es
+  revisión de producto/diseño con la directora; no sustituye auditorías técnicas.
+
+---
+
+### Ampliaciones
+
+- [x] **AMP-01** — Profesores auxiliares en cursos grupales — **P alta**. **DONE (2026-12-14)**
+  - Join `group_auxiliary_teachers`; principal = `Group.teacherId` (#69).
+  - API `GET|POST /groups/:id/auxiliaries`, `DELETE .../:teacherId`; max 5.
+  - Ownership operativo (clases/asistencia/notas/materiales/hub) = principal OR
+    auxiliar; finance freeze sigue solo en principal.
+  - UI en `/dashboard/groups/[id]`.
+  - **Diferido:** prorrateo del teacher share entre auxiliares.
+
+- [x] **AMP-02** — Relación profesor ↔ niveles (multi-select) — **P alta**. **DONE (2026-12-14)**
+  - DTO `levels[]` (CEFR); join `teacher_cefr_levels`; migración backfill desde
+    `teachers.level` y drop de columna singular (#68).
+  - UI create/edit: checkboxes CEFR; listado muestra niveles unidos.
+  - OpenAPI-friendly Zod (sin `.transform`); orden/dedupe en stores.
+
+- [ ] **AMP-03** — Integración de contenido `.online` — **P media**.
+  - Inventariar enlaces que hoy apuntan a páginas externas `.online`.
+  - Por cada enlace: qué contenido ofrece y cómo integrarlo en Academia (página
+    propia, embed, CMS, redirect interno, etc.).
+  - No asumir implementación uniforme; preservar navegación/UX.
+  - Depende de: inventario previo; solapa parcialmente con oferta pública
+    Spanish2Go / Blabla2Go ya migrados — no rehacer lo ya integrado.
+  - Relacionado: orden sugerido paso 5; MEJ-02 / UI-01.
+
+- [x] **AMP-04** — Completar ABM de administrativos — **P alta**. **DONE (2026-12-14)**
+  - Alta/list/detail/PATCH + HR salario ya existían (#55).
+  - Soft-deactivate: `DELETE /administratives/:id` (`users.update`; catálogo sin
+    `users.delete`) → `isActive=false` en profile + User; idempotente.
+  - Hard delete: `DELETE /administratives/:id/permanent` solo si ya inactivo
+    (204); 409 si activo o FKs bloquean.
+  - UI detalle: Desactivar (confirm) + Reactivar; si inactivo, **Borrar perfil**
+    (modal «¿Estás seguro…?»).
+  - OpenAPI registry paths; HTTP tests authz + login bloqueado tras baja + purge.
+  - Relacionado: Stage 1 `/dashboard/administratives`.
+
+- [x] **AMP-05** — Selector de profesores para estudiantes (panel privado) — **P alta**. **DONE (2026-12-14)**
+  - UI bajo membresía en `/dashboard/membership` (`StudentTeacherPicker`).
+  - API: `GET /students/me/teachers`, `GET|POST /students/me/teacher` (#70).
+  - Solo STUDENT + FULL; MEMBERSHIP_ONLY ve copy de reactivación.
+  - Catálogo: nombre, `levels`, availability (sin foto/bio aún); MEJ-01.
+  - **Diferido:** fotos, tipos de clase en Teacher, modal Preply/reservas.
+  - Distinto del Future backlog «Public teacher marketplace».
+
+---
+
+### Mejoras
+
+- [x] **MEJ-01** — Filtros de asignación estudiante↔profesor por niveles — **P alta**. **DONE (2026-12-14)**
+  - API: `assignTeacherToStudent` exige
+    `teacherLevelsIncludeStudent(teacher.levels, student.level)`.
+  - UI `/dashboard/assignments`: selector de profesores filtrado por nivel del
+    estudiante; mensaje vacío si no hay compatibles.
+
+- [ ] **MEJ-02** — Accesos diferenciados en la interfaz pública — **P media**.
+  - Dos CTAs públicos: «¿Eres estudiante?» y «¿Eres profe?».
+  - Cada uno dirige al flujo de acceso/autenticación adecuado al perfil.
+  - Revisar rutas y mecanismos de auth existentes (`/login`, recuperación,
+    hubs por rol) antes de implementar; no inventar un segundo login stack.
+  - Distinto de MEJ-03a (preferencia de experiencia/navegación, no auth).
+  - Relacionado: Stage 10 AUTH; orden sugerido paso 6.
+
+- [x] **MEJ-03a** — Experiencia pública estudiante/profesor + locale UI (1A) — **P alta**. **DONE (2026-12-14)**
+  - Modal one-shot en `/` (banderas ES/EN/ZH/FR/IT/DE/PT/AR + dos CTAs;
+    default ES).
+  - Persistencia `localStorage` (`spanish2go-public-experience`); no reaparece
+    salvo borrar historial/caché/storage. Preferencia ≠ rol/auth.
+  - Modal traducido por locale; landing body sigue en español.
+  - `HomeHeroPanel`: copy ES por audiencia (espacio docente vs aprendizaje).
+  - Stub `PublicContentScope` / `isAudienceVisible` para etapas futuras;
+    **no** ocultar secciones aún (#71).
+  - Relacionado: MEJ-03b; MEJ-02.
+
+- [ ] **MEJ-03b** — i18n real de la landing pública Spanish2Go (1C) — **diferido**.
+  - Traducir contenidos/secciones públicas a EN/ZH/FR/IT/DE/PT/AR usando el
+    locale preferido de MEJ-03a.
+  - Gate de producto: después de director general / subdirectores
+    (organizational scopes).
+  - Relacionado: #71; no reabrir rutas legacy EN (#47).
+
+---
+
+### Fixes
+
+*(Ningún fix nuevo en esta actualización documental.)*
+
+---
+
+### Estilos y diseño
+
+- [ ] **UI-01** — Revisión visual general con la directora — **P media**.
+  - Sesión de revisión de diseño (no cambios visuales presupuestos).
+  - Alcance: imágenes en secciones, estilos generales, consistencia entre
+    secciones, componentes a ajustar; **registrar observaciones** de la
+    directora como input para tickets UI posteriores.
+  - No sustituye auditorías SEO/a11y de Stage 9 ni el lockup de marca actual.
+  - Relacionado: orden sugerido paso 5; AMP-03 / MEJ-02.
+
+### Acceptance (fase documental — actual)
+- [x] Tickets AMP-01…05, MEJ-01…02, UI-01 incorporados con IDs únicos.
+- [x] MEJ-03a/MEJ-03b documentados (#71); MEJ-03a implementado (modal + hero).
+- [x] Clasificación, prioridades propuestas, dependencias y orden sugerido
+      documentados.
+- [x] Solapes con Stage 1–3 / #55 / marketplace público explicitados (sin
+      borrar historial previo).
+- [x] AMP-04 implementado (soft-deactivate + UI); resto del backlog pendiente
+      de priorización/definición.
+
 ## Future backlog
 
 These must remain visible in the roadmap but are not MVP:
@@ -701,9 +1240,11 @@ These must remain visible in the roadmap but are not MVP:
 - [ ] Gamification.
 - [ ] Chat.
 - [ ] Mobile app.
-- [ ] Public teacher marketplace.
+- [ ] Public teacher marketplace *(distinto de AMP-05: selector privado en panel estudiante)*.
 - [ ] Automated payouts.
 - [ ] Advanced CRM.
 - [ ] Advanced certification.
 - [x] Automated Zoom meeting provisioning (API lifecycle + `/zoom/status` + UI selector + Calendar sync).
 - [ ] Advanced analytics.
+- [ ] Organizational scopes / multi-director tracks (see dedicated section + #56).
+- [ ] Product backlog AMP / MEJ / UI (see dedicated section — AMP-01…05, MEJ-01…02, UI-01).

@@ -70,7 +70,12 @@ export function createAttendanceStore(database: DbClient): AttendanceStore {
           id: true,
           groupId: true,
           isActive: true,
-          group: { select: { teacherId: true } },
+          group: {
+            select: {
+              teacherId: true,
+              auxiliaryTeachers: { select: { teacherId: true } },
+            },
+          },
         },
       });
       if (!row) return null;
@@ -79,6 +84,9 @@ export function createAttendanceStore(database: DbClient): AttendanceStore {
         groupId: row.groupId,
         isActive: row.isActive,
         teacherId: row.group.teacherId,
+        auxiliaryTeacherIds: row.group.auxiliaryTeachers.map(
+          (entry) => entry.teacherId,
+        ),
       };
     },
 
@@ -178,7 +186,16 @@ export function createAttendanceStore(database: DbClient): AttendanceStore {
       const rows = await database.attendance.findMany({
         where: {
           classSession: {
-            group: { teacherId: input.teacherId },
+            group: {
+              OR: [
+                { teacherId: input.teacherId },
+                {
+                  auxiliaryTeachers: {
+                    some: { teacherId: input.teacherId },
+                  },
+                },
+              ],
+            },
             startAt: {
               gte: input.rangeStart,
               lt: input.rangeEndExclusive,

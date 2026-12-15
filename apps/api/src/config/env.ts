@@ -245,6 +245,19 @@ export const envSchema = z.object({
   STRIPE_SECRET_KEY: z.string().default(''),
   STRIPE_WEBHOOK_SECRET: z.string().default(''),
 
+  /**
+   * Optional scheduler secret for `POST /membership/subscriptions/lapse-expired`
+   * (MEM-05b, header `x-cron-secret`). Unset/empty disables the cron path.
+   * When set it must be at least 32 characters. Never logged.
+   */
+  MEMBERSHIP_LAPSE_CRON_SECRET: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z
+      .string()
+      .min(32, 'MEMBERSHIP_LAPSE_CRON_SECRET must be at least 32 characters long')
+      .optional(),
+  ),
+
   /** Optional Sentry DSN; empty disables. */
   SENTRY_DSN: z.string().default(''),
 });
@@ -364,6 +377,16 @@ export function evaluateConfiguration(env: Env): string[] {
   ) {
     issues.push(
       'NOTIFICATIONS_ENABLED requires RESEND_API_KEY and RESEND_FROM_EMAIL',
+    );
+  }
+
+  if (
+    env.NOTIFICATIONS_ENABLED &&
+    env.NODE_ENV === 'production' &&
+    env.APP_PUBLIC_URL.trim().length === 0
+  ) {
+    issues.push(
+      'NOTIFICATIONS_ENABLED requires APP_PUBLIC_URL for email deep links',
     );
   }
 

@@ -51,7 +51,18 @@ function ownershipWhere(
 ): Record<string, unknown> {
   if (!scope || scope.mode === 'all') return {};
   if (scope.mode === 'teacher') {
-    return { group: { teacherId: scope.teacherId } };
+    return {
+      group: {
+        OR: [
+          { teacherId: scope.teacherId },
+          {
+            auxiliaryTeachers: {
+              some: { teacherId: scope.teacherId },
+            },
+          },
+        ],
+      },
+    };
   }
   return {
     group: {
@@ -176,6 +187,7 @@ function createOps(database: DbClient): Omit<
           scheduleOption: {
             select: { isActive: true, day: true, startTime: true },
           },
+          auxiliaryTeachers: { select: { teacherId: true } },
         },
       });
       if (!row) return null;
@@ -195,6 +207,9 @@ function createOps(database: DbClient): Omit<
         id: row.id,
         isActive: row.isActive,
         teacherId: row.teacherId,
+        auxiliaryTeacherIds: row.auxiliaryTeachers.map(
+          (entry) => entry.teacherId,
+        ),
         scheduleOptionId: row.scheduleOptionId,
         serviceType: row.course.serviceType as CourseServiceType,
         courseIsActive: row.course.isActive,
@@ -215,7 +230,16 @@ function createOps(database: DbClient): Omit<
           ...(input.excludeSessionId
             ? { id: { not: input.excludeSessionId } }
             : {}),
-          group: { teacherId: input.teacherId },
+          group: {
+            OR: [
+              { teacherId: input.teacherId },
+              {
+                auxiliaryTeachers: {
+                  some: { teacherId: input.teacherId },
+                },
+              },
+            ],
+          },
         },
         orderBy: [{ startAt: 'asc' }],
       });

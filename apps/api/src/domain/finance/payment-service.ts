@@ -1,6 +1,8 @@
 import type { PaymentProvider } from '@academia/shared';
 import {
+  isFrozenAcademyPercentage,
   isValidProviderCurrencyPair,
+  resolveEffectiveAcademyPercentage,
   splitAmountMinor,
 } from '@academia/shared';
 import {
@@ -21,7 +23,29 @@ import { assertPaymentTransition } from './payment-transitions.js';
 export interface SucceedPaymentResult {
   payment: PaymentRecord;
   charge: ChargeRecord;
-  allocation: RevenueAllocationRecord;
+  /**
+   * ORIGINAL teacher/academy allocation. `null` for membership Charges
+   * (`charge.subscriptionId` set): academy-retained, no teacher (#65).
+   */
+  allocation: RevenueAllocationRecord | null;
+}
+
+type AfterPaymentSucceeded = (
+  result: SucceedPaymentResult,
+) => void | Promise<void>;
+
+const afterPaymentSucceededHandlers: AfterPaymentSucceeded[] = [];
+
+/** Soft side-effects (e.g. student email). Failures must not roll back ledger. */
+export function registerAfterPaymentSucceeded(
+  handler: AfterPaymentSucceeded,
+): void {
+  afterPaymentSucceededHandlers.push(handler);
+}
+
+/** Test helper — clears process-local succeed hooks. */
+export function clearAfterPaymentSucceededHandlers(): void {
+  afterPaymentSucceededHandlers.length = 0;
 }
 
 export async function createPayment(
@@ -142,12 +166,16 @@ export async function markPaymentCancelled(
 /**
  * Atomic: Payment → SUCCEEDED + Charge → PAID + ORIGINAL RevenueAllocation.
  * Percentage and teacherId are resolved server-side — never trusted from caller.
+ *
+ * Membership Charges (`subscriptionId` set) skip teacher resolution and the
+ * RevenueAllocation; instead the subscription is activated and
+ * `Student.accessScope` becomes FULL in the same transaction (#65/#66).
  */
 export async function succeedPayment(
   store: FinanceStore,
   paymentId: string,
 ): Promise<SucceedPaymentResult> {
-  return store.runInTransaction(async (tx) => {
+  const result = await store.runInTransaction(async (tx) => {
     const payment = await tx.findPaymentById(paymentId);
     if (!payment) throw new FinanceNotFoundError('Payment not found.');
 
@@ -204,6 +232,20 @@ export async function succeedPayment(
       );
     }
 
+    if (charge.subscriptionId) {
+      const membershipPayment = await tx.updatePaymentStatus(
+        payment.id,
+        'SUCCEEDED',
+      );
+      const membershipCharge = await tx.updateChargeStatus(charge.id, 'PAID');
+      await tx.activateMembershipForCharge(membershipCharge);
+      return {
+        payment: membershipPayment,
+        charge: membershipCharge,
+        allocation: null,
+      };
+    }
+
     const settings = await requireFinanceSettings(tx);
     const teacherId = await tx.resolveTeacherIdForCharge(charge);
     if (!teacherId) {
@@ -212,10 +254,22 @@ export async function succeedPayment(
       );
     }
 
-    const split = splitAmountMinor(
-      payment.amountMinor,
-      settings.academyPercentage,
-    );
+    const rawOverride =
+      await tx.findTeacherAcademyPercentageOverride(teacherId);
+    if (
+      rawOverride !== null &&
+      !isFrozenAcademyPercentage(rawOverride)
+    ) {
+      throw new FinanceValidationError(
+        `Teacher academyPercentageOverride is invalid (${rawOverride}).`,
+      );
+    }
+    const academyPercentage = resolveEffectiveAcademyPercentage({
+      override: rawOverride,
+      global: settings.academyPercentage,
+    });
+
+    const split = splitAmountMinor(payment.amountMinor, academyPercentage);
 
     const updatedPayment = await tx.updatePaymentStatus(payment.id, 'SUCCEEDED');
     const updatedCharge = await tx.updateChargeStatus(charge.id, 'PAID');
@@ -234,18 +288,28 @@ export async function succeedPayment(
       kind: 'ORIGINAL',
       amountMinor: payment.amountMinor,
       currency: payment.currency,
-      academyPercentage: settings.academyPercentage,
+      academyPercentage,
       academyAmountMinor: split.academyAmountMinor,
       teacherAmountMinor: split.teacherAmountMinor,
       refundId: null,
     });
 
-    return {
+    const withAllocation: SucceedPaymentResult = {
       payment: updatedPayment,
       charge: updatedCharge,
       allocation,
     };
+    return withAllocation;
   });
+
+  for (const handler of afterPaymentSucceededHandlers) {
+    try {
+      await handler(result);
+    } catch {
+      // Notification / side-effect failures must not undo SUCCEEDED.
+    }
+  }
+  return result;
 }
 
 /** Re-export for callers that only need the transition guard. */

@@ -130,7 +130,7 @@ describe('finance integration', () => {
           create: {
             firstName: 'Teach',
             lastName: 'A',
-            level: 'C1',
+            cefrLevels: { create: [{ level: 'C1' }] },
             availability: 'AVAILABLE',
             isActive: true,
           },
@@ -149,7 +149,7 @@ describe('finance integration', () => {
           create: {
             firstName: 'Teach',
             lastName: 'B',
-            level: 'C1',
+            cefrLevels: { create: [{ level: 'C1' }] },
             availability: 'AVAILABLE',
             isActive: true,
           },
@@ -255,13 +255,13 @@ describe('finance integration', () => {
     });
 
     const succeeded = await succeedPayment(store, payment.id);
-    expect(succeeded.allocation.academyAmountMinor).toBe(4000n);
-    expect(succeeded.allocation.teacherAmountMinor).toBe(6001n);
+    expect(succeeded.allocation!.academyAmountMinor).toBe(4000n);
+    expect(succeeded.allocation!.teacherAmountMinor).toBe(6001n);
     expect(
-      succeeded.allocation.academyAmountMinor +
-        succeeded.allocation.teacherAmountMinor,
+      succeeded.allocation!.academyAmountMinor +
+        succeeded.allocation!.teacherAmountMinor,
     ).toBe(10001n);
-    expect(succeeded.allocation.teacherId).toBe(seeded.teacherAId);
+    expect(succeeded.allocation!.teacherId).toBe(seeded.teacherAId);
 
     await updateFinanceSettings(store, {
       academyPercentage: 50,
@@ -285,8 +285,8 @@ describe('finance integration', () => {
       reason: 'test',
       createdByUserId: seeded.director.id,
     });
-    expect(refunded.reversalAllocation.amountMinor).toBe(-10001n);
-    expect(refunded.originalAllocation.amountMinor).toBe(10001n);
+    expect(refunded.reversalAllocation?.amountMinor).toBe(-10001n);
+    expect(refunded.originalAllocation?.amountMinor).toBe(10001n);
 
     const owed = await calculateTeacherOwed(store, {
       teacherId: seeded.teacherAId,
@@ -409,7 +409,7 @@ describe('finance integration', () => {
           create: {
             firstName: 'G',
             lastName: 'T',
-            level: 'C1',
+            cefrLevels: { create: [{ level: 'C1' }] },
             availability: 'AVAILABLE',
             isActive: true,
           },
@@ -537,7 +537,7 @@ describe('finance integration', () => {
           create: {
             firstName: 'T',
             lastName: 'G',
-            level: 'C1',
+            cefrLevels: { create: [{ level: 'C1' }] },
             availability: 'AVAILABLE',
             isActive: true,
           },

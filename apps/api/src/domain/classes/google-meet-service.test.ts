@@ -235,6 +235,40 @@ describe('createGoogleMeetService', () => {
     expect(createBody.description).toContain('https://zoom.us/j/123');
   });
 
+  it('createLinkEvent allows past starts (Zoom calendar retry)', async () => {
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ access_token: 'token' }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ id: 'evt_link_past' }),
+      });
+
+    const service = createGoogleMeetService({
+      credentials: {
+        clientId: 'id',
+        clientSecret: 'secret',
+        refreshToken: 'refresh',
+        calendarId: 'primary',
+      },
+      logger: { warn: vi.fn() } as unknown as import('pino').Logger,
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    });
+
+    await expect(
+      service.createLinkEvent({
+        summary: 'Clase Academia',
+        meetingUrl: 'https://zoom.us/j/999',
+        startAtIso: pastIso(2),
+        endAtIso: pastIso(1),
+        timeZone: 'America/Argentina/Buenos_Aires',
+      }),
+    ).resolves.toEqual({ eventId: 'evt_link_past' });
+  });
+
   it('deletes an existing Calendar event and treats 404 as success', async () => {
     const fetchImpl = vi
       .fn()

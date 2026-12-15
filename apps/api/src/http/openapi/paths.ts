@@ -122,6 +122,144 @@ export function buildOpenApiPaths(): Record<string, Record<string, Operation>> {
       },
     },
 
+    '/auth/password/forgot': {
+      post: {
+        tags: ['Auth'],
+        summary: 'Request password reset',
+        description:
+          'Public. Always returns the same 200 body (anti-enumeration). ' +
+          'If the account exists and is active, emails a single-use link (60m TTL). ' +
+          'Rate limited per IP (5 / 15m).',
+        operationId: 'forgotPassword',
+        requestBody: { required: true, ...jsonSchema('PasswordForgotRequest') },
+        responses: {
+          '200': {
+            description: 'Acknowledgement (always)',
+            ...jsonSchema('PasswordForgotResponse'),
+          },
+          '400': error('Invalid body'),
+          '429': error('Too many requests'),
+        },
+      },
+    },
+
+    '/auth/password/reset': {
+      post: {
+        tags: ['Auth'],
+        summary: 'Complete password reset',
+        description:
+          'Public. Consumes a single-use token from the email link. ' +
+          'Invalid/expired/used tokens → 400 with a generic message. ' +
+          'Rate limited per IP (10 / 15m).',
+        operationId: 'resetPassword',
+        requestBody: { required: true, ...jsonSchema('PasswordResetRequest') },
+        responses: {
+          '200': {
+            description: 'Password updated',
+            ...jsonSchema('PasswordResetResponse'),
+          },
+          '400': error('Invalid body or token'),
+          '429': error('Too many requests'),
+        },
+      },
+    },
+
+    '/auth/password/change': {
+      post: {
+        tags: ['Auth'],
+        summary: 'Change password while authenticated',
+        description:
+          'Requires a valid session cookie. Verifies the current password, ' +
+          'rotates the hash, and sends PASSWORD_CHANGED. The caller session ' +
+          'cookie remains valid (stateless JWT; no multi-device revocation yet). ' +
+          'Rate limited per IP (10 / 15m).',
+        operationId: 'changePassword',
+        security: session,
+        requestBody: { required: true, ...jsonSchema('PasswordChangeRequest') },
+        responses: {
+          '200': {
+            description: 'Password updated',
+            ...jsonSchema('PasswordChangeResponse'),
+          },
+          '400': error('Invalid body or current password'),
+          '401': error('Missing or invalid session'),
+          '429': error('Too many requests'),
+        },
+      },
+    },
+
+    '/auth/me/timezone': {
+      patch: {
+        tags: ['Auth'],
+        summary: 'Update own timezone preference',
+        description:
+          'Authenticated. Sets an IANA timezone on the user, or null to clear ' +
+          'and fall back to ACADEMY_TIMEZONE. Returns the refreshed session ' +
+          'including academyTimezone.',
+        operationId: 'updateTimezone',
+        security: session,
+        requestBody: { required: true, ...jsonSchema('UpdateTimezoneRequest') },
+        responses: {
+          '200': {
+            description: 'Timezone updated',
+            ...jsonSchema('SessionResponse'),
+          },
+          '400': error('Invalid timezone'),
+          '401': error('Missing or invalid session'),
+        },
+      },
+    },
+
+    '/auth/invitations/accept': {
+      post: {
+        tags: ['Auth'],
+        summary: 'Accept account activation invite',
+        description:
+          'Public. Consumes a single-use invitation token, sets the password, ' +
+          'and activates the user. Invalid/expired/used → generic 400. ' +
+          'Rate limited per IP (10 / 15m).',
+        operationId: 'acceptAccountInvitation',
+        requestBody: {
+          required: true,
+          ...jsonSchema('AccountInvitationAcceptRequest'),
+        },
+        responses: {
+          '200': {
+            description: 'Account activated',
+            ...jsonSchema('AccountInvitationAcceptResponse'),
+          },
+          '400': error('Invalid body or token'),
+          '429': error('Too many requests'),
+        },
+      },
+    },
+
+    '/auth/invitations/resend': {
+      post: {
+        tags: ['Auth'],
+        summary: 'Resend account activation invite',
+        description:
+          'Authenticated. Requires students.create, teachers.create, or users.create. ' +
+          'Only pending (inactive) STUDENT/TEACHER accounts.',
+        operationId: 'resendAccountInvitation',
+        security: session,
+        requestBody: {
+          required: true,
+          ...jsonSchema('AccountInvitationResendRequest'),
+        },
+        responses: {
+          '200': {
+            description: 'Invite resent',
+            ...jsonSchema('AccountInvitationResendResponse'),
+          },
+          '400': error('Invalid body or already active'),
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('User not found'),
+        },
+      },
+    },
+
     '/users/directors': {
       post: {
         tags: ['Users'],
@@ -154,12 +292,116 @@ export function buildOpenApiPaths(): Record<string, Record<string, Operation>> {
           ...jsonSchema('ProvisionAdministrativeRequest'),
         },
         responses: {
-          '201': { description: 'Created', ...jsonSchema('SessionResponse') },
-          '200': { description: 'Already existed', ...jsonSchema('SessionResponse') },
+          '201': {
+            description: 'Created',
+            ...jsonSchema('AdministrativeResponse'),
+          },
+          '200': {
+            description: 'Already existed',
+            ...jsonSchema('AdministrativeResponse'),
+          },
           '400': error('Invalid body'),
           '401': error('Unauthenticated'),
           '403': error('Forbidden'),
           '409': error('Email already used by another role'),
+        },
+      },
+    },
+
+    '/administratives': {
+      get: {
+        tags: ['Users'],
+        summary: 'List administratives',
+        description: '`requirePermission(users, read)`. SUPER_ADMIN/DIRECTOR bypass.',
+        operationId: 'listAdministratives',
+        security: session,
+        responses: {
+          '200': {
+            description: 'HR registry',
+            ...jsonSchema('AdministrativeListResponse'),
+          },
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+        },
+      },
+    },
+
+    '/administratives/{id}': {
+      get: {
+        tags: ['Users'],
+        summary: 'Get administrative',
+        description: '`requirePermission(users, read)`.',
+        operationId: 'getAdministrative',
+        security: session,
+        parameters: [idParam('id', 'Administrative profile id')],
+        responses: {
+          '200': {
+            description: 'Administrative',
+            ...jsonSchema('AdministrativeResponse'),
+          },
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Not found'),
+        },
+      },
+      patch: {
+        tags: ['Users'],
+        summary: 'Update administrative',
+        description:
+          '`requirePermission(users, update)`. Salary fields: SUPER_ADMIN/DIRECTOR only.',
+        operationId: 'updateAdministrative',
+        security: session,
+        parameters: [idParam('id', 'Administrative profile id')],
+        requestBody: {
+          required: true,
+          ...jsonSchema('UpdateAdministrativeRequest'),
+        },
+        responses: {
+          '200': {
+            description: 'Updated',
+            ...jsonSchema('AdministrativeResponse'),
+          },
+          '400': error('Invalid body'),
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Not found'),
+        },
+      },
+      delete: {
+        tags: ['Users'],
+        summary: 'Deactivate administrative',
+        description:
+          '`requirePermission(users, update)` (no `users.delete` in catalog). Soft delete (`isActive=false` on profile + User).',
+        operationId: 'deactivateAdministrative',
+        security: session,
+        parameters: [idParam('id', 'Administrative profile id')],
+        responses: {
+          '200': {
+            description: 'Deactivated',
+            ...jsonSchema('AdministrativeResponse'),
+          },
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Not found'),
+        },
+      },
+    },
+
+    '/administratives/{id}/permanent': {
+      delete: {
+        tags: ['Users'],
+        summary: 'Permanently delete administrative',
+        description:
+          '`requirePermission(users, update)`. Only when already inactive; removes profile + User. 409 if still active or FK-blocked.',
+        operationId: 'purgeAdministrative',
+        security: session,
+        parameters: [idParam('id', 'Administrative profile id')],
+        responses: {
+          '204': { description: 'Permanently deleted' },
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Not found'),
+          '409': error('Still active or linked records block delete'),
         },
       },
     },
@@ -311,6 +553,68 @@ export function buildOpenApiPaths(): Record<string, Record<string, Operation>> {
           '401': error('Unauthenticated'),
           '403': error('Forbidden'),
           '404': error('Student profile not found'),
+        },
+      },
+    },
+
+    '/students/me/teachers': {
+      get: {
+        tags: ['StudentHub'],
+        summary: 'Private teacher catalog for the student',
+        description:
+          'AMP-05. Session STUDENT + FULL accessScope. Active teachers that teach the student level and are not UNAVAILABLE. Sanitized DTO (no email/finance).',
+        operationId: 'listStudentMeTeachers',
+        security: session,
+        responses: {
+          '200': {
+            description: 'Catalog',
+            ...jsonSchema('StudentTeacherCatalogResponse'),
+          },
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden / academic access paused'),
+          '404': error('Student profile not found'),
+        },
+      },
+    },
+
+    '/students/me/teacher': {
+      get: {
+        tags: ['StudentHub'],
+        summary: 'Own teacher assignment',
+        description:
+          'AMP-05. Session STUDENT + FULL. Returns assignment + sanitized teacher card (null when unassigned).',
+        operationId: 'getStudentMeTeacher',
+        security: session,
+        responses: {
+          '200': {
+            description: 'Own assignment',
+            ...jsonSchema('StudentOwnTeacherResponse'),
+          },
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden / academic access paused'),
+          '404': error('Student profile not found'),
+        },
+      },
+      post: {
+        tags: ['StudentHub'],
+        summary: 'Select own teacher',
+        description:
+          'AMP-05. Session STUDENT + FULL. Self-assign/replace 1:1 teacher; MEJ-01 level compatibility; rejects UNAVAILABLE.',
+        operationId: 'assignStudentMeTeacher',
+        security: session,
+        requestBody: {
+          required: true,
+          ...jsonSchema('AssignTeacherRequest'),
+        },
+        responses: {
+          '200': {
+            description: 'Assigned',
+            ...jsonSchema('TeacherAssignmentResponse'),
+          },
+          '400': error('Incompatible / unavailable teacher'),
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden / academic access paused'),
+          '404': error('Not found'),
         },
       },
     },
@@ -547,6 +851,29 @@ export function buildOpenApiPaths(): Record<string, Record<string, Operation>> {
         parameters: [idParam('id', 'Student id')],
         responses: {
           '200': { description: 'Deactivated', ...jsonSchema('StudentResponse') },
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Not found'),
+        },
+      },
+    },
+
+    '/students/{id}/access-scope': {
+      patch: {
+        tags: ['Students'],
+        summary: 'Set student commercial access scope',
+        description:
+          'SUPER_ADMIN + DIRECTOR only (S11-MEM-04, #66). `MEMBERSHIP_ONLY` lets the student log in but blocks every academic route with 403 `ACADEMIC_ACCESS_PAUSED`; never touches `User.isActive`.',
+        operationId: 'updateStudentAccessScope',
+        security: session,
+        parameters: [idParam('id', 'Student id')],
+        requestBody: {
+          required: true,
+          ...jsonSchema('UpdateStudentAccessScopeRequest'),
+        },
+        responses: {
+          '200': { description: 'Updated', ...jsonSchema('StudentResponse') },
+          '400': error('Invalid body'),
           '401': error('Unauthenticated'),
           '403': error('Forbidden'),
           '404': error('Not found'),
@@ -883,6 +1210,70 @@ export function buildOpenApiPaths(): Record<string, Record<string, Operation>> {
         parameters: [idParam('id', 'Group id')],
         responses: {
           '200': { description: 'Cleared', ...jsonSchema('GroupTeacherResponse') },
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Not found'),
+        },
+      },
+    },
+
+    '/groups/{id}/auxiliaries': {
+      get: {
+        tags: ['Groups'],
+        summary: 'List auxiliary teachers',
+        description:
+          '`requirePermission(groups, read)`. AMP-01 — operational co-teachers; finance stays on principal.',
+        operationId: 'listGroupAuxiliaries',
+        security: session,
+        parameters: [idParam('id', 'Group id')],
+        responses: {
+          '200': {
+            description: 'Auxiliaries',
+            ...jsonSchema('GroupAuxiliaryTeacherListResponse'),
+          },
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Not found'),
+        },
+      },
+      post: {
+        tags: ['Groups'],
+        summary: 'Add auxiliary teacher',
+        description:
+          '`requirePermission(groups, update)`. Cannot equal principal; max 5 auxiliaries.',
+        operationId: 'addGroupAuxiliary',
+        security: session,
+        parameters: [idParam('id', 'Group id')],
+        requestBody: {
+          required: true,
+          ...jsonSchema('AssignGroupAuxiliaryTeacherRequest'),
+        },
+        responses: {
+          '201': {
+            description: 'Added',
+            ...jsonSchema('GroupAuxiliaryTeacherResponse'),
+          },
+          '400': error('Invalid body / duplicate / principal / cap'),
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Not found'),
+        },
+      },
+    },
+
+    '/groups/{id}/auxiliaries/{teacherId}': {
+      delete: {
+        tags: ['Groups'],
+        summary: 'Remove auxiliary teacher',
+        description: '`requirePermission(groups, update)`.',
+        operationId: 'removeGroupAuxiliary',
+        security: session,
+        parameters: [
+          idParam('id', 'Group id'),
+          idParam('teacherId', 'Teacher id'),
+        ],
+        responses: {
+          '204': { description: 'Removed' },
           '401': error('Unauthenticated'),
           '403': error('Forbidden'),
           '404': error('Not found'),
@@ -1775,7 +2166,10 @@ export function buildOpenApiPaths(): Record<string, Record<string, Operation>> {
         summary: 'Confirm total refund',
         description:
           '`requirePermission(finance, update)`. Total refund only (MVP). ' +
-          'Creates REVERSAL allocation with negative minors.',
+          'Class/enrollment Payments: creates REVERSAL allocation with negative minors. ' +
+          'Membership Payments (charge.subscriptionId): no allocation; the ' +
+          'subscription becomes CANCELLED and Student.accessScope MEMBERSHIP_ONLY ' +
+          'in the same transaction (MEM-05c).',
         operationId: 'createPaymentRefund',
         security: session,
         parameters: [idParam('id', 'Payment id')],
@@ -2898,6 +3292,409 @@ export function buildOpenApiPaths(): Record<string, Record<string, Operation>> {
           '401': error('Unauthenticated'),
           '403': error('Forbidden'),
           '404': error('Not found'),
+        },
+      },
+    },
+
+    '/membership/catalog': {
+      get: {
+        tags: ['Membership'],
+        summary: 'Active membership catalog',
+        description:
+          'Any authenticated role. Active plans only, sorted by `sortOrder`, ' +
+          'plus shared benefits. Prices are minor-unit strings (#65).',
+        operationId: 'getMembershipCatalog',
+        security: session,
+        responses: {
+          '200': {
+            description: 'Catalog',
+            ...jsonSchema('MembershipCatalogResponse'),
+          },
+          '401': error('Unauthenticated'),
+        },
+      },
+    },
+
+    '/students/me/membership': {
+      get: {
+        tags: ['Membership', 'StudentHub'],
+        summary: 'My membership state',
+        description:
+          'Session STUDENT only (incl. MEMBERSHIP_ONLY, allowlisted). Returns the server-derived `accessScope`, the current subscription (open one, or the last activated) and its OPEN charge. Teachers/staff → 403.',
+        operationId: 'getMyMembership',
+        security: session,
+        responses: {
+          '200': {
+            description: 'Membership state',
+            ...jsonSchema('StudentMembershipResponse'),
+          },
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Student profile not found'),
+        },
+      },
+    },
+
+    '/students/me/membership/checkout': {
+      post: {
+        tags: ['Membership', 'StudentHub'],
+        summary: 'Start membership checkout',
+        description:
+          'Session STUDENT only (incl. MEMBERSHIP_ONLY). Creates a PENDING_PAYMENT subscription with the plan price frozen plus an OPEN Charge (no teacher, no RevenueAllocation). Idempotent for the same plan while pending (200 with the same contract). Switching plan cancels the pending attempt unless a payment is in flight (409). Never grants access: only a SUCCEEDED Payment activates the subscription and sets `accessScope=FULL`.',
+        operationId: 'checkoutMyMembership',
+        security: session,
+        requestBody: {
+          required: true,
+          ...jsonSchema('MembershipCheckoutRequest'),
+        },
+        responses: {
+          '200': {
+            description: 'Existing pending contract returned (idempotent)',
+            ...jsonSchema('MembershipCheckoutResponse'),
+          },
+          '201': {
+            description: 'Subscription + OPEN charge created',
+            ...jsonSchema('MembershipCheckoutResponse'),
+          },
+          '400': error('Invalid body or inactive plan'),
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Plan or student not found'),
+          '409': error('Open subscription / payment in progress'),
+        },
+      },
+    },
+
+    '/students/me/membership/charges/{chargeId}/pay': {
+      post: {
+        tags: ['Membership', 'StudentHub'],
+        summary: 'Pay an owned membership charge',
+        description:
+          'Session STUDENT only (incl. MEMBERSHIP_ONLY). Same provider flow as `/students/me/finance/charges/{chargeId}/pay` but only accepts the caller\'s OPEN membership Charges (`subscriptionId` set); anything else is 404. Creates/returns a PENDING Payment; activation happens on provider confirmation.',
+        operationId: 'payMyMembershipCharge',
+        security: session,
+        parameters: [idParam('chargeId', 'Membership charge id')],
+        responses: {
+          '201': {
+            description: 'PENDING Payment (new or idempotent re-entry)',
+            ...jsonSchema('StudentFinanceCheckoutResponse'),
+          },
+          '400': error('Charge not OPEN or invalid chargeId'),
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Charge not found / not a membership charge'),
+          '409': error('Charge already has a succeeded Payment'),
+        },
+      },
+    },
+
+    '/students/me/membership/submissions': {
+      get: {
+        tags: ['Membership', 'StudentHub'],
+        summary: 'List my membership transfer receipts',
+        description:
+          'Session STUDENT only (incl. MEMBERSHIP_ONLY). Mirrors `/students/me/finance/submissions` but only returns submissions whose Charge is one of the caller\'s membership Charges (`subscriptionId` set). Optional `chargeId` filter.',
+        operationId: 'listMyMembershipSubmissions',
+        security: session,
+        parameters: [
+          {
+            name: 'chargeId',
+            in: 'query',
+            required: false,
+            schema: { type: 'string', format: 'uuid' },
+          },
+        ],
+        responses: {
+          '200': {
+            description: 'Own membership submissions',
+            ...jsonSchema('PaymentSubmissionListResponse'),
+          },
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Student profile not found / submissions unavailable'),
+        },
+      },
+      post: {
+        tags: ['Membership', 'StudentHub'],
+        summary: 'Report a membership transfer',
+        description:
+          'Session STUDENT only (incl. MEMBERSHIP_ONLY). Same body and rules as `POST /students/me/finance/submissions` but the Charge must be an owned membership Charge (otherwise 404). Never grants access: only staff approval (`POST /finance/submissions/{id}/approve` → MANUAL Payment → succeedPayment) activates the subscription.',
+        operationId: 'createMyMembershipSubmission',
+        security: session,
+        requestBody: {
+          required: true,
+          ...jsonSchema('CreatePaymentSubmissionRequest'),
+        },
+        responses: {
+          '201': {
+            description: 'Submission created (SUBMITTED, no receipt yet)',
+            ...jsonSchema('PaymentSubmissionResponse'),
+          },
+          '400': error('Invalid body, Charge not OPEN, amount/currency mismatch'),
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Charge not found / not a membership charge'),
+          '409': error('Charge already has an APPROVED submission'),
+        },
+      },
+    },
+
+    '/students/me/membership/submissions/{submissionId}/receipt/upload': {
+      post: {
+        tags: ['Membership', 'StudentHub'],
+        summary: 'Start membership receipt upload',
+        description:
+          'Session STUDENT only (incl. MEMBERSHIP_ONLY). Returns a short-lived presigned PUT URL (PDF/JPG/PNG/WebP, max 5 MB). Only own submissions on membership Charges; anything else is 404.',
+        operationId: 'startMyMembershipReceiptUpload',
+        security: session,
+        parameters: [idParam('submissionId', 'Membership submission id')],
+        requestBody: {
+          required: true,
+          ...jsonSchema('CreateReceiptUploadRequest'),
+        },
+        responses: {
+          '201': {
+            description: 'Presigned upload URL',
+            ...jsonSchema('ReceiptUploadResponse'),
+          },
+          '400': error('Invalid body / status / mime / size'),
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Submission not found / not a membership submission'),
+          '409': error('Submission already has a receipt'),
+        },
+      },
+    },
+
+    '/students/me/membership/submissions/{submissionId}/receipt/complete': {
+      post: {
+        tags: ['Membership', 'StudentHub'],
+        summary: 'Complete membership receipt upload',
+        description:
+          'Session STUDENT only (incl. MEMBERSHIP_ONLY). Verifies the stored object (size + magic bytes) for an own membership submission.',
+        operationId: 'completeMyMembershipReceiptUpload',
+        security: session,
+        parameters: [idParam('submissionId', 'Membership submission id')],
+        responses: {
+          '200': {
+            description: 'Submission with receipt attached',
+            ...jsonSchema('PaymentSubmissionResponse'),
+          },
+          '400': error('Missing/invalid uploaded object'),
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Submission not found / not a membership submission'),
+        },
+      },
+    },
+
+    '/students/me/membership/submissions/{submissionId}/receipt': {
+      get: {
+        tags: ['Membership', 'StudentHub'],
+        summary: 'Get my membership receipt download URL',
+        description:
+          'Session STUDENT only (incl. MEMBERSHIP_ONLY). Short-lived signed GET URL for an own membership submission receipt.',
+        operationId: 'getMyMembershipReceipt',
+        security: session,
+        parameters: [idParam('submissionId', 'Membership submission id')],
+        responses: {
+          '200': {
+            description: 'Signed download URL',
+            ...jsonSchema('ReceiptDownloadResponse'),
+          },
+          '400': error('Invalid submissionId'),
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Submission/receipt not found'),
+        },
+      },
+    },
+
+    '/membership/plans': {
+      get: {
+        tags: ['Membership'],
+        summary: 'List all membership plans',
+        description:
+          'SUPER_ADMIN, DIRECTOR or ADMINISTRATIVE (read-only). Includes inactive plans.',
+        operationId: 'listMembershipPlans',
+        security: session,
+        responses: {
+          '200': {
+            description: 'Plans',
+            ...jsonSchema('MembershipPlanListResponse'),
+          },
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+        },
+      },
+      post: {
+        tags: ['Membership'],
+        summary: 'Create membership plan',
+        description: 'SUPER_ADMIN or DIRECTOR only. `code` is unique and immutable.',
+        operationId: 'createMembershipPlan',
+        security: session,
+        requestBody: {
+          required: true,
+          ...jsonSchema('CreateMembershipPlanRequest'),
+        },
+        responses: {
+          '201': {
+            description: 'Created',
+            ...jsonSchema('MembershipPlanResponse'),
+          },
+          '400': error('Invalid body'),
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '409': error('Duplicate code'),
+        },
+      },
+    },
+
+    '/membership/plans/reorder': {
+      patch: {
+        tags: ['Membership'],
+        summary: 'Reorder membership plans',
+        description:
+          'SUPER_ADMIN or DIRECTOR only. `orderedIds` must list every plan exactly once.',
+        operationId: 'reorderMembershipPlans',
+        security: session,
+        requestBody: {
+          required: true,
+          ...jsonSchema('ReorderMembershipPlansRequest'),
+        },
+        responses: {
+          '200': {
+            description: 'Reordered',
+            ...jsonSchema('MembershipPlanListResponse'),
+          },
+          '400': error('Invalid permutation'),
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+        },
+      },
+    },
+
+    '/membership/plans/{id}': {
+      get: {
+        tags: ['Membership'],
+        summary: 'Get membership plan',
+        description: 'SUPER_ADMIN, DIRECTOR or ADMINISTRATIVE.',
+        operationId: 'getMembershipPlan',
+        security: session,
+        parameters: [idParam('id', 'Plan id')],
+        responses: {
+          '200': {
+            description: 'Plan',
+            ...jsonSchema('MembershipPlanResponse'),
+          },
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Not found'),
+        },
+      },
+      patch: {
+        tags: ['Membership'],
+        summary: 'Update membership plan',
+        description:
+          'SUPER_ADMIN or DIRECTOR only. Does not mutate existing subscriptions or charges (#65).',
+        operationId: 'updateMembershipPlan',
+        security: session,
+        parameters: [idParam('id', 'Plan id')],
+        requestBody: {
+          required: true,
+          ...jsonSchema('UpdateMembershipPlanRequest'),
+        },
+        responses: {
+          '200': {
+            description: 'Updated',
+            ...jsonSchema('MembershipPlanResponse'),
+          },
+          '400': error('Invalid body'),
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Not found'),
+        },
+      },
+    },
+
+    '/membership/plans/{id}/history': {
+      get: {
+        tags: ['Membership'],
+        summary: 'Membership plan price/copy history',
+        description:
+          'SUPER_ADMIN or DIRECTOR only. Append-only audit of the live plan (list price and copy after each material change), newest first. Read-only: there is no write route. Existing subscriptions keep their frozen fields (MEM-06, #65).',
+        operationId: 'listMembershipPlanHistory',
+        security: session,
+        parameters: [idParam('id', 'Plan id')],
+        responses: {
+          '200': {
+            description: 'Revisions, newest first',
+            ...jsonSchema('MembershipPlanHistoryResponse'),
+          },
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Not found'),
+        },
+      },
+    },
+
+    '/membership/subscriptions/lapse-expired': {
+      post: {
+        tags: ['Membership'],
+        summary: 'Lapse expired membership subscriptions',
+        description:
+          'SUPER_ADMIN or DIRECTOR session, or header x-cron-secret equal to MEMBERSHIP_LAPSE_CRON_SECRET (scheduler; 403 when the secret is not configured, 401 when wrong). ACTIVE / PAST_DUE subscriptions with currentPeriodEnd <= now become EXPIRED and their student MEMBERSHIP_ONLY. Idempotent; in-period subscriptions are untouched (MEM-05b).',
+        operationId: 'lapseExpiredMemberships',
+        security: session,
+        responses: {
+          '200': {
+            description: 'Lapsed subscriptions',
+            ...jsonSchema('LapseExpiredMembershipsResponse'),
+          },
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+        },
+      },
+    },
+
+    '/membership/plans/{id}/activate': {
+      post: {
+        tags: ['Membership'],
+        summary: 'Activate membership plan',
+        description: 'SUPER_ADMIN or DIRECTOR only. Idempotent.',
+        operationId: 'activateMembershipPlan',
+        security: session,
+        parameters: [idParam('id', 'Plan id')],
+        responses: {
+          '200': {
+            description: 'Activated',
+            ...jsonSchema('MembershipPlanResponse'),
+          },
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Not found'),
+        },
+      },
+    },
+
+    '/membership/plans/{id}/deactivate': {
+      post: {
+        tags: ['Membership'],
+        summary: 'Deactivate membership plan',
+        description:
+          'SUPER_ADMIN or DIRECTOR only. Idempotent; the last active plan cannot be deactivated (409).',
+        operationId: 'deactivateMembershipPlan',
+        security: session,
+        parameters: [idParam('id', 'Plan id')],
+        responses: {
+          '200': {
+            description: 'Deactivated',
+            ...jsonSchema('MembershipPlanResponse'),
+          },
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Not found'),
+          '409': error('Last active plan'),
         },
       },
     },

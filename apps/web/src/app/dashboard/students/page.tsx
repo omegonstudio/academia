@@ -48,7 +48,7 @@ function StudentForm({
     event.preventDefault()
     if (saving) return
     setError('')
-    if (form.password.length < 12) {
+    if (form.password && form.password.length < 12) {
       setError('La contraseña debe tener al menos 12 caracteres.')
       return
     }
@@ -58,7 +58,7 @@ function StudentForm({
       lastName: form.lastName,
       email: form.email,
       level: form.level,
-      password: form.password,
+      ...(form.password ? { password: form.password } : {}),
     })
     setSaving(false)
     if (!result.ok) {
@@ -145,14 +145,14 @@ function StudentForm({
             </Select>
           </Field>
           <Field
-            label="Contraseña"
+            label="Contraseña (opcional)"
             htmlFor="password"
-            hint="Mínimo 12 caracteres"
+            hint="Si la dejás vacía, se envía un enlace de activación por email"
           >
             <Input
               id="password"
-              required
               type="password"
+              autoComplete="new-password"
               value={form.password}
               onChange={(event) => update('password', event.target.value)}
             />

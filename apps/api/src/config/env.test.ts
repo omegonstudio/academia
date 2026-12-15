@@ -43,6 +43,27 @@ describe('parseEnv', () => {
     expect(env.MATERIAL_DOWNLOAD_URL_TTL_SECONDS).toBe(120);
   });
 
+  it('treats MEMBERSHIP_LAPSE_CRON_SECRET as optional and requires 32+ chars when set', () => {
+    expect(parseEnv(baseEnv()).MEMBERSHIP_LAPSE_CRON_SECRET).toBeUndefined();
+    expect(
+      parseEnv({ ...baseEnv(), MEMBERSHIP_LAPSE_CRON_SECRET: '' })
+        .MEMBERSHIP_LAPSE_CRON_SECRET,
+    ).toBeUndefined();
+    expect(
+      parseEnv({ ...baseEnv(), MEMBERSHIP_LAPSE_CRON_SECRET: 'c'.repeat(32) })
+        .MEMBERSHIP_LAPSE_CRON_SECRET,
+    ).toBe('c'.repeat(32));
+    const short = 'secret-value-too-short';
+    expect(() =>
+      parseEnv({ ...baseEnv(), MEMBERSHIP_LAPSE_CRON_SECRET: short }),
+    ).toThrow(/MEMBERSHIP_LAPSE_CRON_SECRET/);
+    try {
+      parseEnv({ ...baseEnv(), MEMBERSHIP_LAPSE_CRON_SECRET: short });
+    } catch (error) {
+      expect(String(error)).not.toContain(short);
+    }
+  });
+
   it('parses an explicit API_DOCS_ENABLED flag', () => {
     expect(
       parseEnv({ ...baseEnv(), API_DOCS_ENABLED: 'true' }).API_DOCS_ENABLED,

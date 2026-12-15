@@ -7,6 +7,7 @@ import {
   type Env,
 } from './config/env.js';
 import { createAuthService } from './domain/identity/auth-service.js';
+import { createAdministrativeStore } from './domain/administratives/administrative-store.js';
 import { createAdministrativeProvisionStore } from './domain/identity/provision-administrative.js';
 import { createDirectorProvisionStore } from './domain/identity/provision-director.js';
 import { createStudentProvisionStore } from './domain/identity/provision-student.js';
@@ -28,8 +29,23 @@ import { createAttendanceStore } from './domain/attendance/attendance-store.js';
 import { createClassNoteStore } from './domain/class-notes/class-note-store.js';
 import { createMaterialStore } from './domain/materials/material-store.js';
 import { createOnlineCourseStore } from './domain/online-courses/online-course-store.js';
+import { getOrCreateFinanceSettings } from './domain/finance/finance-settings-service.js';
 import { createFinanceStore } from './domain/finance/prisma-finance-store.js';
+import {
+  createPrismaMembershipStore,
+  createPrismaMembershipSubscriptionStore,
+} from './domain/membership/prisma-membership-store.js';
+import { createPrismaBlabla2GoOfferStore } from './domain/blabla2go/prisma-blabla2go-store.js';
+import { createBlabla2GoService } from './domain/blabla2go/blabla2go-service.js';
+import { createMembershipService } from './domain/membership/membership-service.js';
 import { createPrismaPaymentSubmissionStore } from './domain/finance/prisma-payment-submission-store.js';
+import { createAccountInvitationService } from './domain/identity/account-invitation-service.js';
+import { registerAfterPaymentSucceeded } from './domain/finance/payment-service.js';
+import { notifyPaymentSucceeded } from './domain/notifications/notification-hooks.js';
+import { createChangePasswordService } from './domain/identity/change-password-service.js';
+import { createPasswordResetService } from './domain/identity/password-reset-service.js';
+import { createPrismaAccountInvitationStore } from './domain/identity/prisma-account-invitation-store.js';
+import { createPrismaPasswordResetStore } from './domain/identity/prisma-password-reset-store.js';
 import { createSessionCodec } from './domain/identity/session.js';
 import { createUserRepository } from './domain/identity/user-repository.js';
 import { createApp } from './http/app.js';
@@ -129,8 +145,13 @@ export async function createRuntimeApp(): Promise<RuntimeApp> {
   const users = createUserRepository(database);
   const authService = createAuthService(users);
   const sessionCodec = createSessionCodec(env.AUTH_SECRET, env.AUTH_SESSION_TTL);
+  const appPublicUrl =
+    env.APP_PUBLIC_URL ||
+    process.env['NEXT_PUBLIC_APP_URL'] ||
+    'http://localhost:3000';
   const directors = createDirectorProvisionStore(database);
   const administratives = createAdministrativeProvisionStore(database);
+  const administrativeProfiles = createAdministrativeStore(database);
   const teachers = createTeacherProvisionStore(database);
   const students = createStudentProvisionStore(database);
   const administrativePermissions =
@@ -152,6 +173,11 @@ export async function createRuntimeApp(): Promise<RuntimeApp> {
   const onlineCourses = createOnlineCourseStore(database);
   const finance = createFinanceStore(database);
   const paymentSubmissions = createPrismaPaymentSubmissionStore(database);
+  const membershipStore = createPrismaMembershipStore(database);
+  const membership = createMembershipService(membershipStore);
+  const blabla2go = createBlabla2GoService(
+    createPrismaBlabla2GoOfferStore(database),
+  );
   const objectStorage = createObjectStorage(env);
   const notificationStore = createNotificationStore(database);
   const emailTemplates = createEmailTemplateStore(database);
@@ -165,11 +191,39 @@ export async function createRuntimeApp(): Promise<RuntimeApp> {
       logger,
     }),
     logger,
-    appPublicUrl:
-      env.APP_PUBLIC_URL ||
-      process.env['NEXT_PUBLIC_APP_URL'] ||
-      'http://localhost:3000',
+    appPublicUrl,
     emailTemplates,
+  });
+  const passwordReset = createPasswordResetService({
+    users,
+    tokens: createPrismaPasswordResetStore(database),
+    notifications: notificationPublisher,
+    appPublicUrl,
+  });
+  const accountInvitations = createAccountInvitationService({
+    users,
+    tokens: createPrismaAccountInvitationStore(database),
+    notifications: notificationPublisher,
+    appPublicUrl,
+  });
+  const changePassword = createChangePasswordService({
+    users,
+    notifications: notificationPublisher,
+  });
+  registerAfterPaymentSucceeded(async (result) => {
+    const student = await notificationAudience.studentById(
+      result.payment.studentId,
+    );
+    if (!student) return;
+    const amountLabel = `${(Number(result.payment.amountMinor) / 100).toFixed(2)} ${result.payment.currency}`;
+    await notifyPaymentSucceeded(notificationPublisher, {
+      userId: student.userId,
+      email: student.email,
+      displayName: student.displayName,
+      amountLabel,
+      paymentId: result.payment.id,
+      chargeId: result.charge.id,
+    });
   });
   const googleMeet = createGoogleMeetService({
     credentials: parseGoogleMeetCredentials(env),
@@ -204,6 +258,12 @@ export async function createRuntimeApp(): Promise<RuntimeApp> {
         secure: env.NODE_ENV === 'production',
         ttlSeconds: env.AUTH_SESSION_TTL,
       },
+      passwordReset,
+      accountInvitations,
+      changePassword,
+      users,
+      permissionGrants,
+      academyTimezone: getAcademyBusinessConfig(env).businessTimezone,
     },
     directors: {
       authenticate: authOptions,
@@ -213,6 +273,7 @@ export async function createRuntimeApp(): Promise<RuntimeApp> {
     administratives: {
       authenticate: authOptions,
       administratives,
+      administrativeProfiles,
       permissionGrants,
       notifications: notificationPublisher,
     },
@@ -231,6 +292,7 @@ export async function createRuntimeApp(): Promise<RuntimeApp> {
       students: studentProfiles,
       permissionGrants,
       notifications: notificationPublisher,
+      accountInvitations,
     },
     studentHub: {
       authenticate: authOptions,
@@ -280,17 +342,30 @@ export async function createRuntimeApp(): Promise<RuntimeApp> {
       materials,
       attendances,
       academy: getAcademyBusinessConfig(env),
+      getGlobalAcademyPercentage: async () =>
+        (await getOrCreateFinanceSettings(finance)).academyPercentage,
     },
     teacherRegistry: {
       authenticate: authOptions,
       teachers: teacherProfiles,
       permissionGrants,
       notifications: notificationPublisher,
+      accountInvitations,
+      getGlobalAcademyPercentage: async () =>
+        (await getOrCreateFinanceSettings(finance)).academyPercentage,
     },
     studentTeacherAssignment: {
       authenticate: authOptions,
       assignments: teacherAssignments,
       permissionGrants,
+      notifications: notificationPublisher,
+      audience: notificationAudience,
+    },
+    studentTeacherCatalog: {
+      authenticate: authOptions,
+      students: studentProfiles,
+      teachers: teacherProfiles,
+      assignments: teacherAssignments,
       notifications: notificationPublisher,
       audience: notificationAudience,
     },
@@ -378,6 +453,60 @@ export async function createRuntimeApp(): Promise<RuntimeApp> {
       teachers: teacherProfiles,
       paymentSubmissions,
       objectStorage,
+      paymentCredentials: {
+        mercadopagoAccessToken: env.MERCADOPAGO_ACCESS_TOKEN,
+        mercadopagoWebhookSecret: env.MERCADOPAGO_WEBHOOK_SECRET,
+        stripeSecretKey: env.STRIPE_SECRET_KEY,
+        stripeWebhookSecret: env.STRIPE_WEBHOOK_SECRET,
+        appPublicUrl:
+          env.APP_PUBLIC_URL ||
+          process.env['NEXT_PUBLIC_APP_URL'] ||
+          'http://localhost:3000',
+        apiPublicUrl: env.API_PUBLIC_URL || undefined,
+        requireWebhookSignature: env.NODE_ENV === 'production',
+        allowLiveMercadoPagoInDev: env.MERCADOPAGO_ALLOW_LIVE_IN_DEV,
+        nodeEnv: env.NODE_ENV,
+        forceStubs: env.NODE_ENV === 'test',
+      },
+    },
+    membership: {
+      authenticate: authOptions,
+      membership,
+      cronSecret: env.MEMBERSHIP_LAPSE_CRON_SECRET,
+      lapse: {
+        subscriptions: membershipStore,
+        setStudentAccessScope: async (studentId, accessScope) => {
+          await studentProfiles.updateAccessScope(studentId, accessScope);
+        },
+        runAtomically: (work) =>
+          database.$transaction((tx) =>
+            work({
+              subscriptions: createPrismaMembershipSubscriptionStore(tx),
+              setStudentAccessScope: async (studentId, accessScope) => {
+                await tx.student.update({
+                  where: { id: studentId },
+                  data: { accessScope },
+                });
+              },
+            }),
+          ),
+      },
+    },
+    blabla2go: {
+      authenticate: authOptions,
+      blabla2go,
+    },
+    studentMembership: {
+      authenticate: authOptions,
+      students: studentProfiles,
+      membership,
+      subscriptions: membershipStore,
+      finance,
+      paymentSubmissions,
+      objectStorage,
+      notifications: notificationPublisher,
+      notificationAudience,
+      appPublicUrl,
       paymentCredentials: {
         mercadopagoAccessToken: env.MERCADOPAGO_ACCESS_TOKEN,
         mercadopagoWebhookSecret: env.MERCADOPAGO_WEBHOOK_SECRET,

@@ -1,9 +1,11 @@
 import type {
+  AccessScope,
   CreateStudentRequest,
   Student,
   StudentLevel,
   UpdateStudentRequest,
 } from '@academia/shared';
+import { placeholderPasswordHash } from '../identity/account-invitation-service.js';
 
 export class StudentConflictError extends Error {
   constructor(message: string) {
@@ -34,6 +36,8 @@ export interface StudentRecord {
   lastName: string;
   level: StudentLevel;
   isActive: boolean;
+  /** Commercial access scope (#66); FULL unless flipped by MEM-05/admin. */
+  accessScope: AccessScope;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -55,6 +59,8 @@ export interface StudentStore {
     lastName: string;
     level: StudentLevel;
     isActive: boolean;
+    /** When false, User stays inactive until invite accept (S10-AUTH-02). */
+    userIsActive?: boolean;
   }): Promise<StudentRecord>;
   createForExistingUser(input: {
     userId: string;
@@ -72,6 +78,8 @@ export interface StudentStore {
       isActive?: boolean;
     },
   ): Promise<StudentRecord>;
+  /** Persists commercial access scope only; never touches User.isActive (#66). */
+  updateAccessScope(id: string, accessScope: AccessScope): Promise<StudentRecord>;
   /** Soft-deactivate student profile and linked User. */
   softDelete(id: string): Promise<StudentRecord>;
 }
@@ -85,6 +93,7 @@ export function toStudentDto(record: StudentRecord): Student {
     lastName: record.lastName,
     level: record.level,
     isActive: record.isActive,
+    accessScope: record.accessScope,
     createdAt: record.createdAt.toISOString(),
     updatedAt: record.updatedAt.toISOString(),
   };
@@ -133,10 +142,21 @@ export async function createStudent(
     return toStudentDto(record);
   }
 
+  const profileActive = input.isActive ?? true;
+
   if (!input.password) {
-    throw new StudentValidationError(
-      'A password (min. 12 characters) is required to create a new student account.',
-    );
+    // Invite path: placeholder password + inactive login until accept.
+    const passwordHash = await placeholderPasswordHash();
+    const record = await store.createWithNewUser({
+      email: input.email,
+      passwordHash,
+      firstName: input.firstName,
+      lastName: input.lastName,
+      level: input.level,
+      isActive: profileActive,
+      userIsActive: false,
+    });
+    return toStudentDto(record);
   }
 
   const passwordHash = await hashPassword(input.password);
@@ -146,7 +166,8 @@ export async function createStudent(
     firstName: input.firstName,
     lastName: input.lastName,
     level: input.level,
-    isActive: input.isActive ?? true,
+    isActive: profileActive,
+    userIsActive: profileActive,
   });
   return toStudentDto(record);
 }
@@ -165,6 +186,17 @@ export async function updateStudent(
     level: input.level,
     isActive: input.isActive,
   });
+  return toStudentDto(record);
+}
+
+export async function updateStudentAccessScope(
+  store: StudentStore,
+  id: string,
+  accessScope: AccessScope,
+): Promise<Student> {
+  const existing = await store.findById(id);
+  if (!existing) throw new StudentNotFoundError();
+  const record = await store.updateAccessScope(id, accessScope);
   return toStudentDto(record);
 }
 

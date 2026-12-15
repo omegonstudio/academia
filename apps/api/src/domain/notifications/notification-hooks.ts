@@ -1,5 +1,61 @@
 import type { NotificationPublisher } from './notification-types.js';
 
+/** Security notice after an authenticated password change (S10-AUTH-03). */
+export async function notifyPasswordChanged(
+  publisher: NotificationPublisher | undefined,
+  input: {
+    userId: string;
+    email: string;
+    displayName: string;
+  },
+): Promise<void> {
+  if (!publisher) return;
+  await publisher.notify({
+    userId: input.userId,
+    email: input.email,
+    type: 'PASSWORD_CHANGED',
+    title: 'Tu contraseña fue actualizada',
+    body: `Hola ${input.displayName}: tu contraseña de Academia se actualizó. Si no fuiste vos, recuperá el acceso de inmediato.`,
+    payload: {},
+    templateVars: {
+      displayName: input.displayName,
+    },
+  });
+}
+
+/** Activation invite with set-password link (S10-AUTH-02). */
+export async function notifyAccountActivationInvited(
+  publisher: NotificationPublisher | undefined,
+  input: {
+    userId: string;
+    email: string;
+    displayName: string;
+    roleLabel: string;
+    activateUrl: string;
+    expiresAtIso: string;
+  },
+): Promise<void> {
+  if (!publisher) return;
+  const when = new Date(input.expiresAtIso).toLocaleString('es-AR', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  });
+  await publisher.notify({
+    userId: input.userId,
+    email: input.email,
+    type: 'ACCOUNT_ACTIVATION_INVITED',
+    title: 'Activá tu cuenta',
+    body: `Hola ${input.displayName}: tu cuenta de ${input.roleLabel} está lista. Activála antes del ${when}: ${input.activateUrl}`,
+    payload: { expiresAt: input.expiresAtIso, roleLabel: input.roleLabel },
+    templateVars: {
+      displayName: input.displayName,
+      roleLabel: input.roleLabel,
+      activateUrl: input.activateUrl,
+      when,
+    },
+  });
+}
+
 /** Welcome after a new student / teacher / administrative account is created. */
 export async function notifyUserCreated(
   publisher: NotificationPublisher | undefined,
@@ -99,6 +155,147 @@ export async function notifyPaymentSubmissionReceived(
       },
     })),
   );
+}
+
+/** Password recovery link (S10-AUTH-01). */
+export async function notifyPasswordResetRequested(
+  publisher: NotificationPublisher | undefined,
+  input: {
+    userId: string;
+    email: string;
+    displayName: string;
+    resetUrl: string;
+    expiresAtIso: string;
+  },
+): Promise<void> {
+  if (!publisher) return;
+  const when = new Date(input.expiresAtIso).toLocaleString('es-AR', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  });
+  await publisher.notify({
+    userId: input.userId,
+    email: input.email,
+    type: 'PASSWORD_RESET_REQUESTED',
+    title: 'Restablecé tu contraseña',
+    body: `Hola ${input.displayName}: pediste restablecer tu contraseña. Usá este enlace antes del ${when}: ${input.resetUrl}`,
+    payload: { expiresAt: input.expiresAtIso },
+    templateVars: {
+      displayName: input.displayName,
+      resetUrl: input.resetUrl,
+      when,
+    },
+  });
+}
+
+async function notifyClassLifecycle(
+  publisher: NotificationPublisher | undefined,
+  type: 'CLASS_CREATED' | 'CLASS_UPDATED' | 'CLASS_CANCELLED',
+  input: {
+    recipients: Array<{ userId: string; email: string; displayName?: string }>;
+    startAtIso: string;
+    classSessionId: string;
+    title: string;
+    bodyPrefix: string;
+  },
+): Promise<void> {
+  if (!publisher || input.recipients.length === 0) return;
+  const when = new Date(input.startAtIso).toLocaleString('es-AR', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  });
+  await publisher.notifyMany(
+    input.recipients.map((recipient) => ({
+      userId: recipient.userId,
+      email: recipient.email,
+      type,
+      title: input.title,
+      body: `${input.bodyPrefix} ${when}.`,
+      payload: {
+        classSessionId: input.classSessionId,
+        startAt: input.startAtIso,
+      },
+      templateVars: {
+        displayName: recipient.displayName?.trim() || recipient.email,
+        when,
+      },
+    })),
+  );
+}
+
+export async function notifyClassCreated(
+  publisher: NotificationPublisher | undefined,
+  input: {
+    recipients: Array<{ userId: string; email: string; displayName?: string }>;
+    startAtIso: string;
+    classSessionId: string;
+  },
+): Promise<void> {
+  await notifyClassLifecycle(publisher, 'CLASS_CREATED', {
+    ...input,
+    title: 'Nueva clase programada',
+    bodyPrefix: 'Se programó una clase para el',
+  });
+}
+
+export async function notifyClassUpdated(
+  publisher: NotificationPublisher | undefined,
+  input: {
+    recipients: Array<{ userId: string; email: string; displayName?: string }>;
+    startAtIso: string;
+    classSessionId: string;
+  },
+): Promise<void> {
+  await notifyClassLifecycle(publisher, 'CLASS_UPDATED', {
+    ...input,
+    title: 'Clase actualizada',
+    bodyPrefix: 'Se actualizó la clase del',
+  });
+}
+
+export async function notifyClassCancelled(
+  publisher: NotificationPublisher | undefined,
+  input: {
+    recipients: Array<{ userId: string; email: string; displayName?: string }>;
+    startAtIso: string;
+    classSessionId: string;
+  },
+): Promise<void> {
+  await notifyClassLifecycle(publisher, 'CLASS_CANCELLED', {
+    ...input,
+    title: 'Clase cancelada',
+    bodyPrefix: 'Se canceló la clase del',
+  });
+}
+
+/** Student payment confirmed (webhook / manual succeed / submission approve). */
+export async function notifyPaymentSucceeded(
+  publisher: NotificationPublisher | undefined,
+  input: {
+    userId: string;
+    email: string;
+    displayName: string;
+    amountLabel: string;
+    paymentId: string;
+    chargeId: string;
+  },
+): Promise<void> {
+  if (!publisher) return;
+  await publisher.notify({
+    userId: input.userId,
+    email: input.email,
+    type: 'PAYMENT_SUCCEEDED',
+    title: 'Pago confirmado',
+    body: `Hola ${input.displayName}: confirmamos tu pago de ${input.amountLabel}.`,
+    payload: {
+      paymentId: input.paymentId,
+      chargeId: input.chargeId,
+    },
+    templateVars: {
+      displayName: input.displayName,
+      amount: input.amountLabel,
+    },
+  });
 }
 
 /** Class session received a meeting link. */

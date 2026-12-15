@@ -14,13 +14,28 @@ import { assertPaymentTransition } from './payment-transitions.js';
 export interface ConfirmTotalRefundResult {
   refund: RefundRecord;
   payment: PaymentRecord;
-  originalAllocation: RevenueAllocationRecord;
-  reversalAllocation: RevenueAllocationRecord;
+  /**
+   * `null` for membership Payments (`charge.subscriptionId` set): they never
+   * have a RevenueAllocation (academy-retained, #65), so there is nothing to
+   * reverse (MEM-05c).
+   */
+  originalAllocation: RevenueAllocationRecord | null;
+  reversalAllocation: RevenueAllocationRecord | null;
 }
 
 /**
- * Total refund only. Creates Refund + REVERSAL allocation (negative minors)
- * and transitions Payment → REFUNDED. ORIGINAL allocation is left intact.
+ * Total refund only.
+ *
+ * - Class / enrollment Payments: Refund + REVERSAL allocation (negative
+ *   minors) and Payment → REFUNDED. ORIGINAL allocation is left intact and is
+ *   required.
+ * - Membership Payments (`charge.subscriptionId`, MEM-05c): Refund +
+ *   Payment → REFUNDED, no allocation at all. In the same transaction the
+ *   subscription becomes CANCELLED and `Student.accessScope` returns to
+ *   MEMBERSHIP_ONLY (same commercial shell as a lapse).
+ *
+ * The 7-day refund policy shown in the UI is not enforced here (staff decide;
+ * see TODO MEM-05c).
  */
 export async function confirmTotalRefund(
   store: FinanceStore,
@@ -38,6 +53,30 @@ export async function confirmTotalRefund(
     const existingRefund = await tx.findRefundByPaymentId(payment.id);
     if (existingRefund) {
       throw new FinanceConflictError('Payment already has a Refund.');
+    }
+
+    const charge = await tx.findChargeById(payment.chargeId);
+    if (!charge) throw new FinanceNotFoundError('Charge not found.');
+
+    if (charge.subscriptionId) {
+      const refund = await tx.createRefund({
+        paymentId: payment.id,
+        amountMinor: payment.amountMinor,
+        currency: payment.currency,
+        reason: input.reason ?? null,
+        createdByUserId: input.createdByUserId ?? null,
+      });
+      const updatedPayment = await tx.updatePaymentStatus(
+        payment.id,
+        'REFUNDED',
+      );
+      await tx.revokeMembershipForCharge(charge);
+      return {
+        refund,
+        payment: updatedPayment,
+        originalAllocation: null,
+        reversalAllocation: null,
+      };
     }
 
     const existingReversal = await tx.findAllocationByPaymentAndKind(

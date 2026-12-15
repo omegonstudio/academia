@@ -1,5 +1,5 @@
 import type { Express } from 'express';
-import type { PermissionRef, Role, Weekday } from '@academia/shared';
+import type { AccessScope, PermissionRef, Role, Weekday } from '@academia/shared';
 import {
   DEFAULT_ACADEMY_TIMEZONE,
   MATERIAL_DEFAULT_MAX_AUDIO_BYTES,
@@ -14,6 +14,8 @@ import type {
 } from '../domain/authorization/permission-change-audit.js';
 import { createInMemoryStudentStore } from '../domain/students/in-memory-student-store.js';
 import type { InMemoryStudentStore } from '../domain/students/in-memory-student-store.js';
+import { createInMemoryAdministrativeStore } from '../domain/administratives/in-memory-administrative-store.js';
+import type { InMemoryAdministrativeStore } from '../domain/administratives/in-memory-administrative-store.js';
 import { createInMemoryTeacherStore } from '../domain/teachers/in-memory-teacher-store.js';
 import type { InMemoryTeacherStore } from '../domain/teachers/in-memory-teacher-store.js';
 import { createInMemoryTeacherAssignmentStore } from '../domain/assignments/in-memory-assignment-store.js';
@@ -40,15 +42,31 @@ import { createInMemoryMaterialStore } from '../domain/materials/in-memory-mater
 import type { InMemoryMaterialStore } from '../domain/materials/in-memory-material-store.js';
 import { createInMemoryOnlineCourseStore } from '../domain/online-courses/in-memory-online-course-store.js';
 import type { InMemoryOnlineCourseStore } from '../domain/online-courses/in-memory-online-course-store.js';
+import { getOrCreateFinanceSettings } from '../domain/finance/finance-settings-service.js';
 import { createInMemoryFinanceStore } from '../domain/finance/in-memory-finance-store.js';
 import { createInMemoryPaymentSubmissionStore } from '../domain/finance/in-memory-payment-submission-store.js';
 import type { InMemoryFinanceStore } from '../domain/finance/in-memory-finance-store.js';
 import type { PaymentProviderCredentials } from '../domain/finance/payment-provider.js';
+import { createInMemoryMembershipStore } from '../domain/membership/in-memory-membership-store.js';
+import {
+  activateSubscriptionOnPaymentSucceeded,
+  revokeSubscriptionOnPaymentRefunded,
+} from '../domain/membership/membership-checkout.js';
+import { createInMemoryBlabla2GoOfferStore } from '../domain/blabla2go/in-memory-blabla2go-store.js';
+import { createBlabla2GoService } from '../domain/blabla2go/blabla2go-service.js';
+import { createMembershipService } from '../domain/membership/membership-service.js';
 import { createInMemoryNotificationStore } from '../domain/notifications/in-memory-notification-store.js';
 import { createInMemoryEmailTemplateStore } from '../domain/notifications/in-memory-email-template-store.js';
 import { createInMemoryObjectStorage } from '../storage/in-memory-object-storage.js';
 import type { ObjectStoragePort } from '../storage/object-storage.js';
+import { createAccountInvitationService } from '../domain/identity/account-invitation-service.js';
 import { createAuthService } from '../domain/identity/auth-service.js';
+import { createInMemoryAccountInvitationStore } from '../domain/identity/in-memory-account-invitation-store.js';
+import type { InMemoryAccountInvitationStore } from '../domain/identity/in-memory-account-invitation-store.js';
+import { createInMemoryPasswordResetStore } from '../domain/identity/in-memory-password-reset-store.js';
+import type { InMemoryPasswordResetStore } from '../domain/identity/in-memory-password-reset-store.js';
+import { createChangePasswordService } from '../domain/identity/change-password-service.js';
+import { createPasswordResetService } from '../domain/identity/password-reset-service.js';
 import type {
   ProvisionIdentityRecord,
   RoleProvisionStore,
@@ -63,6 +81,8 @@ import {
   type InMemoryUserRepository,
 } from './in-memory-user-repository.js';
 
+export type { InMemoryUserRepository };
+
 export const TEST_SECRET = 'integration-test-secret-long-enough-32ch';
 export const SESSION_COOKIE = 'academia_session';
 
@@ -76,6 +96,8 @@ export interface TestAppOptions {
   zoomMeeting?: ZoomMeetingService;
   /** Optional PSP credentials (Mercado Pago / Stripe HTTP tests). */
   paymentCredentials?: PaymentProviderCredentials;
+  /** Scheduler secret for lapse-expired (MEM-05b); unset disables cron path. */
+  membershipLapseCronSecret?: string;
 }
 
 export interface InMemoryRoleProvisionStore extends RoleProvisionStore {
@@ -107,8 +129,11 @@ export interface InMemoryPermissionChangeAuditStore
 export interface TestApp {
   app: Express;
   users: InMemoryUserRepository;
+  passwordResetTokens: InMemoryPasswordResetStore;
+  accountInvitationTokens: InMemoryAccountInvitationStore;
   directors: InMemoryRoleProvisionStore;
   administratives: InMemoryRoleProvisionStore;
+  administrativeProfiles: InMemoryAdministrativeStore;
   teachers: InMemoryRoleProvisionStore;
   students: InMemoryRoleProvisionStore;
   studentRegistry: InMemoryStudentStore;
@@ -125,6 +150,9 @@ export interface TestApp {
   materials: InMemoryMaterialStore;
   onlineCourses: InMemoryOnlineCourseStore;
   finance: InMemoryFinanceStore;
+  membershipPlans: ReturnType<typeof createInMemoryMembershipStore>;
+  blabla2goOffer: ReturnType<typeof createInMemoryBlabla2GoOfferStore>;
+  paymentSubmissions: ReturnType<typeof createInMemoryPaymentSubmissionStore>;
   storage: ObjectStoragePort & {
     objects: Map<string, { body: Buffer; contentType: string }>;
     put(key: string, body: Buffer, contentType: string): void;
@@ -292,6 +320,7 @@ export async function buildTestApp({
   googleMeet,
   zoomMeeting,
   paymentCredentials,
+  membershipLapseCronSecret,
 }: TestAppOptions = {}): Promise<TestApp> {
   const users = createInMemoryUserRepository();
   const directors = createInMemoryRoleProvisionStore(users, 'DIRECTOR');
@@ -347,10 +376,17 @@ export async function buildTestApp({
         isActive: created.isActive,
       };
     },
-    updateUser(id: string, patch: { name?: string; isActive?: boolean }) {
+    updateUser(
+      id: string,
+      patch: { name?: string; isActive?: boolean; accessScope?: AccessScope },
+    ) {
       users.patch(id, patch);
     },
   };
+  const administrativeProfiles = createInMemoryAdministrativeStore({
+    updateUser: userBridge.updateUser,
+    deleteUser: (id) => users.deleteById(id),
+  });
   const studentRegistry = createInMemoryStudentStore(userBridge);
   const teacherRegistry = createInMemoryTeacherStore(userBridge);
   const assignmentMemory = createInMemoryTeacherAssignmentStore();
@@ -364,13 +400,23 @@ export async function buildTestApp({
     async findStudent(id) {
       const row = await studentRegistry.findById(id);
       return row
-        ? { id: row.id, userId: row.userId, isActive: row.isActive }
+        ? {
+            id: row.id,
+            userId: row.userId,
+            isActive: row.isActive,
+            level: row.level,
+          }
         : null;
     },
     async findTeacher(id) {
       const row = await teacherRegistry.findById(id);
       return row
-        ? { id: row.id, userId: row.userId, isActive: row.isActive }
+        ? {
+            id: row.id,
+            userId: row.userId,
+            isActive: row.isActive,
+            levels: row.levels,
+          }
         : null;
     },
   };
@@ -415,10 +461,12 @@ export async function buildTestApp({
         scheduleDay = option?.day ?? null;
         scheduleStartTime = option?.startTime ?? null;
       }
+      const auxiliaries = await groups.listAuxiliaryTeachers(group.id);
       return {
         id: group.id,
         isActive: group.isActive,
         teacherId: group.teacherId,
+        auxiliaryTeacherIds: auxiliaries.map((row) => row.teacherId),
         scheduleOptionId: group.scheduleOptionId,
         serviceType: course.serviceType,
         courseIsActive: course.isActive,
@@ -468,11 +516,15 @@ export async function buildTestApp({
       const session = await classSessions.findById(id);
       if (!session) return null;
       const group = await groups.findById(session.groupId);
+      const auxiliaries = group
+        ? await groups.listAuxiliaryTeachers(group.id)
+        : [];
       return {
         id: session.id,
         groupId: session.groupId,
         isActive: session.isActive,
         teacherId: group?.teacherId ?? null,
+        auxiliaryTeacherIds: auxiliaries.map((row) => row.teacherId),
       };
     },
     findStudent: async (id) => {
@@ -517,11 +569,15 @@ export async function buildTestApp({
       const session = await classSessions.findById(id);
       if (!session) return null;
       const group = await groups.findById(session.groupId);
+      const auxiliaries = group
+        ? await groups.listAuxiliaryTeachers(group.id)
+        : [];
       return {
         id: session.id,
         groupId: session.groupId,
         isActive: session.isActive,
         teacherId: group?.teacherId ?? null,
+        auxiliaryTeacherIds: auxiliaries.map((row) => row.teacherId),
       };
     },
   });
@@ -529,11 +585,52 @@ export async function buildTestApp({
   const onlineCourses = createInMemoryOnlineCourseStore();
   const finance = createInMemoryFinanceStore();
   const paymentSubmissions = createInMemoryPaymentSubmissionStore();
+  const membershipPlans = createInMemoryMembershipStore();
+  const membership = createMembershipService(membershipPlans);
+  const blabla2goOffer = createInMemoryBlabla2GoOfferStore();
+  const blabla2go = createBlabla2GoService(blabla2goOffer);
+  finance.setMembershipActivator((charge) =>
+    activateSubscriptionOnPaymentSucceeded(
+      {
+        subscriptions: membershipPlans,
+        setStudentAccessScope: async (studentId, accessScope) => {
+          await studentRegistry.updateAccessScope(studentId, accessScope);
+        },
+      },
+      charge,
+    ).then(() => undefined),
+  );
+  finance.setMembershipRevoker((charge) =>
+    revokeSubscriptionOnPaymentRefunded(
+      {
+        subscriptions: membershipPlans,
+        setStudentAccessScope: async (studentId, accessScope) => {
+          await studentRegistry.updateAccessScope(studentId, accessScope);
+        },
+      },
+      charge,
+    ).then(() => undefined),
+  );
   const notificationStore = createInMemoryNotificationStore();
   const emailTemplateStore = createInMemoryEmailTemplateStore();
   const storage = createInMemoryObjectStorage();
   const authService = createAuthService(users);
   const sessionCodec = createSessionCodec(TEST_SECRET, 3600);
+  const passwordResetTokens = createInMemoryPasswordResetStore();
+  const passwordReset = createPasswordResetService({
+    users,
+    tokens: passwordResetTokens,
+    appPublicUrl: 'http://localhost:3000',
+  });
+  const accountInvitationTokens = createInMemoryAccountInvitationStore();
+  const accountInvitations = createAccountInvitationService({
+    users,
+    tokens: accountInvitationTokens,
+    appPublicUrl: 'http://localhost:3000',
+  });
+  const changePassword = createChangePasswordService({
+    users,
+  });
 
   const materialSizeLimits = {
     maxPdfBytes: MATERIAL_DEFAULT_MAX_PDF_BYTES,
@@ -564,6 +661,12 @@ export async function buildTestApp({
       authService,
       sessionCodec,
       cookie: { name: SESSION_COOKIE, secure: false, ttlSeconds: 3600 },
+      passwordReset,
+      accountInvitations,
+      changePassword,
+      users,
+      permissionGrants,
+      academyTimezone: DEFAULT_ACADEMY_TIMEZONE,
     },
     directors: {
       authenticate: authOptions,
@@ -573,6 +676,7 @@ export async function buildTestApp({
     administratives: {
       authenticate: authOptions,
       administratives,
+      administrativeProfiles,
       permissionGrants,
     },
     teachers: {
@@ -589,6 +693,7 @@ export async function buildTestApp({
       authenticate: authOptions,
       students: studentRegistry,
       permissionGrants,
+      accountInvitations,
     },
     studentHub: {
       authenticate: authOptions,
@@ -615,16 +720,27 @@ export async function buildTestApp({
       materials,
       attendances,
       academy: { businessTimezone: DEFAULT_ACADEMY_TIMEZONE },
+      getGlobalAcademyPercentage: async () =>
+        (await getOrCreateFinanceSettings(finance)).academyPercentage,
     },
     teacherRegistry: {
       authenticate: authOptions,
       teachers: teacherRegistry,
       permissionGrants,
+      accountInvitations,
+      getGlobalAcademyPercentage: async () =>
+        (await getOrCreateFinanceSettings(finance)).academyPercentage,
     },
     studentTeacherAssignment: {
       authenticate: authOptions,
       assignments,
       permissionGrants,
+    },
+    studentTeacherCatalog: {
+      authenticate: authOptions,
+      students: studentRegistry,
+      teachers: teacherRegistry,
+      assignments,
     },
     courses: {
       authenticate: authOptions,
@@ -690,6 +806,32 @@ export async function buildTestApp({
       paymentSubmissions,
       objectStorage: storage,
     },
+    membership: {
+      authenticate: authOptions,
+      membership,
+      cronSecret: membershipLapseCronSecret,
+      lapse: {
+        subscriptions: membershipPlans,
+        setStudentAccessScope: async (studentId, accessScope) => {
+          await studentRegistry.updateAccessScope(studentId, accessScope);
+        },
+      },
+    },
+    blabla2go: {
+      authenticate: authOptions,
+      blabla2go,
+    },
+    studentMembership: {
+      authenticate: authOptions,
+      students: studentRegistry,
+      membership,
+      subscriptions: membershipPlans,
+      finance,
+      paymentCredentials,
+      paymentSubmissions,
+      objectStorage: storage,
+      appPublicUrl: 'http://localhost:3000',
+    },
     administrativePermissions: {
       authenticate: authOptions,
       administrativePermissions,
@@ -712,8 +854,11 @@ export async function buildTestApp({
   return {
     app,
     users,
+    passwordResetTokens,
+    accountInvitationTokens,
     directors,
     administratives,
+    administrativeProfiles,
     teachers,
     students,
     studentRegistry,
@@ -730,6 +875,9 @@ export async function buildTestApp({
     materials,
     onlineCourses,
     finance,
+    membershipPlans,
+    blabla2goOffer,
+    paymentSubmissions,
     storage,
     administrativePermissions,
     permissionChangeAudits,

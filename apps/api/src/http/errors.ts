@@ -31,6 +31,15 @@ export class ForbiddenError extends HttpError {
   }
 }
 
+/** Commercially lapsed student hitting an academic route (#66). */
+export class AcademicAccessPausedError extends HttpError {
+  constructor(
+    message = 'Your academic access is paused. Renew your membership to continue.',
+  ) {
+    super(403, 'ACADEMIC_ACCESS_PAUSED', message);
+  }
+}
+
 export class NotFoundError extends HttpError {
   constructor(message = 'Resource not found.') {
     super(404, 'NOT_FOUND', message);

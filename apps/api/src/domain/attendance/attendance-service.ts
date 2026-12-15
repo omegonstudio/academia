@@ -57,6 +57,7 @@ export interface AttendanceClassSessionRef {
   groupId: string;
   isActive: boolean;
   teacherId: string | null;
+  auxiliaryTeacherIds: string[];
 }
 
 export interface AttendanceStudentLookup {
@@ -156,7 +157,10 @@ function assertWriteActorOwnsSession(
   session: AttendanceClassSessionRef,
 ): void {
   if (actor.mode === 'admin') return;
-  if (session.teacherId !== actor.teacherId) {
+  const allowed =
+    session.teacherId === actor.teacherId ||
+    (session.auxiliaryTeacherIds ?? []).includes(actor.teacherId);
+  if (!allowed) {
     throw new AttendanceForbiddenError();
   }
 }

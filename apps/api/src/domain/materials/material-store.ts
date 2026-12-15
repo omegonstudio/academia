@@ -239,8 +239,11 @@ export function createMaterialStore(database: DbClient): MaterialStore {
       const count = await database.group.count({
         where: {
           courseId,
-          teacherId,
           isActive: true,
+          OR: [
+            { teacherId },
+            { auxiliaryTeachers: { some: { teacherId } } },
+          ],
         },
       });
       return count > 0;
@@ -249,9 +252,21 @@ export function createMaterialStore(database: DbClient): MaterialStore {
     async teacherOwnsClassSession(teacherId, classSessionId) {
       const session = await database.classSession.findUnique({
         where: { id: classSessionId },
-        include: { group: true },
+        include: {
+          group: {
+            include: {
+              auxiliaryTeachers: { select: { teacherId: true } },
+            },
+          },
+        },
       });
-      return session?.group.teacherId === teacherId;
+      if (!session) return false;
+      return (
+        session.group.teacherId === teacherId ||
+        session.group.auxiliaryTeachers.some(
+          (entry) => entry.teacherId === teacherId,
+        )
+      );
     },
 
     async studentEntitledToCourse(studentId, courseId) {

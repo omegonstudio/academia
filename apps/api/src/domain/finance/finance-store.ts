@@ -44,6 +44,7 @@ export interface FinanceStore {
     teacherId?: string;
     courseId?: string;
     classSessionId?: string;
+    subscriptionId?: string;
     status?: ChargeStatus;
     currency?: FinanceCurrency;
   }): Promise<ChargeRecord[]>;
@@ -63,6 +64,8 @@ export interface FinanceStore {
     groupId: string | null;
     enrollmentId: string | null;
     classSessionId: string | null;
+    /** Membership Charge link (#65). Omitted/null for class charges. */
+    subscriptionId?: string | null;
     description: string | null;
     createdByUserId: string;
     periodStart: Date | null;
@@ -197,8 +200,30 @@ export interface FinanceStore {
     enrollmentId: string,
   ): Promise<EnrollmentFinanceContext | null>;
 
+  /**
+   * Activates the MembershipSubscription linked to a PAID membership Charge
+   * and sets Student.accessScope=FULL. Runs inside the `succeedPayment`
+   * transaction so a failure rolls back the Payment (S11-MEM-05, #65/#66).
+   */
+  activateMembershipForCharge(charge: ChargeRecord): Promise<void>;
+
+  /**
+   * Reverses membership access for a totally refunded membership Charge:
+   * subscription → CANCELLED, Student.accessScope → MEMBERSHIP_ONLY.
+   * Runs inside the `confirmTotalRefund` transaction (S11-MEM-05c).
+   */
+  revokeMembershipForCharge(charge: ChargeRecord): Promise<void>;
+
   /** Resolve Group.teacherId for an existing charge's commercial context. */
   resolveTeacherIdForCharge(charge: ChargeRecord): Promise<string | null>;
+
+  /**
+   * Per-teacher academy % override (#55). null = use academy global settings.
+   * Validated set: 20|30|40|50|60|70|80|90.
+   */
+  findTeacherAcademyPercentageOverride(
+    teacherId: string,
+  ): Promise<number | null>;
 
   /** Optional test hook — called inside succeedPayment before allocation insert. */
   beforeCreateAllocationHook?: () => void | Promise<void>;

@@ -15,6 +15,11 @@ import {
 } from '@academia/shared';
 import type { Database } from '../../lib/prisma.js';
 import {
+  activateSubscriptionOnPaymentSucceeded,
+  revokeSubscriptionOnPaymentRefunded,
+} from '../membership/membership-checkout.js';
+import { createPrismaMembershipSubscriptionStore } from '../membership/prisma-membership-store.js';
+import {
   FinanceConflictError,
   FinanceNotFoundError,
   FinanceValidationError,
@@ -62,6 +67,7 @@ function mapCharge(row: {
   groupId: string | null;
   enrollmentId: string | null;
   classSessionId: string | null;
+  subscriptionId: string | null;
   description: string | null;
   createdByUserId: string;
   periodStart: Date | null;
@@ -82,6 +88,7 @@ function mapCharge(row: {
     groupId: row.groupId,
     enrollmentId: row.enrollmentId,
     classSessionId: row.classSessionId,
+    subscriptionId: row.subscriptionId,
     description: row.description,
     createdByUserId: row.createdByUserId,
     periodStart: row.periodStart,
@@ -343,6 +350,9 @@ function createFinanceStoreForDb(
           ...(filters.classSessionId
             ? { classSessionId: filters.classSessionId }
             : {}),
+          ...(filters.subscriptionId
+            ? { subscriptionId: filters.subscriptionId }
+            : {}),
           ...(filters.status ? { status: filters.status } : {}),
           ...(filters.currency ? { currency: filters.currency } : {}),
           ...(filters.teacherId
@@ -365,6 +375,7 @@ function createFinanceStoreForDb(
             groupId: input.groupId,
             enrollmentId: input.enrollmentId,
             classSessionId: input.classSessionId,
+            subscriptionId: input.subscriptionId ?? null,
             description: input.description,
             createdByUserId: input.createdByUserId,
             periodStart: input.periodStart,
@@ -752,6 +763,36 @@ function createFinanceStoreForDb(
       };
     },
 
+    async activateMembershipForCharge(charge) {
+      await activateSubscriptionOnPaymentSucceeded(
+        {
+          subscriptions: createPrismaMembershipSubscriptionStore(db),
+          setStudentAccessScope: async (studentId, accessScope) => {
+            await db.student.update({
+              where: { id: studentId },
+              data: { accessScope },
+            });
+          },
+        },
+        charge,
+      );
+    },
+
+    async revokeMembershipForCharge(charge) {
+      await revokeSubscriptionOnPaymentRefunded(
+        {
+          subscriptions: createPrismaMembershipSubscriptionStore(db),
+          setStudentAccessScope: async (studentId, accessScope) => {
+            await db.student.update({
+              where: { id: studentId },
+              data: { accessScope },
+            });
+          },
+        },
+        charge,
+      );
+    },
+
     async resolveTeacherIdForCharge(charge) {
       if (charge.classSessionId) {
         const session = await db.classSession.findUnique({
@@ -770,6 +811,14 @@ function createFinanceStoreForDb(
       throw new FinanceValidationError(
         'Charge has no commercial context for teacher resolution.',
       );
+    },
+
+    async findTeacherAcademyPercentageOverride(teacherId) {
+      const teacher = await db.teacher.findUnique({
+        where: { id: teacherId },
+        select: { academyPercentageOverride: true },
+      });
+      return teacher?.academyPercentageOverride ?? null;
     },
   };
 

@@ -7,5 +7,10 @@ declare module 'express-serve-static-core' {
      * cookie against the database. Never populated from client input.
      */
     user?: SessionUser;
+    /**
+     * Set only by `cronSecretGate` when `x-cron-secret` matched the configured
+     * scheduler secret. Scoped to routes that opt in; never client-settable.
+     */
+    cronAuthenticated?: boolean;
   }
 }

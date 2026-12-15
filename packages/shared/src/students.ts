@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { accessScopeSchema } from './auth.js';
 
 /** CEFR-style levels for Spanish academy placement. */
 export const STUDENT_LEVELS = [
@@ -32,6 +33,8 @@ export const studentSchema = z.object({
   lastName: namePartSchema,
   level: studentLevelSchema,
   isActive: z.boolean(),
+  /** Commercial access scope (#66); default FULL. */
+  accessScope: accessScopeSchema,
   createdAt: z.string().datetime(),
   updatedAt: z.string().datetime(),
 });
@@ -51,9 +54,10 @@ export const studentResponseSchema = z.object({
 export type StudentResponse = z.infer<typeof studentResponseSchema>;
 
 /**
- * Create a registry student. If the email already belongs to a STUDENT user
- * without a profile, password is optional; otherwise password is required to
- * create the identity.
+ * Create a registry student.
+ * - Existing STUDENT user without profile: password optional.
+ * - New identity: omit password to send an activation invite (S10-AUTH-02);
+ *   if password is provided, the account is created ready to log in.
  */
 export const createStudentRequestSchema = z.object({
   email: emailSchema,
@@ -83,3 +87,12 @@ export const updateStudentRequestSchema = z
   );
 
 export type UpdateStudentRequest = z.infer<typeof updateStudentRequestSchema>;
+
+/** SUPER_ADMIN / DIRECTOR only: flip a student's commercial access scope (S11-MEM-04). */
+export const updateStudentAccessScopeRequestSchema = z.object({
+  accessScope: accessScopeSchema,
+});
+
+export type UpdateStudentAccessScopeRequest = z.infer<
+  typeof updateStudentAccessScopeRequestSchema
+>;

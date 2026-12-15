@@ -15,13 +15,16 @@ Legend:
 
 | Status | Route       | Notes                                                              |
 | ------ | ----------- | ------------------------------------------------------------------ |
-| `[x]`  | `/`         | Home pública Spanish2Go: propuesta de valor + secciones oferta + cursos destacados (`GET /public/online-courses`) + CTA asesoría. |
+| `[x]`  | `/`         | Home pública Spanish2Go: propuesta de valor + secciones oferta + cursos destacados (`GET /public/online-courses`) + CTA asesoría. Modal client-only de primera visita (MEJ-03a: audiencia estudiante/profesor + locale UI preferido en `localStorage`); sin ruta nueva ni SEO por preferencia. |
 | `[x]`  | `/profesores-no-nativos` | Página pública formación/comunidad para profes no nativos (copy documentado). En sitemap. |
 | `[x]`  | `/cursos` | Catálogo público de cursos online (`GET /public/online-courses`). Solo PUBLISHED + isActive. En sitemap. |
 | `[x]`  | `/cursos/[slug]` | Landing pública de curso online (`GET /public/online-courses/:slug`). No está en `privateRoutePrefixes`. Slugs PUBLISHED+isActive enumerados en `sitemap.xml`. |
 | `[x]`  | `/pildoras-educativas` | Recursos cortos / ebooks documentados (el término “píldoras” no aparece en el sitio original; sin descargas inventadas). En sitemap. |
 | `[x]`  | `/mentorias` | Mentorías / 1:1 documentadas + CTA a `/asesoria`. Sin disponibilidad ficticia. En sitemap. |
-| `[x]`  | `/blabla2go` | Club de encuentros Blabla2Go (formato documentado). En sitemap. |
+| `[x]`  | `/blabla2go` | Club Blabla2Go — contenido desde `GET /public/blabla2go` (admin editable #67); CTA Stripe externo + asesoría. En sitemap. |
+| `[x]`  | `/dashboard/blabla2go` | Admin oferta Blabla2Go (precio, fecha, horario, copys). SUPER_ADMIN/DIRECTOR editan; ADMINISTRATIVE lectura. |
+| `[x]`  | `GET /public/blabla2go` | Público, sin auth. |
+| `[x]`  | `GET|PATCH /blabla2go/offer` | Staff; PATCH solo SUPER_ADMIN + DIRECTOR. |
 | `[x]`  | `/asesoria` | CTA asesoría gratuita 30 min vía mailto/tel público; sin booking automático. En sitemap. |
 | `[x]`  | —           | **Decisión:** no se restauran rutas legacy EN `/about|/courses|/teachers|/contact`. Catálogo LMS vive en `/cursos` (no en `/courses`). |
 
@@ -34,12 +37,12 @@ cableados a API real (Fase 3). Sin DEV bypass. `lib/academy-data.ts` eliminado (
 | ------ | ------------ | ---------------------------------------------------------------------- |
 | `[x]`  | `/login`     | Real `POST /api/auth/login` (credentials include). No DEV bypass. `noindex`. Redirects to `/dashboard` if session exists. |
 | `[x]`  | `/dashboard` | Gated by server `getSession()` → `/login`. Shell identity from `/auth/me`. Hub operativo vía módulos Fase 3. |
-| `[x]`  | `/dashboard/membership` | UI planes Nivel Plata (mensual/trimestral/anual). Selección local; sin pagos ni API de suscripción. |
+| `[x]`  | `/dashboard/membership` | Planes Nivel Plata + panel alumno + selector de profesor AMP-05/#70 (debajo de membresía; FULL). Admin planes SUPER_ADMIN/DIRECTOR; ADMINISTRATIVE solo lectura. |
 | `[x]`  | `/dashboard/students` | API real `GET/POST /students`. Session gate via layout. |
 | `[x]`  | `/dashboard/students/[id]` | API real `GET/PATCH/DELETE`; teacher via `/students/:id/teacher`. |
-| `[x]`  | `/dashboard/teachers` | API real `GET/POST /teachers` (+ level, availability). |
-| `[x]`  | `/dashboard/teachers/[id]` | API real `GET/PATCH/DELETE`. |
-| `[x]`  | `/dashboard/assignments` | API real assign via `POST /students/:id/teacher`. |
+| `[x]`  | `/dashboard/teachers` | API real `GET/POST /teachers` (+ `levels[]` CEFR AMP-02/#68, availability, academy % override #55). |
+| `[x]`  | `/dashboard/teachers/[id]` | API real `GET/PATCH/DELETE` (+ multi-level checkboxes AMP-02/#68; effective split / override #55). |
+| `[x]`  | `/dashboard/assignments` | API real assign via `POST /students/:id/teacher` (MEJ-01: solo profesores cuyo `levels` incluye el nivel del estudiante). |
 | `[x]`  | `/dashboard/courses` | API real `GET/POST /courses` (`courseType`/`serviceType`). Session gate via layout. |
 | `[x]`  | `/dashboard/courses/[id]` | API real `GET/PATCH/DELETE` (soft-delete) + sección Materiales (LINK + FILE 3-step). Session gate via layout. |
 | `[x]`  | `/dashboard/online-courses` | Backoffice cursos online: listado + crear (`GET/POST /online-courses`). |
@@ -47,13 +50,14 @@ cableados a API real (Fase 3). Sin DEV bypass. `lib/academy-data.ts` eliminado (
 | `[x]`  | `/dashboard/student/courses` | Estudiante: cursos online inscritos + progreso %. |
 | `[x]`  | `/dashboard/student/courses/[slug]` | Viewer: temario, lección, progreso, quiz, prev/next. |
 | `[x]`  | `/dashboard/groups` | API real `GET/POST /groups` (+ teacher/schedule opcionales al crear). Session gate via layout. |
-| `[x]`  | `/dashboard/groups/[id]` | API real detail: PATCH/DELETE; teacher; scheduleOptionId; enrollment máx. 15. Session gate via layout. |
+| `[x]`  | `/dashboard/groups/[id]` | API real detail: PATCH/DELETE; principal + auxiliares AMP-01/#69; scheduleOptionId; enrollment máx. 15. Session gate via layout. |
 | `[x]`  | `/dashboard/calendar` | API real `GET /classes/calendar?from&to` (mes civil). Session gate via layout. |
 | `[x]`  | `/dashboard/classes` | API real `GET/POST /classes` + generate `POST /groups/:id/classes/generate`. Session gate via layout. |
 | `[x]`  | `/dashboard/classes/[id]` | API real detail: PATCH/DELETE; attendance + notes + materials panels. Session gate via layout. |
-| `[x]`  | `/dashboard/administratives` | API real `POST /users/administratives` (create-only; no list). Nav: SUPER_ADMIN/DIRECTOR only. |
+| `[x]`  | `/dashboard/administratives` | List + create (`GET /administratives`, `POST /users/administratives`) + salario HR opcional. Nav: SUPER_ADMIN/DIRECTOR only. |
+| `[x]`  | `/dashboard/administratives/[id]` | Ficha HR: edición, Desactivar/Reactivar; si inactivo, Borrar perfil (confirm). AMP-04. |
 | `[x]`  | `/dashboard/permissions` | API real catalog + grant/revoke ADMINISTRATIVE. Nav: SUPER_ADMIN/DIRECTOR only. |
-| `[x]`  | `/dashboard/settings` | Session from `/auth/me`; logout `POST /api/auth/logout`. Theme still local. |
+| `[x]`  | `/dashboard/settings` | Session from `/auth/me`; change password `POST /auth/password/change`; logout. Theme still local. All roles (nav for STUDENT/TEACHER too). |
 | `[x]`  | `/design-system` | Internal UI kit page from academia-front (`noindex` via robots disallow). |
 
 ### API routes
@@ -65,7 +69,12 @@ cableados a API real (Fase 3). Sin DEV bypass. `lib/academy-data.ts` eliminado (
 | `[x]`  | `POST /auth/logout`| 204, clears the cookie.                                                  |
 | `[x]`  | `GET /auth/me`     | Requires a valid session; reloads the user, so revocation is immediate.  |
 | `[x]`  | `POST /users/directors` | SUPER_ADMIN + `requirePermission(users, create)`. Provisions DIRECTOR. |
-| `[x]`  | `POST /users/administratives` | `requirePermission(users, create)`. SUPER_ADMIN/DIRECTOR bypass. |
+| `[x]`  | `POST /users/administratives` | `users.create`; crea User + AdministrativeProfile; salary solo SUPER_ADMIN/DIRECTOR (#55). |
+| `[x]`  | `GET /administratives` | `users.read`. Lista fichas HR. |
+| `[x]`  | `GET /administratives/:id` | `users.read`. |
+| `[x]`  | `PATCH /administratives/:id` | `users.update`; salary* solo SUPER_ADMIN/DIRECTOR (#55). |
+| `[x]`  | `DELETE /administratives/:id` | Soft-deactivate (`isActive=false` profile+User). `users.update` (no `users.delete` en catálogo). AMP-04. |
+| `[x]`  | `DELETE /administratives/:id/permanent` | Hard delete solo si ya inactivo (204). 409 si activo o FKs. AMP-04. |
 | `[x]`  | `POST /users/teachers` | `requirePermission(users, create)`. SUPER_ADMIN/DIRECTOR bypass. |
 | `[x]`  | `POST /users/students` | `requirePermission(users, create)`. SUPER_ADMIN/DIRECTOR bypass; TEACHER denied without grant. |
 | `[x]`  | `GET /permissions/catalog` | `authenticate` + `requirePermission(permissions, read)`. SUPER_ADMIN/DIRECTOR bypass; others need grant. |
@@ -77,13 +86,13 @@ cableados a API real (Fase 3). Sin DEV bypass. `lib/academy-data.ts` eliminado (
 | `[x]`  | `GET /students/:id` | `students.read` o el propio STUDENT (ownership). Sin secretos de User. |
 | `[x]`  | `PATCH /students/:id` | `requirePermission(students, update)`. |
 | `[x]`  | `DELETE /students/:id` | `requirePermission(students, delete)`. Baja lógica (`isActive=false`). |
-| `[x]`  | `GET /teachers` | `requirePermission(teachers, read)`. Lista perfiles académicos. |
-| `[x]`  | `POST /teachers` | `requirePermission(teachers, create)`. Crea User+Teacher o perfil sobre TEACHER existente. |
-| `[x]`  | `GET /teachers/:id` | `teachers.read` o el propio TEACHER (ownership). Sin secretos de User. |
-| `[x]`  | `PATCH /teachers/:id` | `requirePermission(teachers, update)`. |
+| `[x]`  | `GET /teachers` | `requirePermission(teachers, read)`. Lista perfiles académicos (`levels[]` AMP-02/#68). |
+| `[x]`  | `POST /teachers` | `teachers.create`. Crea User+Teacher; body `levels` (≥1 CEFR); `academyPercentageOverride` solo SUPER_ADMIN/DIRECTOR (#55). |
+| `[x]`  | `GET /teachers/:id` | `teachers.read` o el propio TEACHER (ownership). Incluye `levels`, override + % efectivo. |
+| `[x]`  | `PATCH /teachers/:id` | `teachers.update`; `levels` opcional; override solo SUPER_ADMIN/DIRECTOR (#55). |
 | `[x]`  | `DELETE /teachers/:id` | `requirePermission(teachers, delete)`. Baja lógica (`isActive=false`). |
 | `[x]`  | `GET /students/:id/teacher` | `assignments.read` o el propio STUDENT. Asignación actual. |
-| `[x]`  | `POST /students/:id/teacher` | `requirePermission(assignments, create)`. Asigna/reemplaza profesor. TEACHER no puede autoasignarse (actor = sesión). |
+| `[x]`  | `POST /students/:id/teacher` | `requirePermission(assignments, create)`. Asigna/reemplaza profesor. TEACHER no puede autoasignarse (actor = sesión). MEJ-01: rechazo si niveles incompatibles. |
 | `[x]`  | `DELETE /students/:id/teacher` | `requirePermission(assignments, update)`. Quita la asignación actual. |
 | `[x]`  | `GET /courses` | `requirePermission(courses, read)`. |
 | `[x]`  | `POST /courses` | `requirePermission(courses, create)`. Requiere `courseType` + `serviceType`. |
@@ -95,9 +104,12 @@ cableados a API real (Fase 3). Sin DEV bypass. `lib/academy-data.ts` eliminado (
 | `[x]`  | `GET /groups/:id` | `requirePermission(groups, read)`. |
 | `[x]`  | `PATCH /groups/:id` | `requirePermission(groups, update)`. Incluye `scheduleOptionId` opcional (opción activa). |
 | `[x]`  | `DELETE /groups/:id` | `requirePermission(groups, delete)`. Baja lógica (`isActive=false`). |
-| `[x]`  | `GET /groups/:id/teacher` | `requirePermission(groups, read)`. Teacher actual del grupo. |
-| `[x]`  | `POST /groups/:id/teacher` | `requirePermission(groups, update)`. Asigna/reemplaza teacher (activo). Self-assign TEACHER permitido con permiso. |
-| `[x]`  | `DELETE /groups/:id/teacher` | `requirePermission(groups, update)`. Quita teacher del grupo. |
+| `[x]`  | `GET /groups/:id/teacher` | `requirePermission(groups, read)`. Profesor principal del grupo. |
+| `[x]`  | `POST /groups/:id/teacher` | `requirePermission(groups, update)`. Asigna/reemplaza principal (activo). Self-assign TEACHER permitido con permiso. Promover auxiliar lo saca de auxiliares. |
+| `[x]`  | `DELETE /groups/:id/teacher` | `requirePermission(groups, update)`. Quita principal del grupo (auxiliares intactos). |
+| `[x]`  | `GET /groups/:id/auxiliaries` | `groups.read`. Lista auxiliares AMP-01/#69. |
+| `[x]`  | `POST /groups/:id/auxiliaries` | `groups.update`. Agrega auxiliar (≠ principal; máx. 5). |
+| `[x]`  | `DELETE /groups/:id/auxiliaries/:teacherId` | `groups.update`. Quita auxiliar. |
 | `[x]`  | `GET /schedule-options` | `requirePermission(schedules, read)`. Catálogo de franjas semanales (dropdown-ready). |
 | `[x]`  | `POST /schedule-options` | `requirePermission(schedules, create)`. day + start/end HH:mm; label derivado. |
 | `[x]`  | `GET /schedule-options/:id` | `requirePermission(schedules, read)`. |
@@ -167,7 +179,8 @@ service (Neon for PostgreSQL DEV).
 - [x] Permission-change audit trail — DB append on GRANT/REVOKE (no list UI yet)
 - [x] Authorization matrix for **Stage 1** API routes (`authorization-matrix.test.ts`) — not a full multi-module matrix
 - [x] `/dashboard/settings` — session/identity; no editable academy config in Stage 1
-- [x] `/dashboard/administratives` — create ADMINISTRATIVE (no list API)
+- [x] `/dashboard/administratives` — list + create ADMINISTRATIVE (+ salary HR)
+- [x] `/dashboard/administratives/[id]` — edit ficha / salary HR + Desactivar/Reactivar (AMP-04)
 - [x] `/dashboard/permissions` — catalog + grant/revoke ADMINISTRATIVE
 
 TODO:
@@ -327,8 +340,8 @@ Payment MANUAL still explicit).
 | Status | Route | Notes |
 | ------ | ----- | ----- |
 | `[x]` | `GET/PATCH /finance/settings` | PATCH: SUPER_ADMIN/DIRECTOR only |
-| `[x]` | `GET/POST /finance/charges`, `GET /finance/charges/:id` | ownership + finance.*; POST admin backfill (idempotent) |
-| `[x]` | `GET/POST /finance/payments`, succeed MANUAL, refunds | Freeze on SUCCEEDED |
+| `[x]` | `GET/POST /finance/charges`, `GET /finance/charges/:id` | ownership + finance.*; POST admin backfill (idempotent). Charge DTO includes nullable `subscriptionId` (membership commercial unit, MEM-05) |
+| `[x]` | `GET/POST /finance/payments`, succeed MANUAL, refunds | Freeze on SUCCEEDED. `POST /finance/payments/:id/refunds` on a membership Payment (MEM-05c): no allocation; subscription → CANCELLED + `accessScope=MEMBERSHIP_ONLY` (7-day policy not enforced) |
 | `[x]` | `GET /finance/allocations` (+ `:id`) | read-only immutable |
 | `[x]` | `GET/POST /finance/settlements`, mark-paid | OPEN → MARKED_PAID |
 | `[x]` | `POST\|GET /finance/webhooks/mercado-pago` | Native MP notification → fetch Payment → validate amount/currency/`external_reference`; `x-signature` required when secret set (always in production); idempotent WebhookEvent |
@@ -437,6 +450,100 @@ TODO:
 - Privacy/security documentation (data inventory, retention).
 - Automated axe checks in CI.
 
+## Stage 10 — MVP Functional Closure — IN PROGRESS
+
+**Status:** Stage 10 tickets AUTH/TZ/MEET/MAIL/AUDIT complete (Resend QA env
+still blocked). See `TODO.md` Stage 10.
+**Depends on:** Stage 1 session auth, notifications/Resend, Stage 4 calendar +
+Meet/Zoom.
+
+Private / `noindex`. Do not expose tokens or account state via public metadata.
+
+| Status | Route / API surface | Access intent |
+| --- | --- | --- |
+| `[x]` | `POST /auth/password/forgot` | Public; anti-enumeration; rate limited |
+| `[x]` | `POST /auth/password/reset` | Public; single-use token |
+| `[x]` | `/recuperar-contrasena` | Public; request reset email |
+| `[x]` | `/restablecer-contrasena` | Public; set new password via token |
+| `[x]` | `POST /auth/invitations/accept` | Public; activation set-password |
+| `[x]` | `POST /auth/invitations/resend` | students/teachers/users create |
+| `[x]` | `/activar-cuenta` | Public activation UI |
+| `[x]` | `POST /auth/password/change` | Authenticated; all roles |
+| `[x]` | `/dashboard/settings` (change password) | Authenticated; form + nav for all roles |
+| `[x]` | `PATCH /auth/me/timezone` | Authenticated self; IANA or null |
+| `[x]` | `/dashboard/settings` (timezone) | Authenticated; detect + persist |
+| `[x]` | Calendar/class UI show viewer TZ | Authenticated (S10-TZ-02) |
+
+Existing `[x]` session routes unchanged: `POST /auth/login`, `POST /auth/logout`,
+`GET /auth/me`.
+
+## Stage 11 — Membership Management & Student Reactivation — PLANNED
+
+**Status:** S11-MEM-01..04 done; S11-MEM-05 (checkout + activation on payment) implemented, pending QA/integration run. MEM-06 still planned; automatic lapse (MEM-05b) available as ops endpoint + GitHub Action scheduler (needs secrets per env) (`TODO.md` Stage 11).
+**Depends on:** Stage 1 auth, Stage 6 Finance (payments), existing Nivel Plata UI
+(`/dashboard/membership` UI-only today).
+**Boundary:** separate from Stage 10 and from org scopes (#56).
+
+Private / `noindex`. Catalog must not be a public marketing route.
+
+| Status | Route / API surface | Access intent |
+| --- | --- | --- |
+| `[x]` | `/dashboard/membership` | Catalog API + admin panel (MEM-02); student title/nav «Mi membresía» (MEM-03); student panel + checkout (MEM-05/05d); AMP-05 teacher picker under membership (#70). Schema #65. |
+| `[x]` | `GET /membership/catalog` | Any authenticated role; active plans only, sorted, + shared benefits. Prices as minor-unit strings. |
+| `[x]` | `GET /membership/plans`, `GET /membership/plans/:id` | SUPER_ADMIN, DIRECTOR, ADMINISTRATIVE (read-only; incl. inactive). TEACHER/STUDENT → 403. |
+| `[x]` | `POST /membership/plans` | SUPER_ADMIN + DIRECTOR. `code` unique + immutable (UI to create plans: not yet). |
+| `[x]` | `PATCH /membership/plans/:id` | SUPER_ADMIN + DIRECTOR. Edits name/price/currency/equivalent/savings/highlights/recommended; never mutates subscriptions or charges. |
+| `[x]` | `GET /membership/plans/:id/history` | SUPER_ADMIN + DIRECTOR only (ADMINISTRATIVE/TEACHER/STUDENT → 403; unknown/malformed id → 404). Append-only price/copy audit of the live plan, newest first (`revisions[]`: name, billingPeriod, amountMinor, currency, monthlyEquivalentMinor, savingsPercent, highlights, changedByUserId/Name, createdAt). Read-only: PATCH/PUT/POST/DELETE on this path do not exist (404). Never affects subscriptions (MEM-06). |
+| `[x]` | `POST /membership/plans/:id/activate` · `/deactivate` | SUPER_ADMIN + DIRECTOR. Idempotent; last active plan cannot be deactivated (409). |
+| `[x]` | `PATCH /membership/plans/reorder` | SUPER_ADMIN + DIRECTOR. Body `{ orderedIds }` must list every plan once. |
+| `[x]` | Admin membership plans UI (`/dashboard/membership` panel) | SUPER_ADMIN + DIRECTOR create («Crear plan») and edit; ADMINISTRATIVE read-only (S11-MEM-02). «Historial» per plan (fecha, precio, modificado por; SUPER_ADMIN/DIRECTOR only, MEM-06) |
+| `[x]` | Student nav «Mi membresía» | STUDENT → `/dashboard/membership` (MEM-03); MEMBERSHIP_ONLY students only see «Mi membresía» + «Configuración» (MEM-04) |
+| `[~]` | Limited inactive-student shell (membership + checkout only) | `Student.accessScope=MEMBERSHIP_ONLY` (#66). Web `AccessScopeGate` redirects every `/dashboard/**` except `/dashboard/membership` and `/dashboard/settings`. Reactivation (→ FULL) is automatic on payment SUCCEEDED (MEM-05); lapse (→ MEMBERSHIP_ONLY) runs via `POST /membership/subscriptions/lapse-expired` (MEM-05b; daily GitHub Action once secrets are configured) or staff PATCH. |
+| `[x]` | API guard for `MEMBERSHIP_ONLY` students | `authenticate()` → 403 `ACADEMIC_ACCESS_PAUSED` outside allowlist: `/auth/*`, `GET /membership/catalog`, `/students/me/membership*` (MEM-05/05d routes, incl. `/submissions*`), `/notifications*`. Staff always FULL. |
+| `[x]` | `PATCH /students/:id/access-scope` | SUPER_ADMIN + DIRECTOR only. Body `{ accessScope: 'FULL' \| 'MEMBERSHIP_ONLY' }`; does not touch `User.isActive`. QA/support (payment success flips to FULL automatically since MEM-05). |
+| `[x]` | `GET /students/me/teachers` | STUDENT + FULL (AMP-05/#70). Catálogo sanitizado filtrado por nivel + disponibilidad. |
+| `[x]` | `GET /students/me/teacher` | STUDENT + FULL. Assignment propia + ficha sanitizada (null si sin asignar). |
+| `[x]` | `POST /students/me/teacher` | STUDENT + FULL. Autoasignación 1:1 (MEJ-01); sin `assignments.create`. |
+| `[x]` | `GET /students/me/membership` | STUDENT only (incl. MEMBERSHIP_ONLY; TEACHER/staff 403). `{ accessScope, subscription \| null, openCharge \| null }`. |
+| `[x]` | `POST /students/me/membership/checkout` | STUDENT only. Body `{ planId }`. Creates `PENDING_PAYMENT` subscription (frozen price) + OPEN Charge (`subscriptionId`, no teacher). 201 new / 200 idempotent same plan; 409 if ACTIVE/PAUSED/PAST_DUE-other or payment in flight. Never grants access. |
+| `[x]` | `POST /students/me/membership/charges/:chargeId/pay` | STUDENT only; only own membership Charges (else 404). Same provider flow as `/students/me/finance/charges/:chargeId/pay` (blocked for MEMBERSHIP_ONLY), PSP return → `/dashboard/membership?paid=1`. |
+| `[x]` | `GET/POST /students/me/membership/submissions` | STUDENT only (incl. MEMBERSHIP_ONLY; TEACHER/staff 403). GET lists own submissions on membership Charges (`?chargeId=` optional; non-membership rows are never returned). POST = same body as `/students/me/finance/submissions`; Charge must be an owned membership Charge (else 404) and OPEN. Never grants access (MEM-05d). |
+| `[x]` | `POST /students/me/membership/submissions/:id/receipt/upload` · `/complete`, `GET .../receipt` | STUDENT only; own submission on a membership Charge (else 404). Presigned PDF/JPG/PNG/WebP ≤ 5 MB, magic-byte check on complete, signed download (MEM-05d). |
+| `[x]` | Staff approval of a membership receipt | Existing `POST /finance/submissions/:id/approve` (`finance:update`; SUPER_ADMIN/DIRECTOR bypass) → MANUAL Payment → `succeedPayment` → subscription `ACTIVE` + `accessScope=FULL` (same path as PSP pay). |
+| `[x]` | Reactivation after payment succeeded | System: `succeedPayment` on a membership Charge → subscription `ACTIVE` + `Student.accessScope=FULL` in the same transaction; no RevenueAllocation (MEM-05). |
+| `[~]` | `POST /membership/subscriptions/lapse-expired` | SUPER_ADMIN + DIRECTOR session, **or** header `x-cron-secret` = `MEMBERSHIP_LAPSE_CRON_SECRET` (timing-safe, ≥32 chars; unset → 403, wrong → 401; no other membership route accepts it). TEACHER/ADMINISTRATIVE/STUDENT → 403. Ops trigger for the commercial lapse (MEM-05b): ACTIVE/PAST_DUE with `currentPeriodEnd <= now` → `EXPIRED` + `Student.accessScope=MEMBERSHIP_ONLY`; in-period rows untouched. Idempotent; returns `{ lapsed, subscriptionIds }`. Scheduler: `.github/workflows/membership-lapse.yml` (daily `15 6 * * *` UTC + manual; skips if `MEMBERSHIP_LAPSE_API_URL` / `MEMBERSHIP_LAPSE_CRON_SECRET` are unset) — configure per QA/Prod. |
+| `[ ]` | Renewal charges / `PAST_DUE` transition | System job (auto-renewal out of scope of MEM-05b) |
+| `[ ]` | Plan/price history (read) | SUPER_ADMIN + DIRECTOR |
+
+Staff keep «Membresía» under Academia; students use «Mi membresía». TEACHER has
+no membership nav (soft gate on page).
+
+## Organizational scopes (multi-director tracks) — PLANNED
+
+**Status:** design only (`docs/DECISIONS.md` #56). No routes implemented.
+**Stage:** post-MVP product slice (single academy; scoped visibility).
+**Depends on:** Stage 1 authz, Stage 2–4 registries, Stage 6 Finance (status
+redaction only for track directors).
+
+Purpose: General Director sees all scopes; track directors manage teachers,
+students, groups, classes, and assignments **within** their scope; Finance UI
+for track directors shows payment/settlement **status without amounts**.
+
+Planned (names indicative until implementation):
+
+| Status | Route / API surface | Access intent |
+| --- | --- | --- |
+| `[ ]` | Scope catalog / membership admin | SUPER_ADMIN + General Director |
+| `[ ]` | Teacher/student/group/class create & list (scoped) | Track director: own scope; General: all |
+| `[ ]` | Assignments create/update (intra-scope only) | Track director + General |
+| `[ ]` | Reassign teacher/student **between** scopes | General Director / SUPER_ADMIN only |
+| `[ ]` | Finance admin status projection (no amounts) | Track director read |
+| `[ ]` | Existing `/dashboard/finance*` amounts + mutations | General Director / SUPER_ADMIN (unchanged intent) |
+| `[ ]` | Optional: report financial inconsistency to General | Track director → General (later) |
+
+Private dashboard routes remain `noindex`. Do not expose scope membership or
+finance status via public metadata.
+
 ## Future — Explicitly Not MVP
 
 - [ ] Native video classroom
@@ -450,3 +557,4 @@ TODO:
 - [ ] Advanced certification
 - [ ] Automated Zoom provisioning (Google Meet create/update/delete + description shipped)
 - [ ] Advanced analytics
+- [ ] Organizational scopes / multi-director tracks (see section above + #56)

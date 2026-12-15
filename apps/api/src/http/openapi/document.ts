@@ -111,6 +111,11 @@ export function buildOpenApiDocument(): OpenApiDocument {
           'Settings, charges, payments, refunds, allocations, settlements, provider webhooks',
       },
       {
+        name: 'Membership',
+        description:
+          'Nivel Plata plan catalog (S11-MEM-02): admin-managed prices, student catalog',
+      },
+      {
         name: 'OnlineCourses',
         description:
           'Async LMS: admin CRUD, public catalogue, student enroll/progress',

@@ -17,6 +17,11 @@ export function canEditFinanceSettingsUi(role: Role): boolean {
   return role === 'SUPER_ADMIN' || role === 'DIRECTOR';
 }
 
+/** Teacher academy % override + administrative salary — SUPER_ADMIN / DIRECTOR (#55). */
+export function canEditCompensationUi(role: Role): boolean {
+  return role === 'SUPER_ADMIN' || role === 'DIRECTOR';
+}
+
 /**
  * Finance mutation UX (charges/payments/refunds/settlements).
  * API `finance.*` remains authoritative; ADMINISTRATIVE may still 403 without grants.

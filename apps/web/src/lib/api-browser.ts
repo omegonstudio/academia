@@ -4,12 +4,30 @@
  */
 
 import {
+  assignGroupAuxiliaryTeacherRequestSchema,
   assignGroupTeacherRequestSchema,
+  studentOwnTeacherResponseSchema,
+  studentTeacherCatalogResponseSchema,
   assignTeacherRequestSchema,
   attendanceListResponseSchema,
   attendanceResponseSchema,
   chargeListResponseSchema,
   chargeResponseSchema,
+  blabla2goOfferResponseSchema,
+  createMembershipPlanRequestSchema,
+  membershipCatalogResponseSchema,
+  publicBlabla2goOfferResponseSchema,
+  updateBlabla2goOfferRequestSchema,
+  membershipCheckoutResponseSchema,
+  paymentSubmissionListResponseSchema,
+  paymentSubmissionResponseSchema,
+  receiptUploadResponseSchema,
+  studentMembershipResponseSchema,
+  membershipPlanHistoryResponseSchema,
+  membershipPlanListResponseSchema,
+  membershipPlanResponseSchema,
+  reorderMembershipPlansRequestSchema,
+  updateMembershipPlanRequestSchema,
   classNoteListResponseSchema,
   classNoteResponseSchema,
   classSessionCalendarResponseSchema,
@@ -47,6 +65,8 @@ import {
   generateClassSessionsResponseSchema,
   groupListResponseSchema,
   groupResponseSchema,
+  groupAuxiliaryTeacherListResponseSchema,
+  groupAuxiliaryTeacherResponseSchema,
   groupTeacherResponseSchema,
   managePermissionRequestSchema,
   markTeacherSettlementPaidRequestSchema,
@@ -78,7 +98,10 @@ import {
   approvePaymentSubmissionRequestSchema,
   reviewPaymentSubmissionRequestSchema,
   permissionMutationResponseSchema,
-  provisionAdministrativeRequestSchema,
+  administrativeListResponseSchema,
+  administrativeResponseSchema,
+  createAdministrativeRequestSchema,
+  updateAdministrativeRequestSchema,
   publicOnlineCourseListResponseSchema,
   publicOnlineCourseResponseSchema,
   refundResponseSchema,
@@ -86,7 +109,10 @@ import {
   reorderOnlineLessonsRequestSchema,
   revenueAllocationListResponseSchema,
   scheduleOptionListResponseSchema,
+  passwordChangeRequestSchema,
+  passwordChangeResponseSchema,
   sessionResponseSchema,
+  updateTimezoneRequestSchema,
   studentListResponseSchema,
   studentOnlineCourseOutlineSchema,
   studentOnlineLessonDetailSchema,
@@ -159,7 +185,11 @@ import {
   type GenerateClassSessionsRequest,
   type GenerateClassSessionsResponse,
   type Group,
+  type GroupAuxiliaryTeacher,
   type GroupTeacherResponse,
+  type StudentOwnTeacherResponse,
+  type StudentTeacherCatalogResponse,
+  type TeacherAssignment,
   type ManagePermissionRequest,
   type Material,
   type MaterialDownloadResponse,
@@ -178,10 +208,15 @@ import {
   type OnlineQuizAttemptResult,
   type OnlineQuizPublic,
   type UpsertOnlineQuizRequest,
+  type PasswordChangeRequest,
+  type SessionResponse,
+  type UpdateTimezoneRequest,
   type Payment,
   type PaymentListQuery,
   type PermissionRef,
-  type ProvisionAdministrativeRequest,
+  type Administrative,
+  type CreateAdministrativeRequest,
+  type UpdateAdministrativeRequest,
   type PublicOnlineCourse,
   type PublicOnlineCourseListResponse,
   type Refund,
@@ -192,6 +227,10 @@ import {
   type Student,
   type StudentAttendanceItem,
   type StudentFinanceCheckoutResponse,
+  type MembershipCheckoutResponse,
+  type PaymentSubmission,
+  type CreatePaymentSubmissionRequest as CreateMembershipSubmissionRequest,
+  type StudentMembershipResponse,
   type StudentFinanceResponse,
   type StudentOnlineCourseOutline,
   type StudentOnlineLessonDetail,
@@ -199,7 +238,6 @@ import {
   type Teacher,
   type TeacherAttendanceItem,
   type TeacherHubStudent,
-  type TeacherAssignment,
   type TeacherSettlement,
   type UpdateAttendanceRequest,
   type UpdateClassNoteRequest,
@@ -211,6 +249,14 @@ import {
   type UpdateOnlineCourseModuleRequest,
   type UpdateOnlineCourseRequest,
   type UpdateOnlineLessonProgressRequest,
+  type Blabla2goOffer,
+  type CreateMembershipPlanRequest,
+  type MembershipCatalogResponse,
+  type MembershipPlan,
+  type MembershipPlanRevision,
+  type PublicBlabla2goOffer,
+  type UpdateBlabla2goOfferRequest,
+  type UpdateMembershipPlanRequest,
   type UpdateOnlineLessonRequest,
   type UpdateStudentRequest,
   type UpdateTeacherRequest,
@@ -1552,6 +1598,119 @@ export async function unassignGroupTeacherBrowser(
         message: genericError(
           response.status,
           'No pudimos quitar el profesor del grupo.',
+        ),
+      };
+    }
+    return { ok: true, data: null };
+  } catch {
+    return {
+      ok: false,
+      status: 503,
+      message: 'No pudimos conectar con el servidor.',
+    };
+  }
+}
+
+export async function listGroupAuxiliariesBrowser(
+  groupId: string,
+): Promise<BrowserApiResult<GroupAuxiliaryTeacher[]>> {
+  try {
+    const response = await browserFetch(`/groups/${groupId}/auxiliaries`);
+    if (!response.ok) {
+      return {
+        ok: false,
+        status: response.status,
+        message: genericError(
+          response.status,
+          'No pudimos cargar los profesores auxiliares.',
+        ),
+      };
+    }
+    const parsed = groupAuxiliaryTeacherListResponseSchema.safeParse(
+      await response.json(),
+    );
+    if (!parsed.success) {
+      return {
+        ok: false,
+        status: 500,
+        message: 'Respuesta inválida del servidor.',
+      };
+    }
+    return { ok: true, data: parsed.data.auxiliaries };
+  } catch {
+    return {
+      ok: false,
+      status: 503,
+      message: 'No pudimos conectar con el servidor.',
+    };
+  }
+}
+
+export async function assignGroupAuxiliaryBrowser(
+  groupId: string,
+  teacherId: string,
+): Promise<BrowserApiResult<GroupAuxiliaryTeacher>> {
+  const validated = assignGroupAuxiliaryTeacherRequestSchema.safeParse({
+    teacherId,
+  });
+  if (!validated.success) {
+    return {
+      ok: false,
+      status: 400,
+      message: 'Revisá los datos e intentá de nuevo.',
+    };
+  }
+  try {
+    const response = await browserFetch(`/groups/${groupId}/auxiliaries`, {
+      method: 'POST',
+      body: JSON.stringify(validated.data),
+    });
+    if (!response.ok) {
+      return {
+        ok: false,
+        status: response.status,
+        message: genericError(
+          response.status,
+          'No pudimos agregar el profesor auxiliar.',
+        ),
+      };
+    }
+    const parsed = groupAuxiliaryTeacherResponseSchema.safeParse(
+      await response.json(),
+    );
+    if (!parsed.success) {
+      return {
+        ok: false,
+        status: 500,
+        message: 'Respuesta inválida del servidor.',
+      };
+    }
+    return { ok: true, data: parsed.data.auxiliary };
+  } catch {
+    return {
+      ok: false,
+      status: 503,
+      message: 'No pudimos conectar con el servidor.',
+    };
+  }
+}
+
+export async function unassignGroupAuxiliaryBrowser(
+  groupId: string,
+  teacherId: string,
+): Promise<BrowserApiResult<null>> {
+  try {
+    const response = await browserFetch(
+      `/groups/${groupId}/auxiliaries/${teacherId}`,
+      { method: 'DELETE' },
+    );
+    if (!response.ok && response.status !== 204) {
+      return {
+        ok: false,
+        status: response.status,
+        message: genericError(
+          response.status,
+          'No pudimos quitar el profesor auxiliar.',
         ),
       };
     }
@@ -3639,15 +3798,15 @@ export async function listFinanceSubmissionEventsBrowser(
 }
 
 export async function provisionAdministrativeBrowser(
-  body: ProvisionAdministrativeRequest,
-): Promise<BrowserApiResult<SessionUser>> {
-  const validated = provisionAdministrativeRequestSchema.safeParse(body);
+  body: CreateAdministrativeRequest,
+): Promise<BrowserApiResult<Administrative>> {
+  const validated = createAdministrativeRequestSchema.safeParse(body);
   if (!validated.success) {
     return {
       ok: false,
       status: 400,
       message:
-        'Revisá email, contraseña (mín. 12 caracteres) y nombre opcional.',
+        'Revisá email, contraseña (mín. 12 caracteres), nombre y salario opcional.',
     };
   }
   try {
@@ -3665,7 +3824,7 @@ export async function provisionAdministrativeBrowser(
         ),
       };
     }
-    const parsed = sessionResponseSchema.safeParse(await response.json());
+    const parsed = administrativeResponseSchema.safeParse(await response.json());
     if (!parsed.success) {
       return {
         ok: false,
@@ -3673,7 +3832,185 @@ export async function provisionAdministrativeBrowser(
         message: 'Respuesta inválida del servidor.',
       };
     }
-    return { ok: true, data: parsed.data.user };
+    return { ok: true, data: parsed.data.administrative };
+  } catch {
+    return {
+      ok: false,
+      status: 503,
+      message: 'No pudimos conectar con el servidor.',
+    };
+  }
+}
+
+export async function listAdministrativesBrowser(): Promise<
+  BrowserApiResult<Administrative[]>
+> {
+  try {
+    const response = await browserFetch('/administratives');
+    if (!response.ok) {
+      return {
+        ok: false,
+        status: response.status,
+        message: identityMutationErrorMessage(response.status, 'administrative'),
+      };
+    }
+    const parsed = administrativeListResponseSchema.safeParse(
+      await response.json(),
+    );
+    if (!parsed.success) {
+      return {
+        ok: false,
+        status: 500,
+        message: 'Respuesta inválida del servidor.',
+      };
+    }
+    return { ok: true, data: parsed.data.administratives };
+  } catch {
+    return {
+      ok: false,
+      status: 503,
+      message: 'No pudimos conectar con el servidor.',
+    };
+  }
+}
+
+export async function getAdministrativeBrowser(
+  id: string,
+): Promise<BrowserApiResult<Administrative>> {
+  try {
+    const response = await browserFetch(`/administratives/${id}`);
+    if (!response.ok) {
+      return {
+        ok: false,
+        status: response.status,
+        message:
+          response.status === 404
+            ? 'Administrativo no encontrado.'
+            : identityMutationErrorMessage(response.status, 'administrative'),
+      };
+    }
+    const parsed = administrativeResponseSchema.safeParse(await response.json());
+    if (!parsed.success) {
+      return {
+        ok: false,
+        status: 500,
+        message: 'Respuesta inválida del servidor.',
+      };
+    }
+    return { ok: true, data: parsed.data.administrative };
+  } catch {
+    return {
+      ok: false,
+      status: 503,
+      message: 'No pudimos conectar con el servidor.',
+    };
+  }
+}
+
+export async function updateAdministrativeBrowser(
+  id: string,
+  body: UpdateAdministrativeRequest,
+): Promise<BrowserApiResult<Administrative>> {
+  const validated = updateAdministrativeRequestSchema.safeParse(body);
+  if (!validated.success) {
+    return {
+      ok: false,
+      status: 400,
+      message: 'Revisá los datos del administrativo.',
+    };
+  }
+  try {
+    const response = await browserFetch(`/administratives/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(validated.data),
+    });
+    if (!response.ok) {
+      return {
+        ok: false,
+        status: response.status,
+        message: identityMutationErrorMessage(
+          response.status,
+          'administrative',
+        ),
+      };
+    }
+    const parsed = administrativeResponseSchema.safeParse(await response.json());
+    if (!parsed.success) {
+      return {
+        ok: false,
+        status: 500,
+        message: 'Respuesta inválida del servidor.',
+      };
+    }
+    return { ok: true, data: parsed.data.administrative };
+  } catch {
+    return {
+      ok: false,
+      status: 503,
+      message: 'No pudimos conectar con el servidor.',
+    };
+  }
+}
+
+export async function deactivateAdministrativeBrowser(
+  id: string,
+): Promise<BrowserApiResult<Administrative>> {
+  try {
+    const response = await browserFetch(`/administratives/${id}`, {
+      method: 'DELETE',
+    });
+    if (!response.ok) {
+      return {
+        ok: false,
+        status: response.status,
+        message:
+          response.status === 404
+            ? 'Administrativo no encontrado.'
+            : identityMutationErrorMessage(response.status, 'administrative'),
+      };
+    }
+    const parsed = administrativeResponseSchema.safeParse(await response.json());
+    if (!parsed.success) {
+      return {
+        ok: false,
+        status: 500,
+        message: 'Respuesta inválida del servidor.',
+      };
+    }
+    return { ok: true, data: parsed.data.administrative };
+  } catch {
+    return {
+      ok: false,
+      status: 503,
+      message: 'No pudimos conectar con el servidor.',
+    };
+  }
+}
+
+export async function purgeAdministrativeBrowser(
+  id: string,
+): Promise<BrowserApiResult<null>> {
+  try {
+    const response = await browserFetch(`/administratives/${id}/permanent`, {
+      method: 'DELETE',
+    });
+    if (response.status === 204) {
+      return { ok: true, data: null };
+    }
+    if (!response.ok) {
+      let message = identityMutationErrorMessage(
+        response.status,
+        'administrative',
+      );
+      if (response.status === 409) {
+        message =
+          'No se puede borrar: desactivalo primero o hay registros vinculados.';
+      } else if (response.status === 404) {
+        message = 'Administrativo no encontrado.';
+      }
+      return { ok: false, status: response.status, message };
+    }
+    return { ok: true, data: null };
   } catch {
     return {
       ok: false,
@@ -3824,6 +4161,179 @@ export async function updateEmailTemplateBrowser(
   }
 }
 
+// —— Membership catalog (S11-MEM-02) ——
+
+function membershipError(status: number, fallback: string): string {
+  if (status === 403) return 'No tenés permiso para administrar planes.';
+  if (status === 409) {
+    return 'Ya existe un plan con ese código o no se puede dejar el catálogo sin planes activos.';
+  }
+  return genericError(status, fallback);
+}
+
+async function membershipRequest<T>(
+  path: string,
+  init: RequestInit | undefined,
+  parse: (json: unknown) => T | null,
+  fallback: string,
+): Promise<BrowserApiResult<T>> {
+  try {
+    const response = await browserFetch(path, init);
+    if (!response.ok) {
+      return {
+        ok: false,
+        status: response.status,
+        message: membershipError(response.status, fallback),
+      };
+    }
+    const data = parse(await response.json());
+    if (data === null) {
+      return {
+        ok: false,
+        status: 500,
+        message: 'Respuesta inválida del servidor.',
+      };
+    }
+    return { ok: true, data };
+  } catch {
+    return {
+      ok: false,
+      status: 503,
+      message: 'No pudimos conectar con el servidor.',
+    };
+  }
+}
+
+function parseMembershipPlanList(json: unknown): MembershipPlan[] | null {
+  const parsed = membershipPlanListResponseSchema.safeParse(json);
+  return parsed.success ? parsed.data.plans : null;
+}
+
+function parseMembershipPlan(json: unknown): MembershipPlan | null {
+  const parsed = membershipPlanResponseSchema.safeParse(json);
+  return parsed.success ? parsed.data.plan : null;
+}
+
+function parseMembershipPlanHistory(
+  json: unknown,
+): MembershipPlanRevision[] | null {
+  const parsed = membershipPlanHistoryResponseSchema.safeParse(json);
+  return parsed.success ? parsed.data.revisions : null;
+}
+
+/** Active plans + benefits. Any authenticated role. */
+export function getMembershipCatalogBrowser(): Promise<
+  BrowserApiResult<MembershipCatalogResponse>
+> {
+  return membershipRequest(
+    '/membership/catalog',
+    undefined,
+    (json) => {
+      const parsed = membershipCatalogResponseSchema.safeParse(json);
+      return parsed.success ? parsed.data : null;
+    },
+    'No pudimos cargar los planes.',
+  );
+}
+
+/** All plans incl. inactive. SUPER_ADMIN / DIRECTOR / ADMINISTRATIVE. */
+export function listMembershipPlansBrowser(): Promise<
+  BrowserApiResult<MembershipPlan[]>
+> {
+  return membershipRequest(
+    '/membership/plans',
+    undefined,
+    parseMembershipPlanList,
+    'No pudimos cargar los planes de membresía.',
+  );
+}
+
+/** Append-only price/copy history, newest first. SUPER_ADMIN / DIRECTOR. */
+export function listMembershipPlanHistoryBrowser(
+  id: string,
+): Promise<BrowserApiResult<MembershipPlanRevision[]>> {
+  return membershipRequest(
+    `/membership/plans/${encodeURIComponent(id)}/history`,
+    undefined,
+    parseMembershipPlanHistory,
+    'No pudimos cargar el historial de precios.',
+  );
+}
+
+export function createMembershipPlanBrowser(
+  body: CreateMembershipPlanRequest,
+): Promise<BrowserApiResult<MembershipPlan>> {
+  const validated = createMembershipPlanRequestSchema.safeParse(body);
+  if (!validated.success) {
+    return Promise.resolve({
+      ok: false,
+      status: 400,
+      message: 'Revisá los datos del plan.',
+    });
+  }
+  return membershipRequest(
+    '/membership/plans',
+    { method: 'POST', body: JSON.stringify(validated.data) },
+    parseMembershipPlan,
+    'No pudimos crear el plan.',
+  );
+}
+
+export function updateMembershipPlanBrowser(
+  id: string,
+  body: UpdateMembershipPlanRequest,
+): Promise<BrowserApiResult<MembershipPlan>> {
+  const validated = updateMembershipPlanRequestSchema.safeParse(body);
+  if (!validated.success) {
+    return Promise.resolve({
+      ok: false,
+      status: 400,
+      message: 'Revisá los datos del plan (nombre, precios y ahorro).',
+    });
+  }
+  return membershipRequest(
+    `/membership/plans/${encodeURIComponent(id)}`,
+    { method: 'PATCH', body: JSON.stringify(validated.data) },
+    parseMembershipPlan,
+    'No pudimos guardar el plan.',
+  );
+}
+
+export function setMembershipPlanActiveBrowser(
+  id: string,
+  active: boolean,
+): Promise<BrowserApiResult<MembershipPlan>> {
+  return membershipRequest(
+    `/membership/plans/${encodeURIComponent(id)}/${active ? 'activate' : 'deactivate'}`,
+    { method: 'POST' },
+    parseMembershipPlan,
+    active
+      ? 'No pudimos activar el plan.'
+      : 'No pudimos desactivar el plan.',
+  );
+}
+
+export function reorderMembershipPlansBrowser(
+  orderedIds: string[],
+): Promise<BrowserApiResult<MembershipPlan[]>> {
+  const validated = reorderMembershipPlansRequestSchema.safeParse({
+    orderedIds,
+  });
+  if (!validated.success) {
+    return Promise.resolve({
+      ok: false,
+      status: 400,
+      message: 'Orden inválido.',
+    });
+  }
+  return membershipRequest(
+    '/membership/plans/reorder',
+    { method: 'PATCH', body: JSON.stringify(validated.data) },
+    parseMembershipPlanList,
+    'No pudimos reordenar los planes.',
+  );
+}
+
 // —— Online courses (async) ——
 
 const onlineCourseModuleListSchema = z.object({
@@ -3903,6 +4413,120 @@ export async function getSessionBrowser(): Promise<
       };
     }
     return { ok: true, data: parsed.data.user };
+  } catch {
+    return {
+      ok: false,
+      status: 503,
+      message: 'No pudimos conectar con el servidor.',
+    };
+  }
+}
+
+export async function updateTimezoneBrowser(
+  body: UpdateTimezoneRequest,
+): Promise<BrowserApiResult<SessionResponse>> {
+  const validated = updateTimezoneRequestSchema.safeParse(body);
+  if (!validated.success) {
+    return {
+      ok: false,
+      status: 400,
+      message: 'Elegí una zona horaria IANA válida o la de la academia.',
+    };
+  }
+
+  try {
+    const response = await browserFetch('/auth/me/timezone', {
+      method: 'PATCH',
+      body: JSON.stringify(validated.data),
+    });
+    if (response.status === 401) {
+      return {
+        ok: false,
+        status: 401,
+        message: 'Tu sesión expiró. Volvé a iniciar sesión.',
+      };
+    }
+    if (!response.ok) {
+      return {
+        ok: false,
+        status: response.status,
+        message: genericError(
+          response.status,
+          'No pudimos guardar la zona horaria.',
+        ),
+      };
+    }
+    const parsed = sessionResponseSchema.safeParse(await response.json());
+    if (!parsed.success) {
+      return {
+        ok: false,
+        status: 500,
+        message: 'Respuesta inválida del servidor.',
+      };
+    }
+    return { ok: true, data: parsed.data };
+  } catch {
+    return {
+      ok: false,
+      status: 503,
+      message: 'No pudimos conectar con el servidor.',
+    };
+  }
+}
+
+export async function changePasswordBrowser(
+  body: PasswordChangeRequest,
+): Promise<BrowserApiResult<{ ok: true }>> {
+  const validated = passwordChangeRequestSchema.safeParse(body);
+  if (!validated.success) {
+    return {
+      ok: false,
+      status: 400,
+      message: 'Revisá la contraseña actual y la nueva (mínimo 12 caracteres).',
+    };
+  }
+
+  try {
+    const response = await browserFetch('/auth/password/change', {
+      method: 'POST',
+      body: JSON.stringify(validated.data),
+    });
+    if (response.status === 401) {
+      return {
+        ok: false,
+        status: 401,
+        message: 'Tu sesión expiró. Volvé a iniciar sesión.',
+      };
+    }
+    if (response.status === 429) {
+      return {
+        ok: false,
+        status: 429,
+        message: 'Demasiados intentos. Esperá unos minutos e intentá de nuevo.',
+      };
+    }
+    if (!response.ok) {
+      return {
+        ok: false,
+        status: response.status,
+        message:
+          response.status === 400
+            ? 'La contraseña actual no es correcta o la nueva no es válida.'
+            : genericError(
+                response.status,
+                'No pudimos actualizar la contraseña.',
+              ),
+      };
+    }
+    const parsed = passwordChangeResponseSchema.safeParse(await response.json());
+    if (!parsed.success) {
+      return {
+        ok: false,
+        status: 500,
+        message: 'Respuesta inválida del servidor.',
+      };
+    }
+    return { ok: true, data: parsed.data };
   } catch {
     return {
       ok: false,
@@ -5306,6 +5930,432 @@ export async function upsertOnlineQuizBrowser(
     return {
       ok: false,
       status: 503,
+      message: 'No pudimos conectar con el servidor.',
+    };
+  }
+}
+
+// —— Student membership checkout (S11-MEM-05) ——
+
+async function studentMembershipRequest<T>(
+  path: string,
+  init: RequestInit | undefined,
+  parse: (json: unknown) => T | null,
+  fallback: string,
+  conflictMessage = 'Ya tenés una membresía en curso o un pago en proceso. Actualizá la página para ver su estado.',
+): Promise<BrowserApiResult<T>> {
+  try {
+    const response = await browserFetch(path, init);
+    if (!response.ok) {
+      return {
+        ok: false,
+        status: response.status,
+        message:
+          response.status === 409
+            ? conflictMessage
+            : genericError(response.status, fallback),
+      };
+    }
+    const data = parse(await response.json());
+    if (data === null) {
+      return {
+        ok: false,
+        status: 500,
+        message: 'Respuesta inválida del servidor.',
+      };
+    }
+    return { ok: true, data };
+  } catch {
+    return {
+      ok: false,
+      status: 503,
+      message: 'No pudimos conectar con el servidor.',
+    };
+  }
+}
+
+/** Own subscription + access scope + open charge. STUDENT session only. */
+export function getStudentMembershipBrowser(): Promise<
+  BrowserApiResult<StudentMembershipResponse>
+> {
+  return studentMembershipRequest(
+    '/students/me/membership',
+    undefined,
+    (json) => {
+      const parsed = studentMembershipResponseSchema.safeParse(json);
+      return parsed.success ? parsed.data : null;
+    },
+    'No pudimos cargar tu membresía.',
+  );
+}
+
+/** AMP-05: private catalog of selectable teachers (FULL access). */
+export async function listStudentTeachersBrowser(): Promise<
+  BrowserApiResult<StudentTeacherCatalogResponse>
+> {
+  try {
+    const response = await browserFetch('/students/me/teachers');
+    if (!response.ok) {
+      return {
+        ok: false,
+        status: response.status,
+        message: genericError(
+          response.status,
+          'No pudimos cargar el catálogo de profesores.',
+        ),
+      };
+    }
+    const parsed = studentTeacherCatalogResponseSchema.safeParse(
+      await response.json(),
+    );
+    if (!parsed.success) {
+      return {
+        ok: false,
+        status: 500,
+        message: 'Respuesta inválida del servidor.',
+      };
+    }
+    return { ok: true, data: parsed.data };
+  } catch {
+    return {
+      ok: false,
+      status: 503,
+      message: 'No pudimos conectar con el servidor.',
+    };
+  }
+}
+
+/** AMP-05: own assignment + sanitized teacher card. */
+export async function getStudentOwnTeacherBrowser(): Promise<
+  BrowserApiResult<StudentOwnTeacherResponse>
+> {
+  try {
+    const response = await browserFetch('/students/me/teacher');
+    if (!response.ok) {
+      return {
+        ok: false,
+        status: response.status,
+        message: genericError(
+          response.status,
+          'No pudimos cargar tu profesor.',
+        ),
+      };
+    }
+    const parsed = studentOwnTeacherResponseSchema.safeParse(
+      await response.json(),
+    );
+    if (!parsed.success) {
+      return {
+        ok: false,
+        status: 500,
+        message: 'Respuesta inválida del servidor.',
+      };
+    }
+    return { ok: true, data: parsed.data };
+  } catch {
+    return {
+      ok: false,
+      status: 503,
+      message: 'No pudimos conectar con el servidor.',
+    };
+  }
+}
+
+/** AMP-05: student self-assigns / replaces 1:1 teacher. */
+export async function selectStudentTeacherBrowser(
+  teacherId: string,
+): Promise<BrowserApiResult<TeacherAssignment>> {
+  const validated = assignTeacherRequestSchema.safeParse({ teacherId });
+  if (!validated.success) {
+    return {
+      ok: false,
+      status: 400,
+      message: 'Revisá los datos e intentá de nuevo.',
+    };
+  }
+  try {
+    const response = await browserFetch('/students/me/teacher', {
+      method: 'POST',
+      body: JSON.stringify(validated.data),
+    });
+    if (!response.ok) {
+      return {
+        ok: false,
+        status: response.status,
+        message: genericError(
+          response.status,
+          'No pudimos asignar el profesor.',
+        ),
+      };
+    }
+    const parsed = teacherAssignmentResponseSchema.safeParse(
+      await response.json(),
+    );
+    if (!parsed.success) {
+      return {
+        ok: false,
+        status: 500,
+        message: 'Respuesta inválida del servidor.',
+      };
+    }
+    return { ok: true, data: parsed.data.assignment };
+  } catch {
+    return {
+      ok: false,
+      status: 503,
+      message: 'No pudimos conectar con el servidor.',
+    };
+  }
+}
+
+/** Creates (or resumes) the PENDING subscription + OPEN charge for a plan. */
+export function checkoutMembershipBrowser(
+  planId: string,
+): Promise<BrowserApiResult<MembershipCheckoutResponse>> {
+  return studentMembershipRequest(
+    '/students/me/membership/checkout',
+    { method: 'POST', body: JSON.stringify({ planId }) },
+    (json) => {
+      const parsed = membershipCheckoutResponseSchema.safeParse(json);
+      return parsed.success ? parsed.data : null;
+    },
+    'No pudimos iniciar la contratación. Intentá de nuevo.',
+  );
+}
+
+/** Starts the provider checkout for an owned membership charge. */
+export function payMembershipChargeBrowser(
+  chargeId: string,
+): Promise<BrowserApiResult<StudentFinanceCheckoutResponse>> {
+  return studentMembershipRequest(
+    `/students/me/membership/charges/${encodeURIComponent(chargeId)}/pay`,
+    { method: 'POST' },
+    (json) => {
+      const parsed = studentFinanceCheckoutResponseSchema.safeParse(json);
+      return parsed.success ? parsed.data : null;
+    },
+    'No pudimos iniciar el pago. Intentá de nuevo.',
+  );
+}
+
+// —— Membership transfer receipts (S11-MEM-05d) ——
+// Membership-only mirror of the student finance submissions: the generic
+// `/students/me/finance/**` hub is blocked for MEMBERSHIP_ONLY students.
+
+const MEMBERSHIP_SUBMISSION_CONFLICT =
+  'Este pago ya tiene un comprobante aprobado o el comprobante ya fue adjuntado. Actualizá la página para ver su estado.';
+
+/** Own membership transfer submissions (optionally for one charge). */
+export function listMembershipSubmissionsBrowser(
+  chargeId?: string,
+): Promise<BrowserApiResult<PaymentSubmission[]>> {
+  const qs = chargeId ? `?chargeId=${encodeURIComponent(chargeId)}` : '';
+  return studentMembershipRequest(
+    `/students/me/membership/submissions${qs}`,
+    undefined,
+    (json) => {
+      const parsed = paymentSubmissionListResponseSchema.safeParse(json);
+      return parsed.success ? parsed.data.submissions : null;
+    },
+    'No pudimos cargar tus comprobantes.',
+    MEMBERSHIP_SUBMISSION_CONFLICT,
+  );
+}
+
+/** Reports a transfer for an OPEN membership charge. Grants no access. */
+export function createMembershipSubmissionBrowser(
+  body: CreateMembershipSubmissionRequest,
+): Promise<BrowserApiResult<PaymentSubmission>> {
+  return studentMembershipRequest(
+    '/students/me/membership/submissions',
+    { method: 'POST', body: JSON.stringify(body) },
+    (json) => {
+      const parsed = paymentSubmissionResponseSchema.safeParse(json);
+      return parsed.success ? parsed.data.submission : null;
+    },
+    'No pudimos registrar tu transferencia. Intentá de nuevo.',
+    MEMBERSHIP_SUBMISSION_CONFLICT,
+  );
+}
+
+/**
+ * Attaches the receipt file: presign → PUT to storage → complete.
+ * Resolves `ok` only after the backend verified the stored object.
+ */
+export async function uploadMembershipReceiptBrowser(
+  submissionId: string,
+  file: File,
+): Promise<BrowserApiResult<PaymentSubmission>> {
+  const base = `/students/me/membership/submissions/${encodeURIComponent(submissionId)}/receipt`;
+  const intent = await studentMembershipRequest(
+    `${base}/upload`,
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        mimeType: file.type,
+        sizeBytes: file.size,
+        originalFilename: file.name,
+      }),
+    },
+    (json) => {
+      const parsed = receiptUploadResponseSchema.safeParse(json);
+      return parsed.success ? parsed.data : null;
+    },
+    'No pudimos preparar la subida del comprobante.',
+    MEMBERSHIP_SUBMISSION_CONFLICT,
+  );
+  if (!intent.ok) return intent;
+
+  try {
+    const put = await fetch(intent.data.uploadUrl, {
+      method: 'PUT',
+      headers: { 'Content-Type': file.type },
+      body: file,
+    });
+    if (!put.ok) {
+      return {
+        ok: false,
+        status: put.status,
+        message: 'No pudimos subir el archivo. Intentá de nuevo.',
+      };
+    }
+  } catch {
+    return {
+      ok: false,
+      status: 503,
+      message: 'No pudimos subir el archivo. Revisá tu conexión e intentá de nuevo.',
+    };
+  }
+
+  return studentMembershipRequest(
+    `${base}/complete`,
+    { method: 'POST' },
+    (json) => {
+      const parsed = paymentSubmissionResponseSchema.safeParse(json);
+      return parsed.success ? parsed.data.submission : null;
+    },
+    'No pudimos confirmar el comprobante. Intentá de nuevo.',
+    MEMBERSHIP_SUBMISSION_CONFLICT,
+  );
+}
+
+// —— Blabla2Go offer (admin + public landing, DECISIONS #67) ——
+
+function blabla2goError(status: number, fallback: string): string {
+  if (status === 401) return 'Tenés que iniciar sesión.';
+  if (status === 403) return 'No tenés permiso para editar Blabla2Go.';
+  if (status === 400) return 'Revisá los campos: hay datos inválidos.';
+  return fallback;
+}
+
+export async function getPublicBlabla2goBrowser(): Promise<
+  BrowserApiResult<PublicBlabla2goOffer>
+> {
+  try {
+    const response = await browserFetch('/public/blabla2go');
+    if (!response.ok) {
+      return {
+        ok: false,
+        status: response.status,
+        message: blabla2goError(
+          response.status,
+          'No pudimos cargar Blabla2Go.',
+        ),
+      };
+    }
+    const parsed = publicBlabla2goOfferResponseSchema.safeParse(
+      await response.json(),
+    );
+    if (!parsed.success) {
+      return {
+        ok: false,
+        status: 500,
+        message: 'Respuesta inválida del servidor.',
+      };
+    }
+    return { ok: true, data: parsed.data.offer };
+  } catch {
+    return {
+      ok: false,
+      status: 0,
+      message: 'No pudimos conectar con el servidor.',
+    };
+  }
+}
+
+export async function getBlabla2goOfferBrowser(): Promise<
+  BrowserApiResult<Blabla2goOffer>
+> {
+  try {
+    const response = await browserFetch('/blabla2go/offer');
+    if (!response.ok) {
+      return {
+        ok: false,
+        status: response.status,
+        message: blabla2goError(
+          response.status,
+          'No pudimos cargar la oferta Blabla2Go.',
+        ),
+      };
+    }
+    const parsed = blabla2goOfferResponseSchema.safeParse(await response.json());
+    if (!parsed.success) {
+      return {
+        ok: false,
+        status: 500,
+        message: 'Respuesta inválida del servidor.',
+      };
+    }
+    return { ok: true, data: parsed.data.offer };
+  } catch {
+    return {
+      ok: false,
+      status: 0,
+      message: 'No pudimos conectar con el servidor.',
+    };
+  }
+}
+
+export async function updateBlabla2goOfferBrowser(
+  body: UpdateBlabla2goOfferRequest,
+): Promise<BrowserApiResult<Blabla2goOffer>> {
+  const validated = updateBlabla2goOfferRequestSchema.safeParse(body);
+  if (!validated.success) {
+    return {
+      ok: false,
+      status: 400,
+      message: 'Revisá los campos: hay datos inválidos.',
+    };
+  }
+  try {
+    const response = await browserFetch('/blabla2go/offer', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(validated.data),
+    });
+    if (!response.ok) {
+      return {
+        ok: false,
+        status: response.status,
+        message: blabla2goError(
+          response.status,
+          'No pudimos guardar los cambios.',
+        ),
+      };
+    }
+    const parsed = blabla2goOfferResponseSchema.safeParse(await response.json());
+    if (!parsed.success) {
+      return {
+        ok: false,
+        status: 500,
+        message: 'Respuesta inválida del servidor.',
+      };
+    }
+    return { ok: true, data: parsed.data.offer };
+  } catch {
+    return {
+      ok: false,
+      status: 0,
       message: 'No pudimos conectar con el servidor.',
     };
   }

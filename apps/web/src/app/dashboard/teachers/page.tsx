@@ -3,9 +3,15 @@
 import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
 import { Plus, Search, Eye, UserPlus } from 'lucide-react'
-import type { Teacher, TeacherAvailability, TeacherLevel } from '@academia/shared'
+import type {
+  FrozenAcademyPercentage,
+  Teacher,
+  TeacherAvailability,
+  TeacherLevel,
+} from '@academia/shared'
 import { TEACHER_AVAILABILITIES, TEACHER_LEVELS } from '@academia/shared'
 import { DashboardShell, PageHeader } from '@/components/dashboard-shell'
+import { useSessionUser } from '@/components/session-provider'
 import {
   Alert,
   Badge,
@@ -23,6 +29,13 @@ import {
   personFullName,
   teacherAvailabilityLabels,
 } from '@/lib/api-browser'
+import { canEditCompensationUi } from '@/lib/stage1-identity'
+import {
+  formatSplitPair,
+  overrideSelectValue,
+  parseOverrideSelectValue,
+  teacherOverridePercentageOptions,
+} from '@/lib/teacher-compensation'
 
 function availabilityTone(
   availability: TeacherAvailability,
@@ -35,17 +48,20 @@ function availabilityTone(
 function TeacherForm({
   onClose,
   onCreated,
+  canEditCompensation,
 }: {
   onClose: () => void
   onCreated: (teacher: Teacher) => void
+  canEditCompensation: boolean
 }) {
   const [form, setForm] = useState({
     firstName: '',
     lastName: '',
     email: '',
     password: '',
-    level: 'A1' as TeacherLevel,
+    levels: ['A1'] as TeacherLevel[],
     availability: 'AVAILABLE' as TeacherAvailability,
+    academyPercentageOverride: null as FrozenAcademyPercentage | null,
   })
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
@@ -58,7 +74,11 @@ function TeacherForm({
     event.preventDefault()
     if (saving) return
     setError('')
-    if (form.password.length < 12) {
+    if (form.levels.length === 0) {
+      setError('Seleccioná al menos un nivel CEFR.')
+      return
+    }
+    if (form.password && form.password.length < 12) {
       setError('La contraseña debe tener al menos 12 caracteres.')
       return
     }
@@ -67,9 +87,12 @@ function TeacherForm({
       firstName: form.firstName,
       lastName: form.lastName,
       email: form.email,
-      password: form.password,
-      level: form.level,
+      ...(form.password ? { password: form.password } : {}),
+      levels: form.levels,
       availability: form.availability,
+      ...(canEditCompensation
+        ? { academyPercentageOverride: form.academyPercentageOverride }
+        : {}),
     })
     setSaving(false)
     if (!result.ok) {
@@ -140,30 +163,48 @@ function TeacherForm({
               onChange={(event) => update('email', event.target.value)}
             />
           </Field>
-          <Field label="Nivel" htmlFor="teacher-level">
-            <Select
-              id="teacher-level"
-              value={form.level}
-              onChange={(event) =>
-                update('level', event.target.value as TeacherLevel)
-              }
-            >
-              {TEACHER_LEVELS.map((level) => (
-                <option key={level} value={level}>
-                  {level}
-                </option>
-              ))}
-            </Select>
-          </Field>
+          <fieldset className="sm:col-span-2">
+            <legend className="text-sm font-medium text-foreground">
+              Niveles que enseña
+            </legend>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Seleccioná uno o más niveles CEFR.
+            </p>
+            <div className="mt-3 flex flex-wrap gap-3">
+              {TEACHER_LEVELS.map((level) => {
+                const checked = form.levels.includes(level)
+                return (
+                  <label
+                    key={level}
+                    className="inline-flex items-center gap-2 text-sm"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => {
+                        update(
+                          'levels',
+                          checked
+                            ? form.levels.filter((item) => item !== level)
+                            : [...form.levels, level],
+                        )
+                      }}
+                    />
+                    {level}
+                  </label>
+                )
+              })}
+            </div>
+          </fieldset>
           <Field
-            label="Contraseña"
+            label="Contraseña (opcional)"
             htmlFor="teacher-password"
-            hint="Mínimo 12 caracteres"
+            hint="Si la dejás vacía, se envía un enlace de activación por email"
           >
             <Input
               id="teacher-password"
-              required
               type="password"
+              autoComplete="new-password"
               value={form.password}
               onChange={(event) => update('password', event.target.value)}
             />
@@ -186,6 +227,31 @@ function TeacherForm({
               ))}
             </Select>
           </Field>
+          {canEditCompensation ? (
+            <Field
+              label="Reparto academia / profesor"
+              htmlFor="teacher-split-override"
+              hint="Por defecto usa el % global de la academia. Podés fijar un % especial para este docente."
+            >
+              <Select
+                id="teacher-split-override"
+                value={overrideSelectValue(form.academyPercentageOverride)}
+                onChange={(event) =>
+                  update(
+                    'academyPercentageOverride',
+                    parseOverrideSelectValue(event.target.value),
+                  )
+                }
+              >
+                <option value="">Usar % de la academia</option>
+                {teacherOverridePercentageOptions().map((pct) => (
+                  <option key={pct} value={pct}>
+                    {formatSplitPair(pct)}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          ) : null}
         </div>
         <div className="mt-6 flex justify-end gap-3">
           <Button type="button" variant="outline" onClick={onClose}>
@@ -201,6 +267,8 @@ function TeacherForm({
 }
 
 export default function TeachersPage() {
+  const user = useSessionUser()
+  const canEditCompensation = canEditCompensationUi(user.role)
   const [teachers, setTeachers] = useState<Teacher[]>([])
   const [query, setQuery] = useState('')
   const [showForm, setShowForm] = useState(false)
@@ -311,7 +379,7 @@ export default function TeachersPage() {
                       </p>
                     </td>
                     <td className="px-5 py-4">
-                      <Badge tone="info">{teacher.level}</Badge>
+                      <Badge tone="info">{teacher.levels.join(' · ')}</Badge>
                     </td>
                     <td className="px-5 py-4">
                       <Badge tone={availabilityTone(teacher.availability)}>
@@ -352,7 +420,7 @@ export default function TeachersPage() {
                     {teacher.email}
                   </p>
                   <div className="mt-3 flex flex-wrap gap-2">
-                    <Badge tone="info">{teacher.level}</Badge>
+                    <Badge tone="info">{teacher.levels.join(' · ')}</Badge>
                     <Badge tone={availabilityTone(teacher.availability)}>
                       {teacherAvailabilityLabels[teacher.availability]}
                     </Badge>
@@ -369,6 +437,7 @@ export default function TeachersPage() {
       )}
       {showForm ? (
         <TeacherForm
+          canEditCompensation={canEditCompensation}
           onClose={() => setShowForm(false)}
           onCreated={(teacher) =>
             setTeachers((current) => [teacher, ...current])

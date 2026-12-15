@@ -37,6 +37,8 @@ function buildProbeApp(database: Database) {
         email: 'probe@academia.test',
         name: null,
         role: roleHeader,
+      timezone: null,
+      accessScope: 'FULL',
       };
       req.user = user;
     }

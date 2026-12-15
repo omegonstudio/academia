@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   createTeacher,
   TeacherConflictError,
-  TeacherValidationError,
   type TeacherStore,
 } from './teacher-service.js';
 
@@ -18,8 +17,9 @@ function createStore(overrides: Partial<TeacherStore> = {}): TeacherStore {
       email: input.email,
       firstName: input.firstName,
       lastName: input.lastName,
-      level: input.level,
+      levels: input.levels,
       availability: input.availability,
+      academyPercentageOverride: input.academyPercentageOverride,
       isActive: input.isActive,
       createdAt: new Date('2026-01-01T00:00:00.000Z'),
       updatedAt: new Date('2026-01-01T00:00:00.000Z'),
@@ -49,33 +49,64 @@ describe('createTeacher', () => {
         password: 'teacher-password-12',
         firstName: 'Eva',
         lastName: 'Ruiz',
-        level: 'C1',
+        levels: ['C1'],
       },
       hashPassword,
+      40,
     );
 
     expect(hashPassword).toHaveBeenCalled();
     expect(store.createWithNewUser).toHaveBeenCalled();
     expect(teacher.email).toBe('eva@academia.test');
     expect(teacher.availability).toBe('AVAILABLE');
+    expect(teacher.academyPercentageOverride).toBeNull();
+    expect(teacher.effectiveAcademyPercentage).toBe(40);
+    expect(teacher.effectiveTeacherPercentage).toBe(60);
     expect(teacher).not.toHaveProperty('passwordHash');
   });
 
-  it('requires password for a brand-new account', async () => {
+  it('applies academyPercentageOverride when creating', async () => {
+    const store = createStore();
+    const teacher = await createTeacher(
+      store,
+      {
+        email: 'eva@academia.test',
+        password: 'teacher-password-12',
+        firstName: 'Eva',
+        lastName: 'Ruiz',
+        levels: ['C1'],
+        academyPercentageOverride: 20,
+      },
+      vi.fn(async () => 'hashed'),
+      40,
+    );
+    expect(teacher.academyPercentageOverride).toBe(20);
+    expect(teacher.effectiveAcademyPercentage).toBe(20);
+    expect(teacher.effectiveTeacherPercentage).toBe(80);
+  });
+
+  it('creates a pending invite account when password is omitted', async () => {
     const store = createStore();
 
-    await expect(
-      createTeacher(
-        store,
-        {
-          email: 'eva@academia.test',
-          firstName: 'Eva',
-          lastName: 'Ruiz',
-          level: 'C1',
-        },
-        vi.fn(async () => 'hashed'),
-      ),
-    ).rejects.toBeInstanceOf(TeacherValidationError);
+    const teacher = await createTeacher(
+      store,
+      {
+        email: 'eva@academia.test',
+        firstName: 'Eva',
+        lastName: 'Ruiz',
+        levels: ['C1'],
+      },
+      vi.fn(async () => 'hashed'),
+      40,
+    );
+
+    expect(teacher.email).toBe('eva@academia.test');
+    expect(store.createWithNewUser).toHaveBeenCalledWith(
+      expect.objectContaining({
+        email: 'eva@academia.test',
+        userIsActive: false,
+      }),
+    );
   });
 
   it('rejects emails that belong to another role', async () => {
@@ -96,9 +127,10 @@ describe('createTeacher', () => {
           password: 'teacher-password-12',
           firstName: 'Eva',
           lastName: 'Ruiz',
-          level: 'C1',
+          levels: ['C1'],
         },
         vi.fn(async () => 'hashed'),
+        40,
       ),
     ).rejects.toBeInstanceOf(TeacherConflictError);
   });

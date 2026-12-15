@@ -18,6 +18,7 @@ function charge(
     groupId: null,
     enrollmentId: null,
     classSessionId: null,
+    subscriptionId: null,
     description: 'Clase 1:1',
     createdByUserId: '22222222-2222-4222-8222-222222222222',
     periodStart: null,

@@ -27,6 +27,7 @@ describe('attendance service', () => {
         groupId,
         isActive: true,
         teacherId,
+        auxiliaryTeacherIds: [],
       },
     ],
     [
@@ -36,6 +37,7 @@ describe('attendance service', () => {
         groupId: '77777777-7777-4777-8777-777777777777',
         isActive: true,
         teacherId: '88888888-8888-4888-8888-888888888888',
+        auxiliaryTeacherIds: [],
       },
     ],
   ]);
@@ -75,6 +77,7 @@ describe('attendance service', () => {
           groupId,
           isActive: true,
           teacherId,
+          auxiliaryTeacherIds: [],
         },
       ],
       [
@@ -84,6 +87,7 @@ describe('attendance service', () => {
           groupId: '77777777-7777-4777-8777-777777777777',
           isActive: true,
           teacherId: '88888888-8888-4888-8888-888888888888',
+          auxiliaryTeacherIds: [],
         },
       ],
     ]);
@@ -158,6 +162,7 @@ describe('attendance service', () => {
       groupId,
       isActive: false,
       teacherId,
+      auxiliaryTeacherIds: [],
     });
     await expect(
       createAttendance(

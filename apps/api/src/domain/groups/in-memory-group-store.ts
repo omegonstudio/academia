@@ -1,12 +1,17 @@
 import { randomUUID } from 'node:crypto';
 import type { CourseRecord } from '../courses/course-service.js';
-import type { GroupRecord, GroupStore } from './group-service.js';
+import type {
+  GroupAuxiliaryTeacherRecord,
+  GroupRecord,
+  GroupStore,
+} from './group-service.js';
 
 export interface InMemoryGroupStore extends GroupStore {
   clear(): void;
   seedCourse(course: Pick<CourseRecord, 'id' | 'isActive'>): void;
   seedTeacher(teacher: { id: string; isActive: boolean }): void;
   seedScheduleOption(option: { id: string; isActive: boolean }): void;
+  seedAuxiliary(groupId: string, teacherId: string): void;
 }
 
 export function createInMemoryGroupStore(deps?: {
@@ -24,6 +29,12 @@ export function createInMemoryGroupStore(deps?: {
   const courses = new Map<string, Pick<CourseRecord, 'id' | 'isActive'>>();
   const teachers = new Map<string, { id: string; isActive: boolean }>();
   const schedules = new Map<string, { id: string; isActive: boolean }>();
+  /** key = `${groupId}:${teacherId}` */
+  const auxiliaries = new Map<string, GroupAuxiliaryTeacherRecord>();
+
+  function auxKey(groupId: string, teacherId: string): string {
+    return `${groupId}:${teacherId}`;
+  }
 
   function clone(record: GroupRecord): GroupRecord {
     return {
@@ -39,6 +50,7 @@ export function createInMemoryGroupStore(deps?: {
       courses.clear();
       teachers.clear();
       schedules.clear();
+      auxiliaries.clear();
     },
 
     seedCourse(course) {
@@ -51,6 +63,14 @@ export function createInMemoryGroupStore(deps?: {
 
     seedScheduleOption(option) {
       schedules.set(option.id, { ...option });
+    },
+
+    seedAuxiliary(groupId, teacherId) {
+      auxiliaries.set(auxKey(groupId, teacherId), {
+        groupId,
+        teacherId,
+        createdAt: new Date(),
+      });
     },
 
     async list() {
@@ -121,6 +141,39 @@ export function createInMemoryGroupStore(deps?: {
 
     async softDelete(id) {
       return this.update(id, { isActive: false });
+    },
+
+    async listAuxiliaryTeachers(groupId) {
+      return [...auxiliaries.values()]
+        .filter((row) => row.groupId === groupId)
+        .map((row) => ({
+          ...row,
+          createdAt: new Date(row.createdAt),
+        }))
+        .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+    },
+
+    async addAuxiliaryTeacher(groupId, teacherId) {
+      const record: GroupAuxiliaryTeacherRecord = {
+        groupId,
+        teacherId,
+        createdAt: new Date(),
+      };
+      auxiliaries.set(auxKey(groupId, teacherId), record);
+      return { ...record, createdAt: new Date(record.createdAt) };
+    },
+
+    async removeAuxiliaryTeacher(groupId, teacherId) {
+      return auxiliaries.delete(auxKey(groupId, teacherId));
+    },
+
+    async teacherHasGroupAccess(groupId, teacherId) {
+      const group = byId.get(groupId);
+      if (!group) return false;
+      return (
+        group.teacherId === teacherId ||
+        auxiliaries.has(auxKey(groupId, teacherId))
+      );
     },
   };
 }

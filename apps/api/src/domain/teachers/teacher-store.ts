@@ -1,22 +1,33 @@
 import type {
+  FrozenAcademyPercentage,
   TeacherAvailability,
   TeacherLevel,
 } from '@academia/shared';
+import { isFrozenAcademyPercentage, sortTeacherLevels } from '@academia/shared';
 import { normalizeEmail } from '../identity/user-repository.js';
 import type { Database } from '../../lib/prisma.js';
 import type { TeacherRecord, TeacherStore } from './teacher-service.js';
+
+function mapOverride(value: number | null): FrozenAcademyPercentage | null {
+  if (value === null) return null;
+  if (!isFrozenAcademyPercentage(value)) {
+    throw new Error(`Invalid academy_percentage_override in DB: ${value}`);
+  }
+  return value;
+}
 
 function mapRow(row: {
   id: string;
   userId: string;
   firstName: string;
   lastName: string;
-  level: string;
   availability: string;
+  academyPercentageOverride: number | null;
   isActive: boolean;
   createdAt: Date;
   updatedAt: Date;
   user: { email: string };
+  cefrLevels: { level: string }[];
 }): TeacherRecord {
   return {
     id: row.id,
@@ -24,8 +35,11 @@ function mapRow(row: {
     email: row.user.email,
     firstName: row.firstName,
     lastName: row.lastName,
-    level: row.level as TeacherLevel,
+    levels: sortTeacherLevels(
+      row.cefrLevels.map((entry) => entry.level as TeacherLevel),
+    ),
     availability: row.availability as TeacherAvailability,
+    academyPercentageOverride: mapOverride(row.academyPercentageOverride),
     isActive: row.isActive,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
@@ -34,7 +48,26 @@ function mapRow(row: {
 
 const teacherInclude = {
   user: { select: { email: true } },
+  cefrLevels: { select: { level: true } },
 } as const;
+
+async function replaceLevels(
+  tx: {
+    teacherCefrLevel: {
+      deleteMany: (args: { where: { teacherId: string } }) => Promise<unknown>;
+      createMany: (args: {
+        data: { teacherId: string; level: string }[];
+      }) => Promise<unknown>;
+    };
+  },
+  teacherId: string,
+  levels: TeacherLevel[],
+) {
+  await tx.teacherCefrLevel.deleteMany({ where: { teacherId } });
+  await tx.teacherCefrLevel.createMany({
+    data: levels.map((level) => ({ teacherId, level })),
+  });
+}
 
 export function createTeacherStore(database: Database): TeacherStore {
   return {
@@ -84,6 +117,7 @@ export function createTeacherStore(database: Database): TeacherStore {
 
     async createWithNewUser(input) {
       const displayName = `${input.firstName} ${input.lastName}`.trim();
+      const levels = sortTeacherLevels(input.levels);
       const created = await database.$transaction(async (tx) => {
         const user = await tx.user.create({
           data: {
@@ -91,18 +125,22 @@ export function createTeacherStore(database: Database): TeacherStore {
             name: displayName,
             passwordHash: input.passwordHash,
             role: 'TEACHER',
-            isActive: input.isActive,
+            isActive: input.userIsActive ?? input.isActive,
           },
         });
-        return tx.teacher.create({
+        const teacher = await tx.teacher.create({
           data: {
             userId: user.id,
             firstName: input.firstName,
             lastName: input.lastName,
-            level: input.level,
             availability: input.availability,
+            academyPercentageOverride: input.academyPercentageOverride ?? null,
             isActive: input.isActive,
           },
+        });
+        await replaceLevels(tx, teacher.id, levels);
+        return tx.teacher.findUniqueOrThrow({
+          where: { id: teacher.id },
           include: teacherInclude,
         });
       });
@@ -111,6 +149,7 @@ export function createTeacherStore(database: Database): TeacherStore {
 
     async createForExistingUser(input) {
       const displayName = `${input.firstName} ${input.lastName}`.trim();
+      const levels = sortTeacherLevels(input.levels);
       const created = await database.$transaction(async (tx) => {
         await tx.user.update({
           where: { id: input.userId },
@@ -119,15 +158,19 @@ export function createTeacherStore(database: Database): TeacherStore {
             isActive: input.isActive,
           },
         });
-        return tx.teacher.create({
+        const teacher = await tx.teacher.create({
           data: {
             userId: input.userId,
             firstName: input.firstName,
             lastName: input.lastName,
-            level: input.level,
             availability: input.availability,
+            academyPercentageOverride: input.academyPercentageOverride ?? null,
             isActive: input.isActive,
           },
+        });
+        await replaceLevels(tx, teacher.id, levels);
+        return tx.teacher.findUniqueOrThrow({
+          where: { id: teacher.id },
           include: teacherInclude,
         });
       });
@@ -138,15 +181,17 @@ export function createTeacherStore(database: Database): TeacherStore {
       const data: {
         firstName?: string;
         lastName?: string;
-        level?: string;
         availability?: string;
+        academyPercentageOverride?: number | null;
         isActive?: boolean;
       } = {};
       if (patch.firstName !== undefined) data.firstName = patch.firstName;
       if (patch.lastName !== undefined) data.lastName = patch.lastName;
-      if (patch.level !== undefined) data.level = patch.level;
       if (patch.availability !== undefined) {
         data.availability = patch.availability;
+      }
+      if (patch.academyPercentageOverride !== undefined) {
+        data.academyPercentageOverride = patch.academyPercentageOverride;
       }
       if (patch.isActive !== undefined) data.isActive = patch.isActive;
 
@@ -154,8 +199,11 @@ export function createTeacherStore(database: Database): TeacherStore {
         const teacher = await tx.teacher.update({
           where: { id },
           data,
-          include: teacherInclude,
         });
+
+        if (patch.levels !== undefined) {
+          await replaceLevels(tx, id, sortTeacherLevels(patch.levels));
+        }
 
         const userPatch: { name?: string; isActive?: boolean } = {};
         if (patch.firstName !== undefined || patch.lastName !== undefined) {
@@ -171,7 +219,10 @@ export function createTeacherStore(database: Database): TeacherStore {
           });
         }
 
-        return teacher;
+        return tx.teacher.findUniqueOrThrow({
+          where: { id },
+          include: teacherInclude,
+        });
       });
       return mapRow(updated);
     },

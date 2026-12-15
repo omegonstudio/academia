@@ -11,6 +11,7 @@ const SELECTION = {
   email: true,
   name: true,
   role: true,
+  timezone: true,
   isActive: true,
 } as const;
 
@@ -19,6 +20,7 @@ function asRecord(row: {
   email: string;
   name: string | null;
   role: string;
+  timezone: string | null;
   isActive: boolean;
 }): ProvisionIdentityRecord {
   return { ...row, role: row.role as Role };

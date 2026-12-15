@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Role, TeacherAvailability, TeacherLevel } from '@academia/shared';
+import { sortTeacherLevels } from '@academia/shared';
 import { normalizeEmail } from '../identity/user-repository.js';
 import type { TeacherRecord, TeacherStore } from './teacher-service.js';
 
@@ -34,6 +35,7 @@ export function createInMemoryTeacherStore(deps: {
   function clone(record: TeacherRecord): TeacherRecord {
     return {
       ...record,
+      levels: [...record.levels],
       createdAt: new Date(record.createdAt),
       updatedAt: new Date(record.updatedAt),
     };
@@ -84,7 +86,7 @@ export function createInMemoryTeacherStore(deps: {
         name: `${input.firstName} ${input.lastName}`.trim(),
         passwordHash: input.passwordHash,
         role: 'TEACHER',
-        isActive: input.isActive,
+        isActive: input.userIsActive ?? input.isActive,
       });
       const now = new Date();
       const record: TeacherRecord = {
@@ -93,8 +95,9 @@ export function createInMemoryTeacherStore(deps: {
         email: user.email,
         firstName: input.firstName,
         lastName: input.lastName,
-        level: input.level,
+        levels: sortTeacherLevels(input.levels),
         availability: input.availability,
+        academyPercentageOverride: input.academyPercentageOverride ?? null,
         isActive: input.isActive,
         createdAt: now,
         updatedAt: now,
@@ -118,8 +121,9 @@ export function createInMemoryTeacherStore(deps: {
         email: user.email,
         firstName: input.firstName,
         lastName: input.lastName,
-        level: input.level as TeacherLevel,
+        levels: sortTeacherLevels(input.levels as TeacherLevel[]),
         availability: input.availability as TeacherAvailability,
+        academyPercentageOverride: input.academyPercentageOverride ?? null,
         isActive: input.isActive,
         createdAt: now,
         updatedAt: now,
@@ -135,8 +139,14 @@ export function createInMemoryTeacherStore(deps: {
         ...current,
         firstName: patch.firstName ?? current.firstName,
         lastName: patch.lastName ?? current.lastName,
-        level: patch.level ?? current.level,
+        levels: patch.levels
+          ? sortTeacherLevels(patch.levels)
+          : current.levels,
         availability: patch.availability ?? current.availability,
+        academyPercentageOverride:
+          patch.academyPercentageOverride !== undefined
+            ? patch.academyPercentageOverride
+            : current.academyPercentageOverride,
         isActive: patch.isActive ?? current.isActive,
         updatedAt: new Date(),
       };

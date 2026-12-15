@@ -8,14 +8,13 @@ import {
   membershipBillingLabel,
   membershipPrimaryPrice,
   type MembershipPlan,
-  type MembershipPlanId,
 } from '@/lib/membership-plans'
 import { Badge, Button } from '@/components/ui/primitives'
 
 type MembershipPlanCardProps = {
   plan: MembershipPlan
   selected: boolean
-  onSelect: (planId: MembershipPlanId) => void
+  onSelect: (planId: string) => void
 }
 
 export function MembershipPlanCard({
@@ -64,13 +63,13 @@ export function MembershipPlanCard({
       <div className="mt-5">
         <p className="flex items-baseline gap-1.5">
           <span className="text-3xl font-semibold tracking-tight">
-            {formatMembershipPrice(primary.amount)}
+            {formatMembershipPrice(primary.amount, plan.currency)}
           </span>
           <span className="text-sm text-muted-foreground">{primary.suffix}</span>
         </p>
         {plan.monthlyEquivalent !== undefined ? (
           <p className="mt-1 text-sm text-muted-foreground">
-            {formatMembershipPrice(plan.price)}{' '}
+            {formatMembershipPrice(plan.price, plan.currency)}{' '}
             {plan.billingPeriod === 'year' ? 'al año' : 'cada 3 meses'}
           </p>
         ) : null}
@@ -82,7 +81,7 @@ export function MembershipPlanCard({
         {showLegacy ? (
           <p className="mt-2 text-xs text-muted-foreground">
             Precio protegido:{' '}
-            {formatMembershipPrice(plan.legacyPrice as number)}
+            {formatMembershipPrice(plan.legacyPrice as number, plan.currency)}
           </p>
         ) : null}
       </div>

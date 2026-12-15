@@ -1224,8 +1224,8 @@ topology (#46) with:
 | Tier | Branch | Host | Database | `ACADEMIA_ENV` |
 | --- | --- | --- | --- | --- |
 | Dev | `dev` | Local Compose | Postgres local | `local` |
-| QA | `qa` | Vercel project `academia` | Neon QA | `qa` |
-| Prod | `main` | Vercel project `academia-prod` | Neon PROD | `production` |
+| QA | `qa` | Vercel project `academia` (`spanish2go.omegon.com.ar`) | Neon QA | `qa` |
+| Prod | `main` | Vercel project `academia-prod` (`spanish2go.online`) | Neon PROD | `production` |
 
 Git flow: `feature/* → dev → qa → main`. Both Vercel projects use Services
 (`web` + `api`) and `NODE_ENV=production` for Secure cookies. Live Stripe /
@@ -1234,6 +1234,10 @@ sandbox credentials. DigitalOcean Compose + `production.yml` remain documented
 as a **future** migration when free-tier limits require it — not the current
 Prod host.
 
+**Canonical domains (2026-12-07).** QA = `spanish2go.omegon.com.ar`; Prod =
+`spanish2go.online`. Do not cross-attach domains between projects. `*.vercel.app`
+aliases remain fallbacks during DNS/TLS cutover.
+
 **Why.** Director validation needs a stable hosted QA without blocking local
 development; Prod needs a custom domain and live providers on Vercel/Neon to
 defer DO cost until necessary.
@@ -1241,3 +1245,595 @@ defer DO cost until necessary.
 **Consequence.** Operators maintain two Neon databases and two Vercel projects.
 Never cross QA/Prod URLs or secrets. Promote user-facing work only after QA
 smoke. Fluid API continues to ship via CJS `server.cjs` bundle.
+
+---
+
+## 55. Per-teacher split override + administrative HR salary
+
+**Context.** Academy-wide `academyPercentage` (#41) is insufficient when a
+Director needs a special deal for one teacher (e.g. 20/80) without changing the
+global default. Administrative staff also need a fixed salary on file for HR,
+without entering Finance settlements yet.
+
+**Decision.**
+
+### Teacher override
+- `Teacher.academyPercentageOverride` is nullable.
+- Allowed override values = frozen set `{20,30,40,50,60,70,80,90}` (includes
+  legacy 20|30). Academy-wide writable settings remain `{40…90}`.
+- Effective % at payment succeed = `override ?? global`. Teacher share stays
+  derived: `100 - academyPercentage`.
+- Freeze unchanged: `RevenueAllocation` stores the effective % at SUCCEEDED;
+  later override/global edits do not rewrite frozen rows.
+- Mutating the override: **SUPER_ADMIN / DIRECTOR** only (even if another role
+  has `teachers.update`).
+
+### Administrative salary (HR only)
+- New `AdministrativeProfile` 1:1 with `User` (role ADMINISTRATIVE): names +
+  optional `salaryAmountMinor` + `salaryCurrency` (both null or both set).
+- Exposed via `POST /users/administratives` (extended), `GET/PATCH /administratives`.
+- Salary mutations: **SUPER_ADMIN / DIRECTOR** only.
+- **Out of scope:** payroll, settlements, automatic payouts for administratives.
+
+**Why.** Keeps global config simple, supports special teacher deals without a
+parallel writable teacher %, and starts HR data for staff without inventing a
+second Finance ledger.
+
+---
+
+## 56. Organizational scopes (tracks) under one academy — design only
+
+**Context.** The academy wants an operating structure with one General Director
+(Sara) and several track directors who manage Spanish teachers grouped by the
+teacher’s native language (e.g. native Argentine Spanish; non-native Italian,
+Chinese, US English). “Non-native” means the teacher teaches Spanish but their
+L1 is the named language — not that they teach that language. Today `DIRECTOR`
+is a flat operational bypass (#18) with no unit of ownership; multiple Director
+accounts would each see and mutate the whole academy.
+
+**Decision (product / architecture — not implemented yet).**
+
+### Invariants (keep)
+- **One academy**, **one database**, **one Finance ledger**, **one auth/session
+  system**.
+- Permissions and visibility are constrained by an **organizational scope**
+  (track / ámbito), not by separate products or tenants.
+
+### Inherited scope
+- Teachers, students, groups, and class sessions **belong to a scope**.
+- Assignments (teacher↔student and related operational links) are **forbidden
+  across different scopes**.
+
+### Backend security
+- Scope is enforced on **every relevant API endpoint** (list filters +
+  object-level checks). UI filtering alone is insufficient.
+
+### Scope changes
+- Only the **General Director** (and SuperAdmin as technical control) may
+  reassign teachers or students between scopes. Track directors cannot move
+  people across scopes.
+
+### Role shape (intent)
+- **General Director** — current Director-level operational access across all
+  scopes, including full Finance (amounts + mutations).
+- **Track director** — same academy, scoped visibility: manage teachers,
+  students, groups, classes, and intra-scope assignments for their track; in
+  Finance admin views see **payment/settlement status only** (student paid?
+  teacher settled?) **without amounts**; must not succeed payments, refund,
+  mark settlements paid, or change academy split settings; escalate financial
+  inconsistencies to the General Director (in-app escalation is optional later;
+  process is enough for MVP of this slice).
+
+### Initial scopes (examples, not frozen codes until implementation)
+- Native AR; non-native IT; non-native ZH; non-native EN-US (extensible).
+
+**Why.** Matches how Spanish2Go wants to scale staffing without multi-tenant
+complexity, while keeping money control centralized and preventing accidental
+cross-track operations or amount leakage to track directors.
+
+**Consequence / out of scope for this decision write-up.**
+- No code, migrations, or route implementation in the commit that records this
+  decision — tracked in `TODO.md` / `ROUTE-MAP.md` as planned work.
+- Does not introduce a second academy, second DB, second Finance, or second
+  auth stack.
+- Exact persistence (`Track` table vs enum), whether `DIRECTOR` gains a
+  membership flag vs a new role enum, and in-app inconsistency inbox are left
+  to the implementation slice.
+
+---
+
+## 57. AdministrativeProfile migration uses mapped enum name `finance_currency`
+
+**Context.** Migration `20261208181000_administrative_profile` referenced
+`"FinanceCurrency"` in SQL. PostgreSQL only has the mapped type
+`"finance_currency"` (`@@map` on `FinanceCurrency` in Prisma). `migrate deploy`
+failed with `type "FinanceCurrency" does not exist` on Neon PROD (and would on
+any fresh DB).
+
+**Decision.** Correct the checked-in migration SQL to use `"finance_currency"`.
+PROD was repaired with equivalent hotfix DDL + `prisma migrate resolve
+--applied` before the repo fix landed; editing the migration file is safe
+because that migration never succeeded via `migrate deploy` anywhere.
+
+**Consequence.** Future `db:deploy` on QA/local empty DBs apply cleanly. Do not
+re-run the broken SQL against PROD.
+
+---
+
+## 58. Password recovery tokens (S10-AUTH-01)
+
+**Context.** Users need self-service password recovery without exposing whether
+an email is registered (anti-enumeration) and without storing plaintext tokens.
+
+**Decision.**
+- Persist `PasswordResetToken` with **SHA-256 hash** of the opaque token only;
+  never store the raw token.
+- TTL **60 minutes**; request invalidates unused prior tokens for that user.
+- `POST /auth/password/forgot` always returns the same 200 `{ ok: true }` body;
+  email (`PASSWORD_RESET_REQUESTED` via notification publisher / Resend) only
+  when the account exists and is active.
+- `POST /auth/password/reset` consumes a single-use token; invalid/expired/used
+  → generic 400.
+- Rate limits: forgot **5 / 15m** per IP; reset **10 / 15m** per IP.
+- Public UI: `/recuperar-contrasena`, `/restablecer-contrasena` (`noindex`).
+
+**Consequence.** Invite activation (S10-AUTH-02) should reuse the same hashed
+token + TTL + anti-enumeration patterns. Change-password (S10-AUTH-03) is a
+separate authenticated flow.
+
+---
+
+## 59. Membership: Plan vs Subscription vs Payment vs Access (Stage 11)
+
+**Context.** Nivel Plata membership UI exists as hardcoded frontend data
+(`/dashboard/membership`, `membership-plans.ts`) with no API, no subscription
+entity, and no admin catalog. Finance already has `Charge`/`Payment` with
+immutable price snapshots (#44) for courses/enrollments/classes/online courses.
+Inactive users cannot log in today (`auth-service` rejects `!isActive`), but
+product needs inactive students to consult memberships and reactivate only after
+paid checkout — without unlocking classes/materials early.
+
+**Decision (architecture — Stage 11; not implemented yet).**
+Keep a **single administrable catalog**; separate clearly:
+
+| Concept | Meaning |
+| --- | --- |
+| **Plan** | What Academia offers and the current list price (billing period, discounts/savings copy, benefits, recommended, display order, active flag). |
+| **Subscription** | What each student contracted (plan id + **frozen** price/period/benefits applicable to that contract). |
+| **Payment** | Money movement / confirmation for that obligation (reuse Payment Domain → providers; do not trust UI selection alone). |
+| **Access state** | Whether the student may use classes/materials; reactivation flips only after **payment success**. |
+
+Rules:
+- Admin catalog edits must **not** rewrite historical subscriptions.
+- Do **not** duplicate catalogs (one source of truth for “current plans”).
+- Do **not** reuse Group `Enrollment` as commercial membership.
+- Prefer extending Finance snapshot patterns rather than inventing a second money
+  ledger.
+- Page is **private** (no public membership route). SUPER_ADMIN + DIRECTOR
+  administer; STUDENT consults; TEACHER out of scope unless later authorized.
+- Stage 11 stays separate from Stage 10 and from multi-director scopes (#56).
+
+**Consequence.** First implementation ticket is **S11-MEM-01** (audit/schema).
+S11-MEM-04 must define a limited inactive-session policy before reactivation UX
+can ship. Exact tables/DTOs are left to S11-MEM-01.
+
+---
+
+## 60. Account activation invites (S10-AUTH-02)
+
+**Context.** Creating students/teachers previously required an admin-chosen
+password. Product wants provision without sharing plaintext passwords: email a
+set-password link instead.
+
+**Decision.**
+- Persist `AccountInvitationToken` (SHA-256 hash only; **7-day** TTL).
+- Creating a new STUDENT/TEACHER **without** `password` creates a User with
+  `isActive=false` + placeholder password hash, keeps the profile `isActive` as
+  requested, and emails `ACCOUNT_ACTIVATION_INVITED` with `/activar-cuenta?token=`.
+- Creating **with** password keeps the ready-to-login path + `USER_CREATED`.
+- `POST /auth/invitations/accept` sets password, activates the user, single-use.
+- `POST /auth/invitations/resend` for pending STUDENT/TEACHER when the actor has
+  `students.create`, `teachers.create`, or `users.create`.
+- Separate table from password-reset tokens (same hashing pattern as #58).
+
+**Consequence.** Inactive invitees cannot use password recovery until activated.
+Apply migration `20261211200000_account_invitation_token` on QA/Prod deploy.
+
+---
+
+## 61. Authenticated password change keeps the current session (S10-AUTH-03)
+
+**Context.** After rotating a password, products often revoke other sessions.
+Academia uses a **stateless signed session cookie** (no server-side session store
+and no password-version claim in the JWT).
+
+**Decision.**
+- `POST /auth/password/change` requires a valid session, verifies
+  `currentPassword`, rejects identical `newPassword`, updates the hash, and
+  emails `PASSWORD_CHANGED`.
+- The **caller’s session cookie remains valid** until natural expiry/logout.
+- Rate limit **10 / 15m** per IP.
+- UI lives on `/dashboard/settings` for every authenticated role (STUDENT and
+  TEACHER also get a Configuración nav link).
+
+**Consequence.** Compromised devices that already hold a valid cookie are not
+revoked by a password change until cookie TTL ends. Multi-device revocation
+needs a session store or password-version claim — deferred.
+
+---
+
+## 62. Per-user IANA timezone preference (S10-TZ-01)
+
+**Context.** Academy scheduling already uses `ACADEMY_TIMEZONE`. International
+students/teachers need a personal display preference without rewriting stored
+`timestamptz` values.
+
+**Decision.**
+- Nullable `User.timezone` (IANA `Area/Location` only; validated with shared
+  `ianaTimeZoneSchema`).
+- `null` means “use academy fallback” (`ACADEMY_TIMEZONE`).
+- `PATCH /auth/me/timezone` updates self only; login and `GET /auth/me` return
+  `user.timezone` plus `academyTimezone`.
+- UI on `/dashboard/settings` detects browser IANA and allows manual override.
+- Calendar/class **display** in viewer TZ is deferred to S10-TZ-02.
+
+**Consequence.** Until TZ-02, calendars still render in academy TZ even if the
+user saved a preference. Apply migration `20261211210000_user_timezone` on
+QA/Prod deploy.
+
+---
+
+## 63. Viewer timezone is display/form only (S10-TZ-02)
+
+**Context.** Users now store an IANA preference (#62). Calendar generation and
+civil API bounds must stay on academy business TZ (#31).
+
+**Decision.**
+- UI display + class create/edit wall-clock interpretation use
+  `user.timezone ?? academyTimezone` (`useViewerTimezone`).
+- `ClassSession.startAt` remains UTC timestamptz.
+- Group generation + `GET /classes/calendar?from&to` keep academy civil TZ.
+
+**Consequence.** Near midnight, a viewer in another zone may see events under a
+different civil day than the academy calendar query window — acceptable until a
+later ticket changes API bounds.
+
+---
+
+## 64. Zoom calendar retry must allow past link events (S10-MEET-01)
+
+**Context.** After Zoom create succeeds, Calendar `createLinkEvent` can fail;
+PATCH retry must attach the event even if `startAt` has already passed.
+
+**Decision.** Keep `assertMeetingStartNotInPast` on `createMeeting` only; do
+**not** apply it in `createLinkEvent`.
+
+**Consequence.** Retry path matches DECISIONS #49 recovery; new Meet creates
+still reject past starts.
+
+---
+
+## 65. Membership schema (S11-MEM-01) — Plan / Subscription / Charge link
+
+**Context.** Decision #59 fixed Plan ≠ Subscription ≠ Payment ≠ Access but left
+tables/DTOs to S11-MEM-01. Audit (2026-12-12) confirmed: UI-only
+`membership-plans.ts` (EUR float prices), no Prisma models, Finance
+`Charge`/`Payment` reusable with price freeze (#44), `Enrollment` must not be
+overloaded, `succeedPayment` today **requires** a teacher for
+`RevenueAllocation`, and `auth-service` hard-denies `!User.isActive` (blocks
+limited inactive shell until S11-MEM-04).
+
+**Decision.**
+
+### Tables (MVP)
+
+1. **`MembershipPlan`** — live administrable catalog (single source of truth).
+   - `code` unique (`monthly` | `quarterly` | `annual` initially), `name`,
+     `billingPeriod` (`MONTH` | `QUARTER` | `YEAR`).
+   - Embedded list price: `amountMinor` + `FinanceCurrency` (mutable).
+   - Display: `monthlyEquivalentMinor?`, `savingsPercent?`, `highlights` (JSON
+     string[]), `isRecommended`, `sortOrder`, `isActive`.
+   - **No** separate `PlanPrice` history table in MVP; S11-MEM-06 may add later.
+   - Shared benefits / pause-copy: optional `MembershipCatalogSettings`
+     singleton (or seed constants server-side) — frontend must not own prices.
+
+2. **`MembershipSubscription`** — student contract with **frozen** fields at
+   checkout (`frozenPlanCode/Name/BillingPeriod/AmountMinor/Currency/Highlights/
+   Benefits`), `status` (`PENDING_PAYMENT` | `ACTIVE` | `PAST_DUE` | `PAUSED` |
+   `CANCELLED` | `EXPIRED`), `currentPeriodStart/End`, pause/cancel timestamps,
+   `activatedAt` when Payment succeeds.
+   - At most one non-terminal subscription per student (domain + partial unique).
+
+3. **`Charge.subscriptionId`** (nullable FK) + create kind `MEMBERSHIP_PERIOD`.
+   Reuse existing `Payment` / `PaymentSubmission` / webhooks. Snapshot Charge
+   amount from frozen subscription (or current plan price on first contract).
+
+### Explicit non-goals / reuse rules
+
+- Do **not** reuse Group `Enrollment` as commercial membership.
+- Do **not** invent a second money ledger.
+- Admin catalog edits must **not** mutate existing Subscriptions or Charges.
+- Prices end-to-end in **minor units** (drop UI float euros as source of truth).
+
+### RevenueAllocation for membership
+
+Membership is an **academy-retained** catalog product (no assigned teacher).
+`succeedPayment` for Charges with `subscriptionId` set must **not** require
+`resolveTeacherIdForCharge` and must **not** create a teacher
+`RevenueAllocation` in MVP. Revisit only if product later splits membership
+revenue with teachers.
+
+### Access / auth (design locked for later tickets; not implemented here)
+
+- **Academic access** is derived: activated account + Student active +
+  Subscription `ACTIVE` (and in-period). Selection UI alone never grants access.
+- **S11-MEM-04 preference:** keep `User.isActive=false` for bans / soft-delete /
+  pending invites; commercial lapse uses `accessScope: FULL | MEMBERSHIP_ONLY`
+  (or equivalent) with `User.isActive=true` after first activation — exact
+  middleware lands in MEM-04.
+- Reactivation (MEM-05): only on Payment `SUCCEEDED` (or approved Submission →
+  succeed) for a membership Charge.
+
+### Authorization surface
+
+- Mutate plans: **SUPER_ADMIN + DIRECTOR** only.
+- ADMINISTRATIVE: may see staff membership nav / read-only catalog; **no** plan
+  mutations unless a future Administrative grant is added.
+- TEACHER: no membership admin or student-contract APIs (#59).
+- STUDENT: catalog + own subscription/checkout (MEM-03/05).
+
+### Pause / renewal (scope)
+
+- Schema may store `PAUSED` / `pausedUntil`; self-service pause/cancel APIs and
+  auto-renewal are **not** required for MEM-02. MVP checkout is manual per cycle
+  until MEM-05 (+ later renewal ticket).
+
+**Consequence.** S11-MEM-02 implements Plan CRUD + seed from current Nivel Plata
+numbers + admin UI. Subscription/Charge wiring starts with MEM-05 (after MEM-04
+auth policy). Open product copy (7-day refund, legacy price after cancel) stays
+server-enforced only when those flows ship.
+
+### S11-MEM-02 implementation notes (2026-12-12)
+
+- Money is exposed as minor-unit **strings** (same as Finance DTOs); the web
+  edits decimal text and converts with exact string math.
+- Benefits are a **server constant** (`MEMBERSHIP_BENEFITS`), returned by
+  `GET /membership/catalog`; no `MembershipCatalogSettings` singleton yet.
+- Default plans are created **only when their `code` is missing** (lazy once
+  per process + `db:seed`), so restarts never overwrite admin edits.
+- `code` and `billingPeriod` are immutable after create. At most one plan is
+  `isRecommended` (domain clears the others; partial unique index in DB). An
+  inactive plan cannot be recommended; the last active plan cannot be
+  deactivated. MONTH plans cannot carry monthly-equivalent/savings.
+- `ADMINISTRATIVE` reads `/membership/plans*` by role (no permission module
+  yet); mutations remain SUPER_ADMIN + DIRECTOR only.
+
+---
+
+## 66. Student commercial access scope (S11-MEM-04)
+
+**Context.** #65 locked that a commercially lapsed student must reach a limited
+shell (membership + checkout only), but `User.isActive=false` already means ban,
+soft-delete or pending invite (#60) and hard-denies login/session reload. Reusing
+it for commercial lapse would also lock the student out of checkout.
+
+**Decision.**
+
+- New enum `StudentAccessScope` (`FULL` | `MEMBERSHIP_ONLY`) and column
+  `Student.accessScope` (`students.access_scope`, **default `FULL`**; migration
+  `20261212120000_student_access_scope`, additive). `User.isActive` is untouched
+  and keeps its meaning; inactive users still cannot log in.
+- `SessionUser.accessScope` (shared zod) is **server-derived** on login and on
+  every request reload (`auth-service`): non-STUDENT → always `FULL`; STUDENT →
+  `Student.accessScope`; STUDENT without a Student row → `FULL`. A missing
+  `MembershipSubscription` never implies `MEMBERSHIP_ONLY` — students who pay per
+  class today must not be locked out. MEM-05 will flip the column (lapse →
+  `MEMBERSHIP_ONLY`; Payment `SUCCEEDED` → `FULL`).
+- **Enforcement is central**: `authenticate()` rejects a `MEMBERSHIP_ONLY`
+  student with `403 { code: 'ACADEMIC_ACCESS_PAUSED' }` for every path outside an
+  allowlist (`http/middleware/access-scope.ts`), so new academic routes are
+  blocked by default. Allowlist: `/auth/*` (me, timezone, password, logout),
+  `GET /membership/catalog`, `/students/me/membership*` (stub for MEM-05
+  checkout), `/notifications*` (own rows only). Everything else — `/students/me*`
+  hub, finance, materials, attendance, online courses, classes — is blocked.
+- Staff-only `PATCH /students/:id/access-scope` (**SUPER_ADMIN + DIRECTOR**,
+  role-checked server-side) flips the scope for QA/support until MEM-05 automates
+  it. ADMINISTRATIVE/TEACHER/STUDENT → 403.
+- Web: `AccessScopeGate` (dashboard layout) redirects a `MEMBERSHIP_ONLY` student
+  from any route except `/dashboard/membership` and `/dashboard/settings`; the
+  sidebar shows only «Mi membresía» + «Configuración»; the membership page shows a
+  persistent text alert («Acceso académico pausado…», not color-only,
+  `role="alert"`). The API remains the authority.
+
+**Consequence.** S11-MEM-04 is `[~]`: the access boundary exists and is tested,
+but nothing sets `MEMBERSHIP_ONLY` automatically yet. MEM-05 owns the
+lapse/reactivation transitions, checkout, and `/students/me/membership*` routes.
+
+### S11-MEM-05 implementation notes (#65 / #66, 2026-12-12)
+
+- Membership `Charge` rows carry `subscriptionId` and no course/group/enrollment/
+  session; `succeedPayment` skips `resolveTeacherIdForCharge` and
+  `createAllocation` for them (option b of #65) and returns `allocation: null`.
+- Activation runs **inside** the `succeedPayment` transaction via
+  `FinanceStore.activateMembershipForCharge` (subscription → `ACTIVE`,
+  `Student.accessScope=FULL`); if it throws, the Payment/Charge roll back. Period =
+  payment time + billing period (a renewal while ACTIVE extends from the current end).
+- Checkout never touches `accessScope`. Same plan while `PENDING_PAYMENT` is
+  idempotent; another plan cancels the pending attempt (and its OPEN charge) unless a
+  Payment is PENDING/SUCCEEDED. ACTIVE/PAUSED → 409; PAST_DUE only resumes the same
+  plan's OPEN charge.
+- `/students/me/finance/**` stays blocked for `MEMBERSHIP_ONLY`, so payment uses
+  `POST /students/me/membership/charges/:chargeId/pay`, restricted to the caller's
+  membership Charges; PSP return URLs point to `/dashboard/membership`.
+- Known gaps (TODO MEM-05b/c/d): refunding a membership Payment (done in MEM-05c,
+  see below), automatic lapse/renewal job, manual transfer receipts while
+  limited. Admin Finance Charge DTO exposes nullable `subscriptionId` (done).
+
+### S11-MEM-05b — commercial lapse (#66, 2026-12-12)
+
+- `lapseExpiredMemberships(ports, now)` expires every ACTIVE / PAST_DUE subscription
+  with `currentPeriodEnd <= now` (→ `EXPIRED`, `Student.accessScope=MEMBERSHIP_ONLY`),
+  reusing `lapseSubscriptionToMembershipOnly`. PENDING_PAYMENT, PAUSED and terminal
+  rows never lapse. Idempotent (EXPIRED is terminal); each row re-reads the period
+  right before lapsing so a renewal payment that landed meanwhile wins, and Prisma
+  runs subscription + scope in one transaction per row.
+- Exposed as `POST /membership/subscriptions/lapse-expired` (SUPER_ADMIN +
+  DIRECTOR session). The `MEMBERSHIP_ONLY` allowlist and checkout/reactivation
+  flows are unchanged.
+- **Scheduler (2026-12-14).** Instead of a privileged user session, the same route
+  also accepts header `x-cron-secret` equal to optional env
+  `MEMBERSHIP_LAPSE_CRON_SECRET` (>= 32 chars when set), compared in constant time
+  (`middleware/cron-secret.ts`). The cron path is opt-in on this single route only
+  (the header opens no other membership route); with the secret unset/empty any
+  `x-cron-secret` header is rejected (403) and a wrong value is 401 (no fallback
+  to a session). The secret is never logged or returned. Trigger:
+  `.github/workflows/membership-lapse.yml` (daily 06:15 UTC + manual), driven by
+  GitHub secrets `MEMBERSHIP_LAPSE_API_URL` / `MEMBERSHIP_LAPSE_CRON_SECRET`; it
+  skips without failing when they are missing. QA and Prod must each configure
+  their own URL + secret (no sharing across environments). Student notification on
+  lapse remains a follow-up.
+
+### S11-MEM-05c — membership refund (#65 / #66, 2026-12-12)
+
+- `confirmTotalRefund` branches on `charge.subscriptionId`: membership Payments get a
+  Refund and `REFUNDED` status but **no** RevenueAllocation (they never had an
+  ORIGINAL; academy-retained, #65), so no REVERSAL is written. Class/enrollment
+  refunds are unchanged and still require ORIGINAL.
+- Access is reversed inside the same transaction through
+  `FinanceStore.revokeMembershipForCharge` (mirror of `activateMembershipForCharge`):
+  live subscription → `CANCELLED` (`cancelledAt` set) and
+  `Student.accessScope=MEMBERSHIP_ONLY`, the same commercial shell as a lapse; the
+  student can check out again. Terminal subscriptions are a no-op so refunding an
+  old Payment cannot downgrade a student with a newer ACTIVE subscription.
+- The 7-day refund policy shown in the UI is **not** enforced server-side in the MVP:
+  staff (SUPER_ADMIN / DIRECTOR / `finance:update`) decide. The endpoint and its
+  permissions are unchanged. The refund records the ledger only; it does not call
+  the PSP.
+
+### S11-MEM-06 — plan price/copy history (#65, 2026-12-14)
+
+- `MembershipPlanRevision` is an **append-only audit of the live plan**, not a second
+  price table: checkout and the catalog keep reading `MembershipPlan`; subscriptions keep
+  their own `frozen*` fields, which a catalog edit never rewrites.
+- Each row stores the **new** snapshot (name, billing period, amount, currency, monthly
+  equivalent, savings, highlights) plus `changedByUserId` (null for the seeded/backfilled
+  initial row). Written by the plan store in the same transaction as create/update, only
+  when price or copy actually changes; active/recommended/order edits are not logged.
+  Per-plan `benefits` do not exist (shared constant), so they are not snapshotted.
+- A DB trigger rejects UPDATE/DELETE on the table and FKs are `RESTRICT`; the API only
+  exposes `GET /membership/plans/:id/history` (SUPER_ADMIN + DIRECTOR). Integration test
+  cleanup lifts the trigger inside a transaction on disposable data only.
+- Migration backfills one initial revision per existing plan at its `created_at` with the
+  current values; earlier edits made before this ticket are unknowable.
+
+## 67. Blabla2Go landing is an admin-editable singleton
+
+**Context.** The public `/blabla2go` page started as scraped static copy. Product
+needs Directors to change price, duration, first-session date/time, schedule
+summary and paste replacement bullets without a deploy.
+
+**Decision.** Persist one `Blabla2GoOffer` row (`id = 'singleton'`). Public
+`GET /public/blabla2go` (no auth). Staff `GET|PATCH /blabla2go/offer`
+(SUPER_ADMIN + DIRECTOR mutate; ADMINISTRATIVE read-only). Money as minor units;
+enroll URL must be https. No booking/checkout in this table — external Payment
+Link only until native enrollment exists.
+
+**Consequence.** Admin nav «Blabla2Go» under Academia (below Membresía) edits
+the same content the landing reads. Static fallback remains if the API is down.
+
+## 71. Public experience preference (student/teacher + UI locale) — MEJ-03a
+
+**Context.** The Spanish2Go public landing serves both learners and teachers.
+Product wants a first-visit choice that personalizes navigation copy without
+changing auth roles. Full landing i18n (EN/ZH/FR/IT/DE/PT/AR) is the end state
+(MEJ-03b) after director-general / subdirector org work; this increment only
+scaffolds preference + modal localization.
+
+**Decision.** Store an anonymous visitor preference in `localStorage`
+(`spanish2go-public-experience`: `{ audience: student|teacher, locale, version }`).
+On `/` only, if missing, show a blocking welcome modal: flag language selector
+(ES first/default, then EN/ZH/FR/IT/DE/PT/AR; modal copy only) + two equal CTAs.
+Choosing persists audience + locale and never reopens unless storage is cleared.
+`HomeHeroPanel` greeting switches in Spanish (`TU ESPACIO DOCENTE` /
+`Hola, profe` vs `TU ESPACIO DE APRENDIZAJE` / `Hola, estudiante`). Preferencia ≠
+rol: no permissions, no account binding. `PublicContentScope` +
+`isAudienceVisible` exist for later section rules but **must not hide** existing
+public sections in this stage. No header “change experience” control in MEJ-03a.
+
+**Consequence.** Landing body stays `es-AR` until MEJ-03b. MEJ-02 (auth CTAs)
+remains separate. Future work can mount the provider on more public shells and
+wire scope tags without redesigning storage.
+
+## 70. Student private teacher picker (AMP-05)
+
+**Context.** Staff assign 1:1 teachers via `/students/:id/teacher`
+(`assignments.create`). Product wants authenticated students to choose a
+compatible teacher under «Mi membresía», without a public marketplace.
+
+**Decision.** Add self-scoped endpoints `GET /students/me/teachers`,
+`GET|POST /students/me/teacher`. Session STUDENT only; `accessScope` middleware
+keeps them behind FULL (MEMBERSHIP_ONLY sees membership UI copy, not the
+catalog). Catalog filters: `isActive`, `availability !== UNAVAILABLE`, and
+MEJ-01 level compatibility. DTO is sanitized (name, levels, availability —
+no email, userId, or finance %). Self-assign reuses `assignTeacherToStudent`
+with actor STUDENT (no `assignments.create` grant). Staff admin routes
+unchanged. Deferred: photos, bio, class-type tags, Preply-style booking modal.
+
+**Consequence.** UI block under membership panel on `/dashboard/membership`.
+Students can replace their assignment; staff can still override via admin
+assignment APIs.
+
+## 69. Group auxiliary teachers (AMP-01)
+
+**Context.** Groups had a single optional `Group.teacherId` used both for
+operational ownership (classes, attendance, notes, materials, hubs) and for
+finance freeze (`RevenueAllocation.teacherId`). Product needs co-teachers on
+group courses without inventing a multi-teacher payout model yet.
+
+**Decision.** Keep `Group.teacherId` as **principal**. Add join table
+`group_auxiliary_teachers` (unique `(groupId, teacherId)`, max 5). Auxiliaries
+get the same **operational** access as the principal (read group/roster;
+classes / attendance / notes / materials R/W; Teacher Hub related students).
+They cannot assign/unassign teachers or change principal. Promoting an
+auxiliary to principal drops the auxiliary row. Assigning the principal as
+auxiliary is rejected. **Finance unchanged:** allocations and settlements still
+resolve only `Group.teacherId` (#41). Proration of the teacher share across
+auxiliaries is deferred.
+
+**Consequence.** API: `GET|POST /groups/:id/auxiliaries`,
+`DELETE /groups/:id/auxiliaries/:teacherId`. UI on group detail. Schedule
+conflict detection includes groups where the teacher is principal or auxiliary.
+
+## 68. Teacher teaches N CEFR levels (AMP-02 + MEJ-01)
+
+**Context.** Stage 2 stored a single `teachers.level`. Product needs one teacher
+to teach several CEFR bands, and assignments must not pair a student with a
+teacher who does not teach that student's placement level.
+
+**Decision.** Replace singular `level` with join table `teacher_cefr_levels`
+(`TeacherCefrLevel`: unique `(teacherId, level)`). Public DTO field is
+`levels: TeacherLevel[]` (min 1). Migration backfills from the old column then
+drops it. Domain stores sort/dedupe via `sortTeacherLevels`. Assignment
+(`POST /students/:id/teacher`) rejects when
+`!teacherLevelsIncludeStudent(teacher.levels, student.level)`. UI: checkboxes on
+teacher create/edit; assignment modal filters the teacher list to compatible
+active teachers.
+
+**Consequence.** Clients that sent/received `level` must use `levels`. OpenAPI
+keeps a plain array schema (no Zod `.transform`). AMP-05 catalog can reuse
+`levels` without another schema change.
+
+---
+
+### S11-MEM-05d — membership transfer receipts (#65 / #66, 2026-12-14)
+
+- `/students/me/finance/submissions*` stays blocked for `MEMBERSHIP_ONLY` (guard
+  unchanged). Instead, `/students/me/membership/submissions*` (already inside the
+  `/students/me/membership` allowlist prefix) exposes the same operations scoped to
+  **membership Charges only** (`charge.subscriptionId` + owner). The routes reuse
+  `createPaymentSubmission` and the receipt storage services; no new finance logic.
+- Non-membership or foreign Charges/submissions answer 404 (no existence leak).
+- Creating a submission or attaching a receipt never changes the subscription or
+  `accessScope`. The only activation path is unchanged: staff approve →
+  `approvePaymentSubmission` → MANUAL Payment → `succeedPayment` →
+  `activateMembershipForCharge` (no RevenueAllocation, #65).

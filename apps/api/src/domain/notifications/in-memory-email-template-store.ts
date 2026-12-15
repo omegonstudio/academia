@@ -24,6 +24,41 @@ const DEFAULTS: ReadonlyArray<{
     subject: 'Tu clase tiene link de Google Meet',
     body: 'Hola {{displayName}},\n\nTu clase del {{when}} ya tiene enlace de reunión:\n{{meetingUrl}}\n\nTe esperamos.\nEquipo Academia',
   },
+  {
+    type: 'CLASS_CREATED',
+    subject: 'Nueva clase programada',
+    body: 'Hola {{displayName}},\n\nSe programó una clase para el {{when}}.\n\nEquipo Academia',
+  },
+  {
+    type: 'CLASS_UPDATED',
+    subject: 'Clase actualizada',
+    body: 'Hola {{displayName}},\n\nSe actualizó la clase del {{when}}.\n\nEquipo Academia',
+  },
+  {
+    type: 'CLASS_CANCELLED',
+    subject: 'Clase cancelada',
+    body: 'Hola {{displayName}},\n\nSe canceló la clase del {{when}}.\n\nEquipo Academia',
+  },
+  {
+    type: 'PAYMENT_SUCCEEDED',
+    subject: 'Pago confirmado',
+    body: 'Hola {{displayName}},\n\nConfirmamos tu pago de {{amount}}.\n\nEquipo Academia',
+  },
+  {
+    type: 'PASSWORD_RESET_REQUESTED',
+    subject: 'Restablecé tu contraseña',
+    body: 'Hola {{displayName}},\n\nPediste restablecer tu contraseña. Usá este enlace antes del {{when}}:\n{{resetUrl}}\n\nSi no pediste este cambio, ignorá este mensaje.\nEquipo Academia',
+  },
+  {
+    type: 'ACCOUNT_ACTIVATION_INVITED',
+    subject: 'Activá tu cuenta',
+    body: 'Hola {{displayName}},\n\nTu cuenta de {{roleLabel}} está lista. Activála antes del {{when}}:\n{{activateUrl}}\n\nEquipo Academia',
+  },
+  {
+    type: 'PASSWORD_CHANGED',
+    subject: 'Tu contraseña fue actualizada',
+    body: 'Hola {{displayName}},\n\nTu contraseña de Academia se actualizó. Si no fuiste vos, recuperá el acceso desde la página de ingreso.\n\nEquipo Academia',
+  },
 ];
 
 export function createInMemoryEmailTemplateStore(): EmailTemplateStore & {

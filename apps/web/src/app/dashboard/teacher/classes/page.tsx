@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import type { ClassSessionCalendarEvent } from '@academia/shared'
 import { DashboardShell, PageHeader } from '@/components/dashboard-shell'
-import { useSessionUser } from '@/components/session-provider'
+import { useSessionUser, useViewerTimezone } from '@/components/session-provider'
 import { Alert, Skeleton } from '@/components/ui/primitives'
 import { listClassSessionCalendarBrowser } from '@/lib/api-browser'
 import {
@@ -36,6 +36,7 @@ function ClassList({
   empty: string
   events: ClassSessionCalendarEvent[]
 }) {
+  const viewerTimezone = useViewerTimezone()
   return (
     <section className="mt-8">
       <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
@@ -53,8 +54,8 @@ function ClassList({
                   {event.group.course.name}
                 </p>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  {formatClassDateShort(event.startAt)} ·{' '}
-                  {formatClassScheduleLabel(event.startAt, event.endAt)} ·{' '}
+                  {formatClassDateShort(event.startAt, viewerTimezone)} ·{' '}
+                  {formatClassScheduleLabel(event.startAt, event.endAt, viewerTimezone)} ·{' '}
                   {serviceTypeLabel(event.group.course.serviceType)}
                 </p>
                 <p className="mt-1 text-sm text-muted-foreground">
@@ -74,6 +75,7 @@ function ClassList({
 }
 
 export default function TeacherClassesPage() {
+  const viewerTimezone = useViewerTimezone()
   const user = useSessionUser()
   const router = useRouter()
   const [state, setState] = useState<LoadState>({ status: 'loading' })
@@ -85,7 +87,7 @@ export default function TeacherClassesPage() {
     }
     let cancelled = false
     void (async () => {
-      const range = teacherHubClassRange()
+      const range = teacherHubClassRange(viewerTimezone)
       const result = await listClassSessionCalendarBrowser(range.from, range.to)
       if (cancelled) return
       if (!result.ok) {

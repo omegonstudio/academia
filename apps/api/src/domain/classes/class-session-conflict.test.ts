@@ -68,6 +68,7 @@ describe('class-session teacher conflict detection', () => {
       id: opts.id,
       isActive: true,
       teacherId: opts.teacherId,
+      auxiliaryTeacherIds: [],
       scheduleOptionId: `option-${opts.id}`,
       serviceType: opts.serviceType ?? 'ONE_TO_ONE_60',
       courseIsActive: true,

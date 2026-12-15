@@ -103,23 +103,24 @@ Fuentes:
 
 ## Blabla2Go
 
-Fuentes: https://spanish2go.online/blabla2go/ + posts públicos LinkedIn (ediciones).
+Fuentes: https://spanish2go.online/blabla2go/ (rescrape Scrapling 2026-12-14) + posts públicos LinkedIn (ediciones).
 
-**Qué es (verificado):** club / formación grupal periódica para profes de español **no nativos** — “hablar por los codos”.
-
-Características documentadas en la landing:
+**Edición publicada (6ª · marzo 2026):**
 
 - Reunión **1 vez al mes**, **2 horas**, sesiones guiadas con material.
 - Grupo privado de **WhatsApp**.
-- Ediciones de **3 meses**.
-- Temas actuales, frescos, útiles; sin preparación previa exigida al participante.
-- Grabación si no se puede asistir.
+- Ediciones de **3 meses**; sin compromiso anual.
+- Precio congelado 1 año al renovar (aunque suba en ediciones nuevas).
+- Temas actuales; sin preparación previa exigida.
+- Grabación si no se puede asistir + materiales.
 - Descuento **10%** en formaciones por pertenecer.
-- Precio publicado en la landing capturada: **62 €** (3 meses, IVA incluido) — puede variar por edición.
-- Plazas limitadas (posts LinkedIn mencionan máximo **6** personas).
+- Precio landing: **62 €** (3 meses, IVA incluido).
+- Calendario: **último miércoles del mes**; primera sesión **miércoles 25 de marzo 2026, 20:30 hora española**.
+- CTA de pago publicado: Stripe Payment Link `buy.stripe.com/fZueVddacgq98iU12D0kE0a`.
+- Plazas limitadas (posts LinkedIn mencionan máximo **6** personas) — no inventar cupos en UI.
 - No es un curso asíncrono LMS, ni solo podcast, ni app.
 
-**PENDIENTE:** inscripción/pago automatizado en Academia; no simular plazas ni disponibilidad.
+**PENDIENTE:** inscripción/pago nativo en Academia; hoy el CTA usa el Payment Link externo.
 
 ---
 

@@ -38,6 +38,7 @@ export function serializeCharge(row: ChargeRecord): Charge {
     groupId: row.groupId,
     enrollmentId: row.enrollmentId,
     classSessionId: row.classSessionId,
+    subscriptionId: row.subscriptionId,
     description: row.description,
     createdByUserId: row.createdByUserId,
     periodStart: row.periodStart ? iso(row.periodStart) : null,

@@ -8,6 +8,8 @@
 import { parseEnv } from '../config/env.js';
 import { logger } from '../lib/logger.js';
 import { createPrismaClient } from '../lib/prisma.js';
+import { createPrismaMembershipStore } from '../domain/membership/prisma-membership-store.js';
+import { ensureDefaultPlans } from '../domain/membership/membership-service.js';
 import { bootstrapDirector, bootstrapSuperAdmin } from './bootstrap.js';
 
 async function main(): Promise<void> {
@@ -23,6 +25,11 @@ async function main(): Promise<void> {
       email: env.DIRECTOR_EMAIL,
       password: env.DIRECTOR_PASSWORD,
     });
+    // Nivel Plata catalog defaults (S11-MEM-02); create-if-missing only.
+    const created = await ensureDefaultPlans(
+      createPrismaMembershipStore(database),
+    );
+    logger.info({ created }, 'Membership default plans ensured');
   } finally {
     await database.$disconnect();
   }

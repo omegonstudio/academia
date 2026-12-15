@@ -73,7 +73,7 @@ function pathId(raw: string | string[] | undefined): string | undefined {
   return typeof raw === 'string' ? raw : raw?.[0];
 }
 
-function mapStudentFinanceError(error: unknown): never {
+export function mapStudentFinanceError(error: unknown): never {
   if (error instanceof FinanceValidationError) {
     throw new BadRequestError(error.message);
   }

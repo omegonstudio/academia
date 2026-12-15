@@ -23,6 +23,7 @@ export interface ProvisionIdentityRecord {
   name: string | null;
   role: Role;
   isActive: boolean;
+  timezone?: string | null;
 }
 
 /**
@@ -48,6 +49,9 @@ function toSessionUser(record: ProvisionIdentityRecord): SessionUser {
     email: record.email,
     name: record.name,
     role: record.role,
+    timezone: record.timezone ?? null,
+    // Provisioning never creates a commercially-lapsed account (#66).
+    accessScope: 'FULL',
   };
 }
 

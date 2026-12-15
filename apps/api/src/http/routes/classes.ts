@@ -80,7 +80,12 @@ import {
 import { runAutoChargeForClassSession } from '../../domain/finance/auto-charge-runner.js';
 import type { FinanceStore } from '../../domain/finance/finance-store.js';
 import type { NotificationAudienceResolver } from '../../domain/notifications/notification-audience.js';
-import { notifyClassMeetingLink } from '../../domain/notifications/notification-hooks.js';
+import {
+  notifyClassCancelled,
+  notifyClassCreated,
+  notifyClassMeetingLink,
+  notifyClassUpdated,
+} from '../../domain/notifications/notification-hooks.js';
 import type { NotificationPublisher } from '../../domain/notifications/notification-types.js';
 import { logger } from '../../lib/logger.js';
 import {
@@ -191,6 +196,30 @@ async function maybeNotifyMeetingLink(
     meetingUrl: url,
     classSessionId: classSession.id,
   });
+}
+
+async function maybeNotifyClassLifecycle(
+  notifications: NotificationPublisher | undefined,
+  audience: NotificationAudienceResolver | undefined,
+  classSession: { id: string; startAt: string },
+  kind: 'created' | 'updated' | 'cancelled',
+): Promise<void> {
+  if (!notifications || !audience) return;
+  const recipients = await audience.classSessionRecipients(classSession.id);
+  const input = {
+    recipients,
+    startAtIso: classSession.startAt,
+    classSessionId: classSession.id,
+  };
+  if (kind === 'created') {
+    await notifyClassCreated(notifications, input);
+    return;
+  }
+  if (kind === 'updated') {
+    await notifyClassUpdated(notifications, input);
+    return;
+  }
+  await notifyClassCancelled(notifications, input);
 }
 
 async function createGoogleMeetForSession(
@@ -602,6 +631,12 @@ export function createClassSessionsRouter({
             createdByUserId: req.user!.id,
           });
         }
+        await maybeNotifyClassLifecycle(
+          notifications,
+          audience,
+          classSession,
+          'created',
+        );
         await maybeNotifyMeetingLink(notifications, audience, classSession);
         const body: ClassSessionResponse = {
           classSession,
@@ -1002,6 +1037,12 @@ export function createClassSessionsRouter({
           }
         }
 
+        await maybeNotifyClassLifecycle(
+          notifications,
+          audience,
+          classSession,
+          parsed.data.isActive === false ? 'cancelled' : 'updated',
+        );
         await maybeNotifyMeetingLink(
           notifications,
           audience,
@@ -1091,6 +1132,15 @@ export function createClassSessionsRouter({
             actor,
           );
         }
+        await maybeNotifyClassLifecycle(
+          notifications,
+          audience,
+          {
+            id: classSession.id,
+            startAt: String(existing?.startAt ?? classSession.startAt),
+          },
+          'cancelled',
+        );
         const body: ClassSessionResponse = { classSession };
         res.status(200).json(body);
       } catch (error) {

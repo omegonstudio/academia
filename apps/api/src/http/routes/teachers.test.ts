@@ -87,6 +87,8 @@ describe('POST /users/teachers', () => {
       email: 'docente@academia.test',
       name: 'María Docente',
       role: 'TEACHER',
+    timezone: null,
+    accessScope: 'FULL',
     });
 
     const login = await request(fixture.app).post('/auth/login').send({
