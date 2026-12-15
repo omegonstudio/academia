@@ -1075,14 +1075,15 @@ no son dependencias técnicas obligatorias salvo las relaciones listadas abajo.
 | Categoría | Tickets |
 | --- | --- |
 | Ampliaciones | AMP-01 … AMP-05 |
-| Mejoras | MEJ-01, MEJ-02 |
+| Mejoras | MEJ-01, MEJ-02, MEJ-03a, MEJ-03b |
 | Fixes | *(ninguno en esta tanda)* |
 | Estilos y diseño | UI-01 |
 
 ### Prioridades propuestas (orientativas)
 
-**Alta:** *(AMP-01, AMP-02, AMP-04, AMP-05, MEJ-01 done)*  
-**Media:** AMP-03, MEJ-02, UI-01
+**Alta:** *(AMP-01, AMP-02, AMP-04, AMP-05, MEJ-01, MEJ-03a done)*  
+**Media:** AMP-03, MEJ-02, UI-01  
+**Diferido (post director general / subdirectores):** MEJ-03b
 
 ### Orden sugerido de implementación (propuesta, no gate)
 
@@ -1090,7 +1091,8 @@ no son dependencias técnicas obligatorias salvo las relaciones listadas abajo.
 2. **AMP-02 + MEJ-01** — Relación profesor↔niveles y filtros de asignación. **DONE (2026-12-14)**
 3. **AMP-01** — Profesores auxiliares en cursos grupales. **DONE (2026-12-14)**
 4. **AMP-05** — Selector de profesores (panel estudiante). **DONE (2026-12-14)**
-5. **AMP-03 + MEJ-02 + UI-01** — Contenidos `.online`, accesos públicos y revisión visual. *(siguiente)*
+5. **MEJ-03a** — Modal experiencia pública + locale preferido (1A). **DONE (2026-12-14)**
+6. **AMP-03 + MEJ-02 + UI-01** — Contenidos `.online`, accesos públicos y revisión visual. *(siguiente)*
 
 ### Dependencias documentadas
 
@@ -1181,7 +1183,26 @@ no son dependencias técnicas obligatorias salvo las relaciones listadas abajo.
   - Cada uno dirige al flujo de acceso/autenticación adecuado al perfil.
   - Revisar rutas y mecanismos de auth existentes (`/login`, recuperación,
     hubs por rol) antes de implementar; no inventar un segundo login stack.
-  - Relacionado: Stage 10 AUTH; orden sugerido paso 5.
+  - Distinto de MEJ-03a (preferencia de experiencia/navegación, no auth).
+  - Relacionado: Stage 10 AUTH; orden sugerido paso 6.
+
+- [x] **MEJ-03a** — Experiencia pública estudiante/profesor + locale UI (1A) — **P alta**. **DONE (2026-12-14)**
+  - Modal one-shot en `/` (banderas ES/EN/ZH/FR/IT/DE/PT/AR + dos CTAs;
+    default ES).
+  - Persistencia `localStorage` (`spanish2go-public-experience`); no reaparece
+    salvo borrar historial/caché/storage. Preferencia ≠ rol/auth.
+  - Modal traducido por locale; landing body sigue en español.
+  - `HomeHeroPanel`: copy ES por audiencia (espacio docente vs aprendizaje).
+  - Stub `PublicContentScope` / `isAudienceVisible` para etapas futuras;
+    **no** ocultar secciones aún (#71).
+  - Relacionado: MEJ-03b; MEJ-02.
+
+- [ ] **MEJ-03b** — i18n real de la landing pública Spanish2Go (1C) — **diferido**.
+  - Traducir contenidos/secciones públicas a EN/ZH/FR/IT/DE/PT/AR usando el
+    locale preferido de MEJ-03a.
+  - Gate de producto: después de director general / subdirectores
+    (organizational scopes).
+  - Relacionado: #71; no reabrir rutas legacy EN (#47).
 
 ---
 
@@ -1203,6 +1224,7 @@ no son dependencias técnicas obligatorias salvo las relaciones listadas abajo.
 
 ### Acceptance (fase documental — actual)
 - [x] Tickets AMP-01…05, MEJ-01…02, UI-01 incorporados con IDs únicos.
+- [x] MEJ-03a/MEJ-03b documentados (#71); MEJ-03a implementado (modal + hero).
 - [x] Clasificación, prioridades propuestas, dependencias y orden sugerido
       documentados.
 - [x] Solapes con Stage 1–3 / #55 / marketplace público explicitados (sin

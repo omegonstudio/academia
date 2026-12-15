@@ -1741,6 +1741,29 @@ Link only until native enrollment exists.
 **Consequence.** Admin nav «Blabla2Go» under Academia (below Membresía) edits
 the same content the landing reads. Static fallback remains if the API is down.
 
+## 71. Public experience preference (student/teacher + UI locale) — MEJ-03a
+
+**Context.** The Spanish2Go public landing serves both learners and teachers.
+Product wants a first-visit choice that personalizes navigation copy without
+changing auth roles. Full landing i18n (EN/ZH/FR/IT/DE/PT/AR) is the end state
+(MEJ-03b) after director-general / subdirector org work; this increment only
+scaffolds preference + modal localization.
+
+**Decision.** Store an anonymous visitor preference in `localStorage`
+(`spanish2go-public-experience`: `{ audience: student|teacher, locale, version }`).
+On `/` only, if missing, show a blocking welcome modal: flag language selector
+(ES first/default, then EN/ZH/FR/IT/DE/PT/AR; modal copy only) + two equal CTAs.
+Choosing persists audience + locale and never reopens unless storage is cleared.
+`HomeHeroPanel` greeting switches in Spanish (`TU ESPACIO DOCENTE` /
+`Hola, profe` vs `TU ESPACIO DE APRENDIZAJE` / `Hola, estudiante`). Preferencia ≠
+rol: no permissions, no account binding. `PublicContentScope` +
+`isAudienceVisible` exist for later section rules but **must not hide** existing
+public sections in this stage. No header “change experience” control in MEJ-03a.
+
+**Consequence.** Landing body stays `es-AR` until MEJ-03b. MEJ-02 (auth CTAs)
+remains separate. Future work can mount the provider on more public shells and
+wire scope tags without redesigning storage.
+
 ## 70. Student private teacher picker (AMP-05)
 
 **Context.** Staff assign 1:1 teachers via `/students/:id/teacher`
