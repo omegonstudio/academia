@@ -1,7 +1,7 @@
 # Acciones pendientes — dueño Ops / Producto (tú)
 
-**Actualizado:** 2026-12-18 (noche)  
-**Contexto:** código go-live en `main`; Neon QA+PROD migrados; smokes QA P0 y PROD vercel.app (health/login/registro) OK.  
+**Actualizado:** 2026-12-18 (noche+)  
+**Contexto:** código go-live en `main`; Neon QA+PROD migrados; smokes QA/PROD (registro, reset API, IDOR, lapse) OK.  
 **Prohibido hasta martes 22/12:** cambiar DNS/TLS de `spanish2go.online`.
 
 Este archivo es el listado **accionable por operador**. El detalle de runbook martes está en `GO_LIVE_TUESDAY_RUNBOOK.md`.
@@ -16,7 +16,7 @@ Este archivo es el listado **accionable por operador**. El detalle de runbook ma
 | **2** | Cablear Resend en Vercel QA (`academia`) | Vercel → Production (tier QA) | `NOTIFICATIONS_ENABLED=true`, `RESEND_API_KEY`, `RESEND_FROM_EMAIL`; `GET /api/notifications/email-status` → `{enabled:true, configured:true}` | Host: `spanish2go.omegon.com.ar` |
 | **3** | Cablear Resend en Vercel PROD (`academia-prod`) | Vercel → Production | Idem; `email-status` configured | `APP_PUBLIC_URL` hoy = `https://academia-prod.vercel.app` (hasta T4 martes) |
 | **4** | Smoke inbox real | Buzón tuyo / Director | Invite o reset llega al correo | Alta alumno sin password **o** forgot password |
-| **5** | (Opcional pero recomendado) Registrar webhooks **TEST** MP/Stripe → QA | Dashboards MP/Stripe TEST | Delivery 2xx con firma válida | URLs: `https://spanish2go.omegon.com.ar/api/finance/webhooks/mercado-pago` y `…/stripe`. Vars TEST ya en Vercel QA |
+| **5** | (Opcional pero recomendado) Registrar webhooks **TEST** MP/Stripe → QA + replay idempotente | Dashboards MP/Stripe TEST | Delivery 2xx; 2º event `duplicate:true` | URLs: `https://spanish2go.omegon.com.ar/api/finance/webhooks/mercado-pago` y `…/stripe`. Vars TEST ya en Vercel QA (`Encrypted` — Dev no puede firmar sin key legible) |
 
 ---
 
@@ -61,9 +61,10 @@ Seguir orden exacto: `GO_LIVE_TUESDAY_RUNBOOK.md` (T0→T7).
 
 - Merge go-live → `qa` (#31) y `main` (#32)
 - Neon QA + PROD `db:deploy` (incl. `student_applications`, cancellation notice)
-- Smokes QA #74/#75 + auth multi-rol + IDOR student (own 200 / other 403)
-- Smokes PROD vercel.app: health, login SA/Director, registro apply/approve, finance settings
+- Smokes QA #74/#75 + auth multi-rol + IDOR + reset password API (forgot/reset/change; mail Resend pendiente)
+- Smokes PROD vercel.app: health, login SA/Director, registro apply/approve, finance settings, IDOR
 - MEMBERSHIP_LAPSE cron en PROD vercel.app + dry-run GitHub Actions `lapsed:0`
+- PROD forgot anti-enum 200/200 (mail no entregado sin Resend)
 - PSP TEST keys en Vercel QA; **no** dejar `sk_test_` en PROD (rompe boot)
 - Decisiones: #75 sin dueAt; GROUP OPEN no gatea meetingUrl; Meet URL manual OK
 - DNS **intacto** hasta martes

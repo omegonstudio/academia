@@ -53,8 +53,10 @@ Sin **RESEND** el martes sigue habiendo invite/reset por API pero **sin mail**. 
 | Auth + invites + reset (código) | ROUTE-MAP / Stage 10 |
 | #74/#75 en `main` + Neon QA/PROD | PR #32; `db:deploy` |
 | Smokes QA debt/cancel/registro | Checklist pre-martes |
-| Smokes PROD vercel.app | health/login/registro/approve |
-| PSP TEST Vercel QA | env + firma webhook |
+| Smokes PROD vercel.app | health/login/registro/approve/IDOR |
+| Reset password API (sin mail) | QA forgot/reset/change |
+| Lapse cron PROD | dry-run `lapsed:0` |
+| PSP TEST Vercel QA | env + firma webhook (replay firmado = Ops Encrypted) |
 | Health QA + PROD vercel.app | 2026-12-18 |
 
 ---
