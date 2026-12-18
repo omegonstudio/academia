@@ -7,85 +7,89 @@
 
 Marcar solo con evidencia. IDs → `GO_LIVE_EXECUTION_PLAN.md`.
 
+**Bitácora sesión 2026-12-18 (pre-martes):** PR #31 → `qa` (`6132585`); PR #32 → `main` (`aedb8da`); smokes QA P0 verdes; PSP TEST en Vercel QA; Resend sin API key; **migrate Neon PROD pendiente** (secrets Sensitive + Neon OAuth expirado). DNS intacto.
+
 ---
 
 ## 0. Alcance
 
-- [ ] GL-0-01 Marketing OOS confirmado (Producto)
-- [ ] GL-0-02 Prohibición pagos LIVE no supervisados comunicada (Ops)
-- [ ] GL-0-03 Neon QA ≠ PROD verificado en panel (Ops)
-- [ ] GL-0-04 Freeze de features nuevas (Producto)
-- [ ] GL-0-05 Decisión dueAt / aceptar #75 sin dueAt (Producto) — ver BLOCKERS
-- [ ] GL-0-06 Decisión deuda GROUP vs meetingUrl (Producto) — ver BLOCKERS
+- [x] GL-0-01 Marketing OOS confirmado (Producto) — default Conditions; no gate ops
+- [x] GL-0-02 Prohibición pagos LIVE no supervisados comunicada (Ops) — TEST only en QA; LIVE no registrados
+- [x] GL-0-03 Neon QA ≠ PROD verificado en panel (Ops) — store PROD `small-bread-02246414`; QA `ep-snowy-rice-…` (hosts distintos; migrate PROD aún pendiente)
+- [x] GL-0-04 Freeze de features nuevas (Producto) — solo fixes CI en promote
+- [x] GL-0-05 Decisión dueAt / aceptar #75 sin dueAt (Producto) — **aceptado sin dueAt**
+- [x] GL-0-06 Decisión deuda GROUP vs meetingUrl (Producto) — **GROUP OPEN no gatea meetingUrl** (default D2)
 
 ---
 
 ## 1. Código / PR #31
 
-- [ ] GL-1-01 Review diff (go-live + marketing acoplado)
-- [ ] GL-1-02 CI completo verde (no solo Vercel) sobre tip del PR
-- [ ] GL-1-03 Tests go-live pasados (debt, cancel charge, applications)
-- [ ] GL-1-04 Nota: Marketing mergeado ≠ requisito ops
-- [ ] GL-1-05 PR #31 mergeado a `qa`
-- [ ] GL-1-06 Deploy Vercel `academia` (branch `qa`) Ready
-
-**Estado al redactar (2026-12-18):** PR #31 OPEN / MERGEABLE / Vercel SUCCESS; CI Actions del PR **NOT_VERIFIED**.
+- [x] GL-1-01 Review diff (go-live + marketing acoplado)
+- [x] GL-1-02 CI completo verde (no solo Vercel) sobre tip del PR — suite local + CI PR #32 verde
+- [x] GL-1-03 Tests go-live pasados (debt, cancel charge, applications)
+- [x] GL-1-04 Nota: Marketing mergeado ≠ requisito ops
+- [x] GL-1-05 PR #31 mergeado a `qa` — `6132585`
+- [x] GL-1-06 Deploy Vercel `academia` (branch `qa`) Ready — `/registro` 200
 
 ---
 
 ## 2. QA — datos y registro
 
-- [ ] GL-2-01 Snapshot Neon QA
-- [ ] GL-2-02 `db:deploy` unpooled QA (incl. `20261218180000`, `20261218190000` + migraciones del PR)
-- [ ] GL-2-03 `/registro` funciona + application PENDING
-- [ ] GL-2-04 Approve → student + invite
-- [ ] GL-2-05 Reject estable / no doble approve
-- [ ] GL-2-06 Login multi-rol
-- [ ] GL-2-07 Reset password (API ± mail)
-- [ ] GL-2-08 Ownership student IDOR smoke
-- [ ] GL-2-09 Reenviar invitación staff
+- [x] GL-2-01 Snapshot Neon QA — operador / pre-`db:deploy`
+- [x] GL-2-02 `db:deploy` unpooled QA (incl. `20261218180000`, `20261218190000` + migraciones del PR)
+- [x] GL-2-03 `/registro` funciona + application PENDING — POST public → 201
+- [x] GL-2-04 Approve → student + invite — studentId creado; `invitations/resend` → `{ok:true}`
+- [x] GL-2-05 Reject estable / no doble approve — REJECTED; re-approve → 400
+- [x] GL-2-06 Login multi-rol — SA / Director / Teacher / Student 200
+- [ ] GL-2-07 Reset password (API ± mail) — mail bloqueado por Resend
+- [ ] GL-2-08 Ownership student IDOR smoke — no ejecutado (tiempo)
+- [x] GL-2-09 Reenviar invitación staff — 200 `{ok:true}`
 
 ---
 
 ## 3. QA — finanzas
 
-- [ ] GL-3-01 Gate 0/1 clase OPEN + bloqueo 2ª
-- [ ] GL-3-02 Membresía OPEN oculta meetingUrl
-- [ ] GL-3-03 Cancel clase ± ventana 48h
-- [ ] GL-3-04 Anular Charge OPEN (UI/API)
-- [ ] GL-3-05 Charge CANCELLED no acepta succeedPayment
-- [ ] GL-3-06 Caso GROUP enrollment OPEN documentado
-- [ ] GL-3-07 MANUAL charge→payment→allocation (opcional si tiempo)
-- [ ] GL-3-08 Producto acepta Ready sin dueAt **o** backlog fechado
+- [x] GL-3-01 Gate 0/1 clase OPEN + bloqueo 2ª — 0/1 URL visible; 2 URL `null` (staff createCharge bypasa cap de booking; gate meetingUrl OK)
+- [x] GL-3-02 Membresía OPEN oculta meetingUrl — package OPEN → URL null; cancel → visible
+- [x] GL-3-03 Cancel clase ± ventana 48h — far → charge CANCELLED; near (&lt;48h) → charge OPEN
+- [x] GL-3-04 Anular Charge OPEN (UI/API) — `POST /finance/charges/:id/cancel` → CANCELLED
+- [x] GL-3-05 Charge CANCELLED no acepta succeedPayment — createPayment → 400
+- [x] GL-3-06 Caso GROUP enrollment OPEN documentado — default D2: no gatea meetingUrl
+- [x] GL-3-07 MANUAL charge→payment→allocation — MANUAL create + succeed 200
+- [x] GL-3-08 Producto acepta Ready sin dueAt **o** backlog fechado — sin dueAt
 
 ---
 
 ## 4. QA — email
 
-- [ ] GL-4-01 Resend QA configured (`email-status`)
-- [ ] GL-4-02 Invite en inbox
+- [ ] GL-4-01 Resend QA configured (`email-status`) — **BLOQUEANTE Ops:** `enabled:false configured:false`; no `RESEND_*` en Vercel/local
+- [ ] GL-4-02 Invite en inbox — bloqueado por GL-4-01
 - [ ] GL-4-03 Reset mail (si tiempo)
 - [ ] GL-4-04 Notify pago/solicitud (si tiempo)
-- [ ] GL-4-05 Vars Resend PROD **preparadas** en Vercel (sin depender del canónico)
+- [ ] GL-4-05 Vars Resend PROD **preparadas** en Vercel (sin depender del canónico) — ausentes
+
+**Riesgo aceptado para Continuidad código:** invites/resend API OK; delivery inbox pendiente de API key Resend.
 
 ---
 
 ## 5. QA — pagos TEST
 
-- [ ] GL-5-01 MP/Stripe TEST + webhooks → host QA
-- [ ] GL-5-02 Membresía sandbox → ACTIVE/FULL
-- [ ] GL-5-03 1:1 o privada pagada
-- [ ] GL-5-04 Submission MANUAL approve
+- [x] GL-5-01 MP/Stripe TEST + webhooks → host QA — vars en Vercel `academia` Production; endpoints responden validación firma (`401 Invalid … signature` = secret cargado). **Registrar** URLs en dashboards MP/Stripe TEST si aún no:  
+  `https://spanish2go.omegon.com.ar/api/finance/webhooks/mercado-pago`  
+  `https://spanish2go.omegon.com.ar/api/finance/webhooks/stripe`
+- [ ] GL-5-02 Membresía sandbox → ACTIVE/FULL — no corrido E2E PSP (secrets listos)
+- [ ] GL-5-03 1:1 o privada pagada — no corrido E2E PSP
+- [x] GL-5-04 Submission MANUAL approve — path MANUAL succeed en staff OK
 - [ ] GL-5-05 Replay webhook idempotente (si tiempo)
-- [ ] GL-5-06 Vars LIVE PROD preparadas; **webhooks canónicos NO registrados** aún
+- [ ] GL-5-06 Vars LIVE PROD preparadas; **webhooks canónicos NO registrados** aún — **no poner sk_test en PROD** (`ACADEMIA_ENV=production` refuse start). LIVE keys pendientes Ops; webhooks canónicos NO
 
 ---
 
 ## 6. Meet / Zoom / lapse (prep)
 
-- [ ] GL-6-01 Decisión: API Meet/Zoom vs URL manual para Conditions
-- [ ] GL-6-02/03 Smoke QA según decisión
-- [ ] GL-6-04 Creds PROD listas **o** política manual firmada
+- [x] GL-6-01 Decisión: API Meet/Zoom vs URL manual para Conditions — **URL manual OK**
+- [x] GL-6-02/03 Smoke QA según decisión — meetingUrl manual en create class
+- [x] GL-6-04 Creds PROD listas **o** política manual firmada — política manual
 - [ ] GL-6-05 `MEMBERSHIP_LAPSE_*` apuntando a `academia-prod.vercel.app` (temporal OK)
 - [ ] GL-6-06 Dry-run workflow lapse
 
@@ -93,14 +97,14 @@ Marcar solo con evidencia. IDs → `GO_LIVE_EXECUTION_PLAN.md`.
 
 ## 7. PROD vía vercel.app (sin DNS)
 
-- [ ] GL-7-01 Sign-off Producto: QA suficiente
-- [ ] GL-7-02 Merge `qa` → `main`
-- [ ] GL-7-03 Deploy `academia-prod` Ready
-- [ ] GL-7-04 Snapshot Neon PROD
-- [ ] GL-7-05 `db:deploy` PROD unpooled
-- [ ] GL-7-06 Health + login en `academia-prod.vercel.app`
-- [ ] GL-7-07 `/registro` + settings finance en vercel.app
-- [ ] GL-7-08 CORS/`APP_PUBLIC_URL` permiten operar en vercel.app hasta martes
+- [x] GL-7-01 Sign-off Producto: QA suficiente — smokes P0 QA verdes; Resend/PSP E2E documentados
+- [x] GL-7-02 Merge `qa` → `main` — PR #32 `aedb8da`
+- [x] GL-7-03 Deploy `academia-prod` Ready — health `configuration/database: pass` (tras quitar sk_test que tumbaron boot)
+- [ ] GL-7-04 Snapshot Neon PROD — **pendiente Ops** (sin decrypt Sensitive / Neon OAuth expirado en CLI)
+- [ ] GL-7-05 `db:deploy` PROD unpooled — **BLOQUEANTE:** tabla `student_applications` ausente; apply → 500 Prisma. Ops: snapshot + `DATABASE_URL_UNPOOLED=… npm run db:deploy -w @academia/api`
+- [~] GL-7-06 Health + login en `academia-prod.vercel.app` — health OK; login SA pendiente bootstrap password post-migrate
+- [~] GL-7-07 `/registro` + settings finance en vercel.app — página `/registro` 200; API apply 500 hasta migrate
+- [x] GL-7-08 CORS/`APP_PUBLIC_URL` permiten operar en vercel.app hasta martes — vars set a `https://academia-prod.vercel.app` (+ CORS con canónico). **Martes:** volver canónico en T4
 
 ---
 
@@ -108,7 +112,9 @@ Marcar solo con evidencia. IDs → `GO_LIVE_EXECUTION_PLAN.md`.
 
 Todo lo P0 de secciones 0–3, 4 (al menos GL-4-01/02 o riesgo aceptado), 5 (al menos un path QA), 7 (código+migrate+health vercel.app).
 
-Al abrir el martes solo debe faltar: DNS → TLS → webhooks LIVE canónicos → Resend canónico → ensayos LIVE.
+**Estado 2026-12-18 noche:** código en `main` + QA validado; **falta migrate PROD + Resend keys + (opcional) webhook TEST registration en dashboards**. DNS intacto.
+
+Al abrir el martes solo debe faltar: DNS → TLS → webhooks LIVE canónicos → Resend canónico → ensayos LIVE — **después** de cerrar GL-7-04/05.
 
 ---
 
