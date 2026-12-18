@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import type { EmailTemplate, NotificationType } from '@academia/shared'
 import { Alert, Button, Card, Field, Input } from '@/components/ui/primitives'
 import {
+  getEmailNotificationsStatusBrowser,
   listEmailTemplatesBrowser,
   updateEmailTemplateBrowser,
 } from '@/lib/api-browser'
@@ -19,6 +20,7 @@ const TYPE_LABELS: Record<NotificationType, string> = {
   PAYMENT_SUCCEEDED: 'Pago confirmado (alumno)',
   PASSWORD_RESET_REQUESTED: 'Recuperación de contraseña',
   ACCOUNT_ACTIVATION_INVITED: 'Activación de cuenta (invitación)',
+  STUDENT_APPLICATION_RECEIVED: 'Nueva solicitud de inscripción',
   PASSWORD_CHANGED: 'Contraseña actualizada (aviso de seguridad)',
 }
 
@@ -34,12 +36,20 @@ export function EmailTemplatesPanel() {
   const [saveOk, setSaveOk] = useState('')
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  const [emailStatus, setEmailStatus] = useState<{
+    enabled: boolean
+    configured: boolean
+  } | null>(null)
 
   useEffect(() => {
     void (async () => {
       setLoading(true)
-      const result = await listEmailTemplatesBrowser()
+      const [result, status] = await Promise.all([
+        listEmailTemplatesBrowser(),
+        getEmailNotificationsStatusBrowser(),
+      ])
       setLoading(false)
+      if (status.ok) setEmailStatus(status.data)
       if (!result.ok) {
         setLoadError(result.message)
         return
@@ -116,6 +126,18 @@ export function EmailTemplatesPanel() {
           Definí el asunto y el cuerpo de los emails que recibe el alumno. Usá
           los placeholders entre llaves dobles.
         </p>
+        {emailStatus ? (
+          <p className="mt-2 text-sm" role="status">
+            Resend:{' '}
+            {emailStatus.configured
+              ? 'habilitado y configurado'
+              : emailStatus.enabled
+                ? 'habilitado pero faltan claves'
+                : 'deshabilitado (NOTIFICATIONS_ENABLED=false)'}
+            . Ver{' '}
+            <code className="text-xs">docs/GO_LIVE_MVP_WEEK.md</code>.
+          </p>
+        ) : null}
       </div>
 
       <div className="mt-5 flex flex-wrap gap-2">

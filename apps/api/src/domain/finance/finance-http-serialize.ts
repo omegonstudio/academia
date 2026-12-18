@@ -24,13 +24,18 @@ export function serializeFinanceSettings(view: AcademyFinanceSettingsView) {
   return {
     academyPercentage: view.academyPercentage,
     teacherPercentage: teacherPercentageFromAcademy(view.academyPercentage),
+    classCancellationNoticeHours: view.classCancellationNoticeHours,
   };
 }
 
-export function serializeCharge(row: ChargeRecord): Charge {
+export function serializeCharge(
+  row: ChargeRecord,
+  studentName: string | null = null,
+): Charge {
   return {
     id: row.id,
     studentId: row.studentId,
+    studentName,
     amountMinor: moneyMinorToString(row.amountMinor),
     currency: row.currency,
     status: row.status,

@@ -1741,13 +1741,36 @@ Link only until native enrollment exists.
 **Consequence.** Admin nav «Blabla2Go» under Academia (below Membresía) edits
 the same content the landing reads. Static fallback remains if the API is down.
 
-## 71. Public experience preference (student/teacher + UI locale) — MEJ-03a
+## 72. Marketing Mailchimp-lite + blog share tags (not transactional Notification)
+
+**Context.** Spanish2Go used Mailchimp for lead magnets (píldoras) and needs a
+minimal in-house list + campaign sender plus a public blog. Product slice 1C:
+contacts/tags/public subscribe, campaign draft/send, first public blog — all
+gated to SUPER_ADMIN / DIRECTOR (no ADMINISTRATIVE `marketing.*` yet).
+
+**Decision.** Introduce domain tables `MarketingTag`, `MarketingContact` (+
+N:N), `MarketingCampaign`, `BlogPost` (+ N:N to the same tags). Campaign email
+delivery reuses Resend credentials (`NOTIFICATIONS_ENABLED` + `RESEND_*`) via
+the same HTTP sender helper, but **must not** create `Notification` rows or go
+through the transactional publisher. Public `POST /public/marketing/subscribe`
+is unauthenticated, consent-required, honeypot + IP rate-limit; idempotent on
+email. Pill CTAs point to internal `#suscribirse` with the pill’s tag slug.
+Blog drafts are never listed on `/public/blog*` or sitemap; published posts are.
+“Preparar post de blog” clones campaign subject/body into a `BlogPost` DRAFT
+with the same tag for later editorial polish.
+
+**Consequence.** Marketing ≠ notifications. Contact import/export (CSV UTF-8
+BOM + Excel parse in UI → `POST /marketing/contacts/import`, máx. 2000 filas,
+upsert + merge tags) landed as MKT-04. Future ADMINISTRATIVE permissions,
+double opt-in, automations, and rich email builders stay out of slice 1C.
+
+## 71. Public experience preference (student/teacher + UI locale) — MEJ-03a/c
 
 **Context.** The Spanish2Go public landing serves both learners and teachers.
 Product wants a first-visit choice that personalizes navigation copy without
 changing auth roles. Full landing i18n (EN/ZH/FR/IT/DE/PT/AR) is the end state
-(MEJ-03b) after director-general / subdirector org work; this increment only
-scaffolds preference + modal localization.
+(MEJ-03b) after director-general / subdirector org work; MEJ-03a scaffolds
+preference + modal; MEJ-03c personalizes sections/nav by audience.
 
 **Decision.** Store an anonymous visitor preference in `localStorage`
 (`spanish2go-public-experience`: `{ audience: student|teacher, locale, version }`).
@@ -1757,12 +1780,33 @@ Choosing persists audience + locale and never reopens unless storage is cleared.
 `HomeHeroPanel` greeting switches in Spanish (`TU ESPACIO DOCENTE` /
 `Hola, profe` vs `TU ESPACIO DE APRENDIZAJE` / `Hola, estudiante`). Preferencia ≠
 rol: no permissions, no account binding. `PublicContentScope` +
-`isAudienceVisible` exist for later section rules but **must not hide** existing
-public sections in this stage. No header “change experience” control in MEJ-03a.
+`isAudienceVisible` filter matching scopes. Sections/nav without a student
+variant stay visible with **«Próximamente»** (not hard-hidden). Copy differs by
+audience (e.g. 1:1 → «Clases individuales» vs «Mentorías individuales»).
+Píldoras are dual (`audience: student|teacher`). SEO: client-only filter; no
+duplicate URLs. `PublicExperienceProvider` also wraps `PublicOfferShell`.
 
 **Consequence.** Landing body stays `es-AR` until MEJ-03b. MEJ-02 (auth CTAs)
-remains separate. Future work can mount the provider on more public shells and
-wire scope tags without redesigning storage.
+remains separate.
+
+## 73. Student private class purchase (AMP-06) — extends #70
+
+**Context.** AMP-05 (#70) only changes the assigned teacher. Product needs a
+separate student self-serve flow to **buy** a 1:1 class (type → slot → pay),
+with real Course prices and Payment Domain checkout — not a stub.
+
+**Decision.** Introduce `TeacherPrivateOffer` (teacher + priced
+`ONE_TO_ONE_60|90` Course), `TeacherAvailabilityWindow` (weekly UTC windows),
+and `PrivateClassBooking` (`PENDING_PAYMENT` → `CONFIRMED` on Charge
+SUCCEEDED). Student APIs: list offers, list slots (windows − busy sessions),
+create booking (scaffold Group/Enrollment/ClassSession + OPEN Charge +
+`startStudentCheckout`). Staff publishes offers and windows on teacher detail.
+Avatar: `Teacher.avatarStorageKey` + signed `avatarUrl` on teacher/catalog/
+offers. Packs N deferred («Próximamente»). Membresía stays AMP-05 only.
+
+**Consequence.** UI: `/dashboard/student/clases-privadas` wizard. No double
+auto-charge: scaffold creates the Charge; payment confirm marks booking
+CONFIRMED via `registerAfterPaymentSucceeded`.
 
 ## 70. Student private teacher picker (AMP-05)
 
@@ -1774,10 +1818,11 @@ compatible teacher under «Mi membresía», without a public marketplace.
 `GET|POST /students/me/teacher`. Session STUDENT only; `accessScope` middleware
 keeps them behind FULL (MEMBERSHIP_ONLY sees membership UI copy, not the
 catalog). Catalog filters: `isActive`, `availability !== UNAVAILABLE`, and
-MEJ-01 level compatibility. DTO is sanitized (name, levels, availability —
-no email, userId, or finance %). Self-assign reuses `assignTeacherToStudent`
-with actor STUDENT (no `assignments.create` grant). Staff admin routes
-unchanged. Deferred: photos, bio, class-type tags, Preply-style booking modal.
+MEJ-01 level compatibility. DTO is sanitized (name, levels, availability,
+`avatarUrl` — no email, userId, or finance %). Self-assign reuses
+`assignTeacherToStudent` with actor STUDENT (no `assignments.create` grant).
+Staff admin routes unchanged. Booking / purchase of classes is AMP-06 (#73),
+not this picker.
 
 **Consequence.** UI block under membership panel on `/dashboard/membership`.
 Students can replace their assignment; staff can still override via admin
@@ -1837,3 +1882,71 @@ keeps a plain array schema (no Zod `.transform`). AMP-05 catalog can reuse
   `accessScope`. The only activation path is unchanged: staff approve →
   `approvePaymentSubmission` → MANUAL Payment → `succeedPayment` →
   `activateMembershipForCharge` (no RevenueAllocation, #65).
+
+## 74. Public student registration via application + staff approval (2026-12-18)
+
+**Context.** MVP go-live needs both staff-provisioned students (invite/activation)
+and a public intake path. Instant self-serve User creation would bypass placement
+and community gatekeeping.
+
+**Decision.** Public `/registro` creates a `StudentApplication` (`PENDING`) only —
+no `User`/`Student` until staff approves. Staff bandeja
+`/dashboard/students/applications` sets placement level, optionally assigns a
+teacher, then `createStudent` (invite path) + `ACCOUNT_ACTIVATION_INVITED`.
+Reject sends a best-effort Resend notice without an in-app Notification (no user
+yet). Staff still create students directly via `POST /students`. New notification
+type `STUDENT_APPLICATION_RECEIVED` alerts SUPER_ADMIN/DIRECTOR. Marketing
+subscribe remains a separate lead path (#72). Packs N clases stay deferred (#73).
+
+**Consequence.** Ops must enable Resend for invites to land. Migration
+`20261218180000_student_applications`. Go-live checklist:
+`docs/GO_LIVE_MVP_WEEK.md`.
+
+## 75. Class access gate + cancellation billing window (2026-12-18)
+
+**Context.** Finance audit (`docs/audits/FINANCE_AUDIT.md` §7) required explicit
+rules for when a student may see `meetingUrl` and when cancelling a class voids
+the Charge. Pay-per-class debt must not snowball; package/membership debt is
+stricter.
+
+**Decision.**
+1. **Package / membership:** any OPEN Charge with `subscriptionId` hides
+   `meetingUrl` for STUDENT (list/detail/calendar).
+2. **Pay-per-class:** max **1** OPEN class-session Charge (`classSessionId` set,
+   `subscriptionId` null). With 0 or 1 debt the student still sees the link;
+   with ≥2 debts the link is stripped. Auto-charge and private booking refuse a
+   second OPEN class debt.
+3. **Cancellation:** academy setting `classCancellationNoticeHours` (default
+   **48**, range 1–720). On soft-cancel / `isActive=false`, if
+   `startAt − now ≥ noticeHours` → cancel OPEN Charge; otherwise keep it
+   (student still owes).
+4. Staff finance Charge DTOs include `studentName` for operable admin panels.
+5. Staff may manually cancel OPEN Charges via `POST /finance/charges/:id/cancel`
+   (`finance.update`) + UI **Anular** (FIN-P1-01).
+
+**Consequence.** Migration `20261218190000_finance_cancellation_notice`. Meeting
+URL remains stored; gate is response-only for STUDENT. Paid Charges are never
+auto-refunded by cancel.
+
+**Clarifications (planning 2026-12-18, no code change).**
+- `#75` does **not** implement `dueAt` / overdue (FIN-P0-02 remains open unless
+  Product accepts status quo for READY WITH CONDITIONS).
+- OPEN GROUP/`enrollmentId` Charges are **outside** the current meetingUrl gate
+  (neither class-session nor `subscriptionId` package). Product must confirm
+  acceptance or request a follow-up change — see
+  `docs/audits/environment/GO_LIVE_BLOCKERS.md` decisions D1/D2.
+- Late PSP webhooks cannot `succeedPayment` a non-OPEN Charge (domain guard).
+
+## 76. Go-live DNS freeze until 2026-12-22 (2026-12-18)
+
+**Context.** PROD canónico `spanish2go.online` still resolves to legacy WordPress
+(Bluehost). Academia already runs on `academia-prod.vercel.app` + Neon PROD.
+
+**Decision.** Do **not** change DNS/TLS of `spanish2go.online` before
+**Tuesday 22 December 2026**. Until then, complete QA validation, promote
+go-live code, migrate Neon, and smoke PROD on the Vercel fallback host. LIVE
+webhooks must not target the WordPress host. Cutover steps live in
+`docs/audits/environment/GO_LIVE_TUESDAY_RUNBOOK.md`.
+
+**Consequence.** READY WITH CONDITIONS requires post-cutover health on the
+canonical host. Marketing remains out of scope for this launch gate.

@@ -12,6 +12,8 @@ export const NOTIFICATION_TYPES = [
   'PASSWORD_RESET_REQUESTED',
   'ACCOUNT_ACTIVATION_INVITED',
   'PASSWORD_CHANGED',
+  /** Staff alert: public /registro application received. */
+  'STUDENT_APPLICATION_RECEIVED',
 ] as const;
 
 export const notificationTypeSchema = z.enum(NOTIFICATION_TYPES);

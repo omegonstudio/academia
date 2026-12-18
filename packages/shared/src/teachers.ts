@@ -67,6 +67,8 @@ export const teacherSchema = z.object({
   levels: teacherLevelsSchema,
   availability: teacherAvailabilitySchema,
   isActive: z.boolean(),
+  /** Signed or public URL when an avatar is stored; null = use initials. */
+  avatarUrl: z.string().url().nullable(),
   /** null = use academy-wide finance settings. */
   academyPercentageOverride: frozenAcademyPercentageSchema.nullable(),
   effectiveAcademyPercentage: frozenAcademyPercentageSchema,

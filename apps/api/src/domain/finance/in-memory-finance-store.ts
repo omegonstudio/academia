@@ -319,6 +319,9 @@ export function createInMemoryFinanceStore(): InMemoryFinanceStore {
         settings = {
           ...settings,
           academyPercentage: input.academyPercentage,
+          classCancellationNoticeHours:
+            input.classCancellationNoticeHours ??
+            settings.classCancellationNoticeHours,
           updatedByUserId: input.updatedByUserId,
           updatedAt: now,
         };
@@ -326,6 +329,8 @@ export function createInMemoryFinanceStore(): InMemoryFinanceStore {
         settings = {
           id: randomUUID(),
           academyPercentage: input.academyPercentage,
+          classCancellationNoticeHours:
+            input.classCancellationNoticeHours ?? 48,
           updatedByUserId: input.updatedByUserId,
           updatedAt: now,
         };

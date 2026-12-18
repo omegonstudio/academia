@@ -29,9 +29,36 @@ export const publicRoutes = [
   { path: '/profesores-no-nativos', changeFrequency: 'monthly' as const, priority: 0.8 },
   { path: '/cursos', changeFrequency: 'weekly' as const, priority: 0.8 },
   { path: '/pildoras-educativas', changeFrequency: 'monthly' as const, priority: 0.7 },
+  {
+    path: '/pildoras-educativas/sindrome-del-impostor',
+    changeFrequency: 'monthly' as const,
+    priority: 0.65,
+  },
+  {
+    path: '/pildoras-educativas/ensena-a-debatir',
+    changeFrequency: 'monthly' as const,
+    priority: 0.65,
+  },
+  {
+    path: '/pildoras-educativas/hablar-por-los-codos',
+    changeFrequency: 'monthly' as const,
+    priority: 0.65,
+  },
+  {
+    path: '/pildoras-educativas/primeros-pasos-en-espanol',
+    changeFrequency: 'monthly' as const,
+    priority: 0.65,
+  },
+  {
+    path: '/pildoras-educativas/escuchar-sin-miedo',
+    changeFrequency: 'monthly' as const,
+    priority: 0.65,
+  },
+  { path: '/blog', changeFrequency: 'weekly' as const, priority: 0.7 },
   { path: '/mentorias', changeFrequency: 'monthly' as const, priority: 0.7 },
   { path: '/blabla2go', changeFrequency: 'monthly' as const, priority: 0.7 },
   { path: '/asesoria', changeFrequency: 'monthly' as const, priority: 0.8 },
+  { path: '/registro', changeFrequency: 'monthly' as const, priority: 0.75 },
 ] as const;
 
 /** Routes that must never be indexed. */

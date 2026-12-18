@@ -79,6 +79,11 @@ import {
 } from '../../domain/classes/zoom-meeting-service.js';
 import { runAutoChargeForClassSession } from '../../domain/finance/auto-charge-runner.js';
 import type { FinanceStore } from '../../domain/finance/finance-store.js';
+import { getOrCreateFinanceSettings } from '../../domain/finance/finance-settings-service.js';
+import {
+  applyClassCancellationBilling,
+  studentMaySeeMeetingUrl,
+} from '../../domain/finance/student-class-debt.js';
 import type { NotificationAudienceResolver } from '../../domain/notifications/notification-audience.js';
 import {
   notifyClassCancelled,
@@ -145,6 +150,41 @@ async function resolveClassSessionReadScope(
     return { mode: 'student', studentId: student.id };
   }
   return null;
+}
+
+/**
+ * STUDENT: hide meetingUrl when package OPEN or ≥2 OPEN class debts
+ * (FINANCE_AUDIT §7 / #75). Staff/teacher responses keep the URL.
+ */
+async function applyStudentMeetingUrlGate<
+  T extends { meetingUrl: string | null },
+>(
+  user: SessionUser,
+  students: StudentStore,
+  finance: FinanceStore | undefined,
+  rows: T[],
+): Promise<T[]> {
+  if (user.role !== 'STUDENT' || rows.length === 0 || !finance) return rows;
+  const student = await students.findByUserId(user.id);
+  if (!student) {
+    return rows.map((row) => ({ ...row, meetingUrl: null }));
+  }
+  if (await studentMaySeeMeetingUrl(finance, student.id)) return rows;
+  return rows.map((row) => ({ ...row, meetingUrl: null }));
+}
+
+async function applyCancellationBillingForSession(
+  finance: FinanceStore | undefined,
+  classSessionId: string,
+  startAt: Date,
+): Promise<void> {
+  if (!finance) return;
+  const settings = await getOrCreateFinanceSettings(finance);
+  await applyClassCancellationBilling(finance, {
+    classSessionId,
+    startAt,
+    noticeHours: settings.classCancellationNoticeHours,
+  });
 }
 
 /**
@@ -405,11 +445,17 @@ export function createClassSessionsRouter({
           typeof groupIdRaw === 'string' && groupIdRaw.length > 0
             ? groupIdRaw
             : undefined;
+        const listed = await listClassSessions(classSessions, {
+          groupId,
+          scope,
+        });
         const body: ClassSessionListResponse = {
-          classSessions: await listClassSessions(classSessions, {
-            groupId,
-            scope,
-          }),
+          classSessions: await applyStudentMeetingUrlGate(
+            req.user!,
+            students,
+            finance,
+            listed,
+          ),
         };
         res.status(200).json(body);
       } catch (error) {
@@ -452,13 +498,21 @@ export function createClassSessionsRouter({
                 'Valid from and to (YYYY-MM-DD) are required.',
             );
           }
-          const body: ClassSessionCalendarResponse =
-            await listClassSessionsForCalendar(
-              classSessions,
-              parsed.data,
-              academy,
-              scope,
-            );
+          const calendar = await listClassSessionsForCalendar(
+            classSessions,
+            parsed.data,
+            academy,
+            scope,
+          );
+          const body: ClassSessionCalendarResponse = {
+            ...calendar,
+            classSessions: await applyStudentMeetingUrlGate(
+              req.user!,
+              students,
+              finance,
+              calendar.classSessions,
+            ),
+          };
           res.status(200).json(body);
         } catch (error) {
           if (error instanceof ClassSessionValidationError) {
@@ -684,7 +738,13 @@ export function createClassSessionsRouter({
         }
 
         const classSession = await getClassSession(classSessions, id, scope);
-        const body: ClassSessionResponse = { classSession };
+        const [gated] = await applyStudentMeetingUrlGate(
+          req.user!,
+          students,
+          finance,
+          [classSession],
+        );
+        const body: ClassSessionResponse = { classSession: gated! };
         res.status(200).json(body);
       } catch (error) {
         if (error instanceof ClassSessionNotFoundError) {
@@ -1035,6 +1095,11 @@ export function createClassSessionsRouter({
               actor,
             );
           }
+          await applyCancellationBillingForSession(
+            finance,
+            id,
+            existing.startAt,
+          );
         }
 
         await maybeNotifyClassLifecycle(
@@ -1130,6 +1195,13 @@ export function createClassSessionsRouter({
               zoomMeetingId: null,
             },
             actor,
+          );
+        }
+        if (existing) {
+          await applyCancellationBillingForSession(
+            finance,
+            id,
+            existing.startAt,
           );
         }
         await maybeNotifyClassLifecycle(

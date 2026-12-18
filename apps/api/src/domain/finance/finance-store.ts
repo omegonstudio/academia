@@ -27,6 +27,7 @@ export interface FinanceStore {
   getFinanceSettings(): Promise<AcademyFinanceSettingsRecord | null>;
   upsertFinanceSettings(input: {
     academyPercentage: AcademyPercentage;
+    classCancellationNoticeHours?: number;
     updatedByUserId: string | null;
   }): Promise<AcademyFinanceSettingsRecord>;
 

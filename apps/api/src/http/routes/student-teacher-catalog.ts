@@ -21,7 +21,9 @@ import type { NotificationAudienceResolver } from '../../domain/notifications/no
 import { notifyTeacherAssigned } from '../../domain/notifications/notification-hooks.js';
 import type { NotificationPublisher } from '../../domain/notifications/notification-types.js';
 import type { StudentStore } from '../../domain/students/student-service.js';
+import { resolveTeacherAvatarUrl } from '../../domain/teachers/teacher-avatar-service.js';
 import type { TeacherStore } from '../../domain/teachers/teacher-service.js';
+import type { ObjectStoragePort } from '../../storage/object-storage.js';
 import {
   BadRequestError,
   ForbiddenError,
@@ -39,6 +41,7 @@ export interface StudentTeacherCatalogDependencies {
   assignments: TeacherAssignmentStore;
   notifications?: NotificationPublisher;
   audience?: NotificationAudienceResolver;
+  objectStorage?: ObjectStoragePort;
 }
 
 /**
@@ -52,6 +55,7 @@ export function createStudentTeacherCatalogRouter({
   assignments,
   notifications,
   audience,
+  objectStorage,
 }: StudentTeacherCatalogDependencies): Router {
   const router = Router();
 
@@ -75,9 +79,19 @@ export function createStudentTeacherCatalogRouter({
             assignments.findByStudentId(student.id),
           ]);
 
+          const withAvatars = await Promise.all(
+            allTeachers.map(async (teacher) => ({
+              ...teacher,
+              avatarUrl: await resolveTeacherAvatarUrl(
+                objectStorage,
+                teacher.avatarStorageKey,
+              ),
+            })),
+          );
+
           const body: StudentTeacherCatalogResponse = buildStudentTeacherCatalog(
             {
-              teachers: allTeachers,
+              teachers: withAvatars,
               studentLevel: student.level,
               selectedTeacherId: current?.teacherId ?? null,
             },

@@ -126,9 +126,10 @@ Fallback: `https://academia-prod.vercel.app`
 - [x] `AUTH_SECRET` Prod-only (never reuse QA)
 - [x] Bootstrap identities (stored only in Vercel Production env / local operator note — never commit)
 - [x] `LOAD_SEED_DATA=false`
-- [ ] `NOTIFICATIONS_ENABLED=true` + Resend **PROD** domain/sender (operator)
-- [ ] Mercado Pago + Stripe **live** + webhook secrets pointing at Prod URLs (operator)
-- [ ] Optional: `GOOGLE_MEET_*`, `ZOOM_*`, S3/Spaces PROD, `SENTRY_DSN`
+- [ ] `NOTIFICATIONS_ENABLED=true` + Resend **PROD** domain/sender (operator) — see [`GO_LIVE_MVP_WEEK.md`](./GO_LIVE_MVP_WEEK.md)
+- [ ] Mercado Pago + Stripe **live** + webhook secrets pointing at Prod URLs (operator) — see go-live week doc
+- [ ] Optional: `GOOGLE_MEET_*`, `ZOOM_*`, S3/Spaces PROD, `SENTRY_DSN` — Meet/Zoom smoke in go-live week doc
+- [ ] `MEMBERSHIP_LAPSE_API_URL` + `MEMBERSHIP_LAPSE_CRON_SECRET` (API + GitHub)
 
 ### 4. Smoke
 

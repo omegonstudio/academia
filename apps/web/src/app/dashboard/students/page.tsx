@@ -206,12 +206,20 @@ export default function StudentsPage() {
       <PageHeader
         eyebrow="Academia"
         title="Estudiantes"
-        description="Gestioná los estudiantes de la academia."
+        description="Gestioná los estudiantes de la academia. Alta staff o aprobación de solicitudes públicas."
         action={
-          <Button onClick={() => setShowForm(true)}>
-            <Plus />
-            Nuevo estudiante
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Link
+              href="/dashboard/students/applications"
+              className="inline-flex h-11 items-center justify-center rounded-xl border border-border px-4 text-sm font-semibold transition hover:bg-surface-muted"
+            >
+              Solicitudes
+            </Link>
+            <Button onClick={() => setShowForm(true)}>
+              <Plus />
+              Nuevo estudiante
+            </Button>
+          </div>
         }
       />
       <Card className="mb-5 p-4">

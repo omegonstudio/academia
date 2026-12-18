@@ -23,6 +23,7 @@ function mapRow(row: {
   lastName: string;
   availability: string;
   academyPercentageOverride: number | null;
+  avatarStorageKey: string | null;
   isActive: boolean;
   createdAt: Date;
   updatedAt: Date;
@@ -40,6 +41,7 @@ function mapRow(row: {
     ),
     availability: row.availability as TeacherAvailability,
     academyPercentageOverride: mapOverride(row.academyPercentageOverride),
+    avatarStorageKey: row.avatarStorageKey,
     isActive: row.isActive,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
@@ -183,6 +185,7 @@ export function createTeacherStore(database: Database): TeacherStore {
         lastName?: string;
         availability?: string;
         academyPercentageOverride?: number | null;
+        avatarStorageKey?: string | null;
         isActive?: boolean;
       } = {};
       if (patch.firstName !== undefined) data.firstName = patch.firstName;
@@ -192,6 +195,9 @@ export function createTeacherStore(database: Database): TeacherStore {
       }
       if (patch.academyPercentageOverride !== undefined) {
         data.academyPercentageOverride = patch.academyPercentageOverride;
+      }
+      if (patch.avatarStorageKey !== undefined) {
+        data.avatarStorageKey = patch.avatarStorageKey;
       }
       if (patch.isActive !== undefined) data.isActive = patch.isActive;
 

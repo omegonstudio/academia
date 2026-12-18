@@ -98,6 +98,7 @@ export function createInMemoryTeacherStore(deps: {
         levels: sortTeacherLevels(input.levels),
         availability: input.availability,
         academyPercentageOverride: input.academyPercentageOverride ?? null,
+        avatarStorageKey: null,
         isActive: input.isActive,
         createdAt: now,
         updatedAt: now,
@@ -124,6 +125,7 @@ export function createInMemoryTeacherStore(deps: {
         levels: sortTeacherLevels(input.levels as TeacherLevel[]),
         availability: input.availability as TeacherAvailability,
         academyPercentageOverride: input.academyPercentageOverride ?? null,
+        avatarStorageKey: null,
         isActive: input.isActive,
         createdAt: now,
         updatedAt: now,
@@ -147,6 +149,10 @@ export function createInMemoryTeacherStore(deps: {
           patch.academyPercentageOverride !== undefined
             ? patch.academyPercentageOverride
             : current.academyPercentageOverride,
+        avatarStorageKey:
+          patch.avatarStorageKey !== undefined
+            ? patch.avatarStorageKey
+            : current.avatarStorageKey,
         isActive: patch.isActive ?? current.isActive,
         updatedAt: new Date(),
       };
