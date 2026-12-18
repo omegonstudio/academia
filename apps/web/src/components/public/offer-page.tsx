@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import Link from 'next/link'
 import { ArrowRight } from 'lucide-react'
+import { PublicExperienceProvider } from '@/components/public/public-experience-provider'
 import { PublicSiteFooter } from '@/components/public/site-footer'
 import { PublicSiteHeader } from '@/components/public/site-header'
 import { ContentGap } from '@/components/public/content-gap'
@@ -14,15 +15,17 @@ export function PublicOfferShell({
   children: ReactNode
 }) {
   return (
-    <main className="min-h-screen bg-background text-foreground">
-      <div className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
-        <div className="absolute -left-24 top-20 h-72 w-72 rounded-full bg-primary/10 blur-3xl" />
-        <div className="absolute right-0 top-0 h-96 w-96 rounded-full bg-accent/10 blur-3xl" />
-      </div>
-      <PublicSiteHeader activePath={activePath} />
-      {children}
-      <PublicSiteFooter />
-    </main>
+    <PublicExperienceProvider>
+      <main className="min-h-screen bg-background text-foreground">
+        <div className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
+          <div className="absolute -left-24 top-20 h-72 w-72 rounded-full bg-primary/10 blur-3xl" />
+          <div className="absolute right-0 top-0 h-96 w-96 rounded-full bg-accent/10 blur-3xl" />
+        </div>
+        <PublicSiteHeader activePath={activePath} />
+        {children}
+        <PublicSiteFooter />
+      </main>
+    </PublicExperienceProvider>
   )
 }
 

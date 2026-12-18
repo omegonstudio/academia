@@ -23,7 +23,7 @@ export function toStudentTeacherCatalogEntry(
   teacher: Pick<
     TeacherRecord | Teacher,
     'id' | 'firstName' | 'lastName' | 'levels' | 'availability'
-  >,
+  > & { avatarUrl?: string | null },
 ): StudentTeacherCatalogEntry {
   return {
     id: teacher.id,
@@ -31,11 +31,14 @@ export function toStudentTeacherCatalogEntry(
     lastName: teacher.lastName,
     levels: [...teacher.levels],
     availability: teacher.availability,
+    avatarUrl: teacher.avatarUrl ?? null,
   };
 }
 
 export function buildStudentTeacherCatalog(input: {
-  teachers: readonly TeacherRecord[];
+  teachers: ReadonlyArray<
+    TeacherRecord & { avatarUrl?: string | null }
+  >;
   studentLevel: StudentLevel;
   selectedTeacherId: string | null;
 }): StudentTeacherCatalogResponse {

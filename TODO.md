@@ -69,6 +69,7 @@ See `docs/DECISIONS.md` (1) and `docs/LAQQ-REFERENCE.md`.
 - [x] Vercel Prod project `academia-prod` (`main`, Node 22, `ACADEMIA_ENV=production` env skeleton).
 - [x] Canonical domains mapped: QA `spanish2go.omegon.com.ar` → `academia`; Prod `spanish2go.online` → `academia-prod` (env URLs + CORS updated; DNS/TXT verification operator).
 - [x] Neon PROD Marketplace on `academia-prod` + `db:deploy` + healthy deploy on `academia-prod.vercel.app` (2026-12-11). Follow-up: fix migration SQL `FinanceCurrency` → `finance_currency` in repo (hotfix applied on PROD only).
+- [x] Promote `qa` → `main` (PR #29, 2026-12-15) + `db:deploy` Neon QA/PROD. Health OK.
 - [ ] DNS/TLS for `spanish2go.online`: remove Bluehost A `162.241.230.134`; keep only Vercel `76.76.21.21` (dual A causes SSL failures). Then smoke custom host. Live Resend/MP/Stripe/Meet/Zoom still pending.
 - [ ] DigitalOcean Prod migration when free-tier limits require it (workflow `production.yml` retained).
 - Login throttle is per-process; needs a shared store before multiple API replicas (Stage 9).
@@ -648,7 +649,24 @@ Distinct from live `Course` → `Group` → `ClassSession`. Uses `OnlineCourse*`
 - [x] Páginas `/profesores-no-nativos`, `/pildoras-educativas`, `/mentorias`, `/blabla2go`, `/asesoria` con copy documentado en `_research_out/spanish2go_migration/OFERTA_COMERCIAL_PUBLICA.md`.
 - [x] Blabla2Go admin-editable (#67): singleton DB + `/dashboard/blabla2go` (bajo Membresía) para precio/fecha/horario/copys; landing lee `GET /public/blabla2go`.
 - [x] Catálogo `/cursos` reutilizado (`GET /public/online-courses`); cursos DRAFT no se publican solos.
-- [ ] Descargas reales de recursos/ebooks (“píldoras”) cuando haya assets migrados.
+- [x] Píldoras hub: cards clickeables → fichas internas scrapeadas (síndrome /
+      debatir / hablar por los codos); sin “Fuente original” en UI; CTA interno
+      `#suscribirse` (2026-12-15).
+- [ ] Descargas reales de recursos/ebooks (“píldoras”) hospedadas en Academia
+      (hoy: lead magnet vía formulario interno; archivo PDF aún externo/pendiente).
+- [x] **MKT-01** — Contactos + tags + `POST /public/marketing/subscribe` +
+      admin `/dashboard/marketing/contacts` (SA/Director) (#72).
+- [x] **MKT-02** — Campañas draft/lista/send vía Resend (≠ Notification) +
+      “Preparar post” (#72).
+- [x] **MKT-03** — Blog admin + `/blog` público con tags compartidos; sitemap
+- [x] **MKT-05** — Blog UX: cards públicas (portada condicional) + Editar/portada/autor
+  en admin; listados públicos sin body Markdown (2026-12-18).
+      solo PUBLISHED (#72). Estética definitiva / UI-01 queda iteración posterior.
+- [ ] Permisos ADMINISTRATIVE `marketing.*` (fuera de slice 1C).
+- [x] **MKT-04** — Import/export contactos CSV/Excel (plantilla + upsert
+      merge tags; UI contactos; máx. 2000 filas) (#72).
+- [ ] Double opt-in estricto / automatizaciones Mailchimp-like (import CSV
+      básico ya en MKT-04).
 - [ ] Booking automático de asesoría/mentorías (Spanish2Go usaba Booking Calendar; Academia solo mailto/tel).
 - [ ] Inscripción/cobro Blabla2Go en plataforma.
 
@@ -696,7 +714,8 @@ Plan de ejecución: ramas cortas → PR → `dev` solo con CI/tests verdes
 - [x] **[SEC][P1]** Hosted Vercel: `API_INTERNAL_URL` solo via binding; `.vercelignore` excluye `.env` y `apps/api/dist`; Neon vars sin depender del prefijo `academia_dev_*` en Production (mapear a `DATABASE_URL`).
   - Tipo: Seguridad / Ops.
 
-- [ ] **[DOCS][P3]** Promote estable `qa` → `main` tras validación director en QA.
+- [x] **[DOCS][P3]** Promote estable `qa` → `main` tras validación director en QA.
+  - DONE (2026-12-15): PR #29; Neon QA/PROD migrados; `/api/health` ok.
   - Tipo: Proceso.
 
 ### Criterio de merge por rama
@@ -1082,8 +1101,10 @@ no son dependencias técnicas obligatorias salvo las relaciones listadas abajo.
 ### Prioridades propuestas (orientativas)
 
 **Alta:** *(AMP-01, AMP-02, AMP-04, AMP-05, MEJ-01, MEJ-03a done)*  
-**Media:** AMP-03, MEJ-02, UI-01  
-**Diferido (post director general / subdirectores):** MEJ-03b
+**Media / siguiente:** **MEJ-02** → AMP-03 (resto descargas) → UI-01  
+**Diferido:** MEJ-03b; marketing ADMINISTRATIVE; DOI / automatizaciones; vistas/comentarios blog  
+ 
+**Ops promote/migrate:** DONE 2026-12-15 (PR #29 + Neon QA/PROD)
 
 ### Orden sugerido de implementación (propuesta, no gate)
 
@@ -1091,8 +1112,10 @@ no son dependencias técnicas obligatorias salvo las relaciones listadas abajo.
 2. **AMP-02 + MEJ-01** — Relación profesor↔niveles y filtros de asignación. **DONE (2026-12-14)**
 3. **AMP-01** — Profesores auxiliares en cursos grupales. **DONE (2026-12-14)**
 4. **AMP-05** — Selector de profesores (panel estudiante). **DONE (2026-12-14)**
-5. **MEJ-03a** — Modal experiencia pública + locale preferido (1A). **DONE (2026-12-14)**
-6. **AMP-03 + MEJ-02 + UI-01** — Contenidos `.online`, accesos públicos y revisión visual. *(siguiente)*
+5. **MEJ-03a** — Modal experiencia pública + locale preferido (1A). **DONE (2026-12-15)**
+6. **MEJ-02** — CTAs auth públicos ¿estudiante? / ¿profe? → `/login`. ***(siguiente código)***
+7. **AMP-03** — Resto de enlaces `.online` (píldoras/recursos gratuitos: **parcial DONE** 2026-12-15).
+8. **UI-01** — Revisión visual con la directora.
 
 ### Dependencias documentadas
 
@@ -1140,14 +1163,13 @@ no son dependencias técnicas obligatorias salvo las relaciones listadas abajo.
   - UI create/edit: checkboxes CEFR; listado muestra niveles unidos.
   - OpenAPI-friendly Zod (sin `.transform`); orden/dedupe en stores.
 
-- [ ] **AMP-03** — Integración de contenido `.online` — **P media**.
-  - Inventariar enlaces que hoy apuntan a páginas externas `.online`.
-  - Por cada enlace: qué contenido ofrece y cómo integrarlo en Academia (página
-    propia, embed, CMS, redirect interno, etc.).
-  - No asumir implementación uniforme; preservar navegación/UX.
-  - Depende de: inventario previo; solapa parcialmente con oferta pública
-    Spanish2Go / Blabla2Go ya migrados — no rehacer lo ya integrado.
-  - Relacionado: orden sugerido paso 5; MEJ-02 / UI-01.
+- [~] **AMP-03** — Integración de contenido `.online` — **P media**. **parcial**
+  - **DONE (2026-12-15):** hub `/pildoras-educativas` + fichas internas + CTA
+    interno `#suscribirse` (MKT-01); copy scrapeado.
+  - Pendiente: PDFs hospedados; inventariar **otros** enlaces `.online`
+    (cursos legacy, podcast, etc.) y decidir página / embed / externo.
+  - No asumir implementación uniforme; no rehacer Blabla2Go ya migrado.
+  - Relacionado: orden sugerido paso 7; MKT-01/02/03 DONE (#72).
 
 - [x] **AMP-04** — Completar ABM de administrativos — **P alta**. **DONE (2026-12-14)**
   - Alta/list/detail/PATCH + HR salario ya existían (#55).
@@ -1164,9 +1186,17 @@ no son dependencias técnicas obligatorias salvo las relaciones listadas abajo.
   - UI bajo membresía en `/dashboard/membership` (`StudentTeacherPicker`).
   - API: `GET /students/me/teachers`, `GET|POST /students/me/teacher` (#70).
   - Solo STUDENT + FULL; MEMBERSHIP_ONLY ve copy de reactivación.
-  - Catálogo: nombre, `levels`, availability (sin foto/bio aún); MEJ-01.
-  - **Diferido:** fotos, tipos de clase en Teacher, modal Preply/reservas.
+  - Catálogo: nombre, `levels`, availability, `avatarUrl`; MEJ-01.
+  - Compra de clases 1:1 → AMP-06 (no este picker).
   - Distinto del Future backlog «Public teacher marketplace».
+
+- [x] **AMP-06** — Clases privadas (compra 1:1 estudiante) — **P alta**. **DONE (2026-12-18)**
+  - Avatar docente: `Teacher.avatarStorageKey` + upload intent/complete/DELETE.
+  - Dominio: `TeacherPrivateOffer`, `TeacherAvailabilityWindow`,
+    `PrivateClassBooking` + Charge/checkout + ClassSession scaffold (#73).
+  - UI estudiante: `/dashboard/student/clases-privadas` wizard 3 pasos.
+  - UI staff: ofertas + ventanas en `/dashboard/teachers/[id]`.
+  - Packs N: diferido («Próximamente»); precio siempre desde Course.
 
 ---
 
@@ -1178,24 +1208,27 @@ no son dependencias técnicas obligatorias salvo las relaciones listadas abajo.
   - UI `/dashboard/assignments`: selector de profesores filtrado por nivel del
     estudiante; mensaje vacío si no hay compatibles.
 
-- [ ] **MEJ-02** — Accesos diferenciados en la interfaz pública — **P media**.
+- [ ] **MEJ-02** — Accesos diferenciados en la interfaz pública — **P media**. ***(siguiente)***
   - Dos CTAs públicos: «¿Eres estudiante?» y «¿Eres profe?».
-  - Cada uno dirige al flujo de acceso/autenticación adecuado al perfil.
-  - Revisar rutas y mecanismos de auth existentes (`/login`, recuperación,
-    hubs por rol) antes de implementar; no inventar un segundo login stack.
+  - Destino propuesto: ambos → `/login` (un stack); hint opcional `?as=`.
   - Distinto de MEJ-03a (preferencia de experiencia/navegación, no auth).
   - Relacionado: Stage 10 AUTH; orden sugerido paso 6.
 
-- [x] **MEJ-03a** — Experiencia pública estudiante/profesor + locale UI (1A) — **P alta**. **DONE (2026-12-14)**
+- [x] **MEJ-03a** — Experiencia pública estudiante/profesor + locale UI (1A) — **P alta**. **DONE (2026-12-15)**
   - Modal one-shot en `/` (banderas ES/EN/ZH/FR/IT/DE/PT/AR + dos CTAs;
-    default ES).
+    default ES). PR #28 → `dev`/`qa`/`main`.
   - Persistencia `localStorage` (`spanish2go-public-experience`); no reaparece
     salvo borrar historial/caché/storage. Preferencia ≠ rol/auth.
   - Modal traducido por locale; landing body sigue en español.
   - `HomeHeroPanel`: copy ES por audiencia (espacio docente vs aprendizaje).
-  - Stub `PublicContentScope` / `isAudienceVisible` para etapas futuras;
-    **no** ocultar secciones aún (#71).
-  - Relacionado: MEJ-03b; MEJ-02.
+  - Relacionado: MEJ-03b/c; MEJ-02.
+
+- [x] **MEJ-03c** — Home/nav/píldoras por audiencia + «Próximamente» — **P alta**. **DONE (2026-12-18)**
+  - `isAudienceVisible` + `homeSectionsForAudience` (`available|coming_soon`).
+  - Estudiante: Formación docente / Blabla2Go / Cursos destacados →
+    «Próximamente»; 1:1 «Clases individuales»; píldoras student.
+  - Profesor: oferta completa; píldoras teacher.
+  - `PublicExperienceProvider` en `PublicOfferShell`; docs #71.
 
 - [ ] **MEJ-03b** — i18n real de la landing pública Spanish2Go (1C) — **diferido**.
   - Traducir contenidos/secciones públicas a EN/ZH/FR/IT/DE/PT/AR usando el
@@ -1220,17 +1253,20 @@ no son dependencias técnicas obligatorias salvo las relaciones listadas abajo.
     secciones, componentes a ajustar; **registrar observaciones** de la
     directora como input para tickets UI posteriores.
   - No sustituye auditorías SEO/a11y de Stage 9 ni el lockup de marca actual.
-  - Relacionado: orden sugerido paso 5; AMP-03 / MEJ-02.
+  - Relacionado: orden sugerido paso 8; AMP-03 / MEJ-02.
 
 ### Acceptance (fase documental — actual)
 - [x] Tickets AMP-01…05, MEJ-01…02, UI-01 incorporados con IDs únicos.
-- [x] MEJ-03a/MEJ-03b documentados (#71); MEJ-03a implementado (modal + hero).
+- [x] MEJ-03a/MEJ-03b/MEJ-03c documentados (#71); MEJ-03a+c implementados.
 - [x] Clasificación, prioridades propuestas, dependencias y orden sugerido
       documentados.
 - [x] Solapes con Stage 1–3 / #55 / marketplace público explicitados (sin
       borrar historial previo).
-- [x] AMP-04 implementado (soft-deactivate + UI); resto del backlog pendiente
-      de priorización/definición.
+- [x] AMP-04 implementado (soft-deactivate + UI).
+- [x] Píldoras/recursos gratuitos: fichas internas + CTA subscribe (AMP-03 parcial).
+- [x] MKT-01/02/03 Mailchimp-lite + blog público (#72).
+- [x] AMP-06 clases privadas + avatar docente (#73).
+- [ ] Siguiente código producto: **MEJ-02**.
 
 ## Future backlog
 

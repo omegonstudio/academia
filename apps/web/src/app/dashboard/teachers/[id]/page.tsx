@@ -5,10 +5,13 @@ import { use, useCallback, useEffect, useState } from 'react'
 import { notFound } from 'next/navigation'
 import { ArrowLeft, Edit3 } from 'lucide-react'
 import type {
+  Course,
   FrozenAcademyPercentage,
   Teacher,
   TeacherAvailability,
+  TeacherAvailabilityWindow,
   TeacherLevel,
+  TeacherPrivateOffer,
 } from '@academia/shared'
 import { TEACHER_AVAILABILITIES, TEACHER_LEVELS } from '@academia/shared'
 import { DashboardShell, PageHeader } from '@/components/dashboard-shell'
@@ -25,12 +28,36 @@ import {
   Skeleton,
 } from '@/components/ui/primitives'
 import {
+  clearTeacherAvatarBrowser,
+  createTeacherAvailabilityWindowBrowser,
+  createTeacherPrivateOfferBrowser,
   deactivateTeacherBrowser,
   getTeacherBrowser,
+  listAdminPrivateClassOffersBrowser,
+  listCoursesBrowser,
+  listTeacherAvailabilityWindowsBrowser,
   personFullName,
   teacherAvailabilityLabels,
   updateTeacherBrowser,
+  updateTeacherPrivateOfferBrowser,
+  uploadTeacherAvatarBrowser,
 } from '@/lib/api-browser'
+
+const DAY_LABELS = [
+  'Dom',
+  'Lun',
+  'Mar',
+  'Mié',
+  'Jue',
+  'Vie',
+  'Sáb',
+] as const
+
+function formatWindowMinutes(minute: number): string {
+  const h = Math.floor(minute / 60)
+  const m = minute % 60
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`
+}
 import { canEditCompensationUi } from '@/lib/stage1-identity'
 import {
   formatSplitPair,
@@ -61,6 +88,12 @@ export default function TeacherDetailPage({
   const [editing, setEditing] = useState(false)
   const [confirmDeactivate, setConfirmDeactivate] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [avatarBusy, setAvatarBusy] = useState(false)
+  const [windows, setWindows] = useState<TeacherAvailabilityWindow[]>([])
+  const [offers, setOffers] = useState<TeacherPrivateOffer[]>([])
+  const [oneToOneCourses, setOneToOneCourses] = useState<Course[]>([])
+  const [offerCourseId, setOfferCourseId] = useState('')
+  const [offerTitle, setOfferTitle] = useState('')
   const [editForm, setEditForm] = useState({
     firstName: '',
     lastName: '',
@@ -90,6 +123,28 @@ export default function TeacherDetailPage({
       availability: result.data.availability,
       academyPercentageOverride: result.data.academyPercentageOverride,
     })
+    const [windowResult, offersResult, coursesResult] = await Promise.all([
+      listTeacherAvailabilityWindowsBrowser(id),
+      listAdminPrivateClassOffersBrowser(),
+      listCoursesBrowser(),
+    ])
+    if (offersResult.ok) {
+      setOffers(offersResult.data.filter((offer) => offer.teacherId === id))
+    }
+    if (coursesResult.ok) {
+      const priced = coursesResult.data.filter(
+        (course) =>
+          course.isActive &&
+          (course.serviceType === 'ONE_TO_ONE_60' ||
+            course.serviceType === 'ONE_TO_ONE_90') &&
+          course.amountMinor !== null &&
+          course.currency !== null,
+      )
+      setOneToOneCourses(priced)
+      setOfferCourseId((current) => current || priced[0]?.id || '')
+      setOfferTitle((current) => current || priced[0]?.name || '')
+    }
+    if (windowResult.ok) setWindows(windowResult.data)
   }, [id])
 
   useEffect(() => {
@@ -187,6 +242,226 @@ export default function TeacherDetailPage({
               <Alert>{error}</Alert>
             </div>
           ) : null}
+          <Card className="mb-5 p-6">
+            <h2 className="font-semibold">Avatar</h2>
+            <div className="mt-4 flex flex-wrap items-center gap-4">
+              <span className="flex h-20 w-20 items-center justify-center overflow-hidden rounded-full bg-surface-muted text-lg font-semibold">
+                {teacher.avatarUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={teacher.avatarUrl}
+                    alt={`Avatar de ${personFullName(teacher)}`}
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  `${teacher.firstName.charAt(0)}${teacher.lastName.charAt(0)}`
+                )}
+              </span>
+              <div className="flex flex-wrap gap-2">
+                <label className="inline-flex">
+                  <span className="sr-only">Subir avatar</span>
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    className="sr-only"
+                    disabled={avatarBusy}
+                    onChange={(event) => {
+                      const file = event.target.files?.[0]
+                      event.target.value = ''
+                      if (!file) return
+                      setAvatarBusy(true)
+                      setError('')
+                      void uploadTeacherAvatarBrowser(teacher.id, file).then(
+                        (result) => {
+                          setAvatarBusy(false)
+                          if (!result.ok) {
+                            setError(result.message)
+                            return
+                          }
+                          setTeacher(result.data)
+                        },
+                      )
+                    }}
+                  />
+                  <span className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-xl border border-border bg-surface px-4 py-2 text-sm font-semibold transition hover:bg-surface-muted disabled:opacity-50">
+                    {avatarBusy ? 'Subiendo…' : 'Subir imagen'}
+                  </span>
+                </label>
+                {teacher.avatarUrl ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    disabled={avatarBusy}
+                    onClick={() => {
+                      setAvatarBusy(true)
+                      void clearTeacherAvatarBrowser(teacher.id).then(
+                        (result) => {
+                          setAvatarBusy(false)
+                          if (!result.ok) {
+                            setError(result.message)
+                            return
+                          }
+                          setTeacher(result.data)
+                        },
+                      )
+                    }}
+                  >
+                    Quitar
+                  </Button>
+                ) : null}
+              </div>
+            </div>
+            <p className="mt-3 text-xs text-muted-foreground">
+              JPEG, PNG o WebP · máx. 2 MB. Se usa en el selector de clases
+              privadas.
+            </p>
+          </Card>
+          <Card className="mb-5 p-6">
+            <h2 className="font-semibold">Ofertas de clases privadas</h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Precio desde el curso 1:1. Publicá para el catálogo del estudiante.
+            </p>
+            <ul className="mt-4 space-y-2 text-sm">
+              {offers.length === 0 ? (
+                <li className="text-muted-foreground">Sin ofertas aún.</li>
+              ) : (
+                offers.map((offer) => (
+                  <li
+                    key={offer.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border px-3 py-2"
+                  >
+                    <span>
+                      {offer.title} · {offer.durationMinutes} min ·{' '}
+                      {(offer.amountMinor / 100).toFixed(2)} {offer.currency}
+                    </span>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={saving}
+                      onClick={() => {
+                        setSaving(true)
+                        void updateTeacherPrivateOfferBrowser(offer.id, {
+                          isActive: !offer.isActive,
+                        }).then((result) => {
+                          setSaving(false)
+                          if (!result.ok) {
+                            setError(result.message)
+                            return
+                          }
+                          setOffers((prev) =>
+                            prev.map((row) =>
+                              row.id === offer.id ? result.data : row,
+                            ),
+                          )
+                        })
+                      }}
+                    >
+                      {offer.isActive ? 'Desactivar' : 'Activar'}
+                    </Button>
+                  </li>
+                ))
+              )}
+            </ul>
+            <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_1fr_auto]">
+              <Field label="Curso 1:1" htmlFor="private-offer-course">
+                <Select
+                  id="private-offer-course"
+                  value={offerCourseId}
+                  onChange={(event) => {
+                    const nextId = event.target.value
+                    setOfferCourseId(nextId)
+                    const course = oneToOneCourses.find((c) => c.id === nextId)
+                    if (course) setOfferTitle(course.name)
+                  }}
+                >
+                  {oneToOneCourses.length === 0 ? (
+                    <option value="">Sin cursos 1:1 con precio</option>
+                  ) : (
+                    oneToOneCourses.map((course) => (
+                      <option key={course.id} value={course.id}>
+                        {course.name} ({course.serviceType})
+                      </option>
+                    ))
+                  )}
+                </Select>
+              </Field>
+              <Field label="Título público" htmlFor="private-offer-title">
+                <Input
+                  id="private-offer-title"
+                  value={offerTitle}
+                  onChange={(event) => setOfferTitle(event.target.value)}
+                  maxLength={160}
+                />
+              </Field>
+              <div className="flex items-end">
+                <Button
+                  type="button"
+                  disabled={saving || !offerCourseId || !offerTitle.trim()}
+                  onClick={() => {
+                    setSaving(true)
+                    setError('')
+                    void createTeacherPrivateOfferBrowser({
+                      teacherId: teacher.id,
+                      courseId: offerCourseId,
+                      title: offerTitle.trim(),
+                    }).then((result) => {
+                      setSaving(false)
+                      if (!result.ok) {
+                        setError(result.message)
+                        return
+                      }
+                      setOffers((prev) => [...prev, result.data])
+                    })
+                  }}
+                >
+                  Publicar oferta
+                </Button>
+              </div>
+            </div>
+          </Card>
+          <Card className="mb-5 p-6">
+            <h2 className="font-semibold">Disponibilidad (clases privadas)</h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Ventanas semanales UTC para el wizard del estudiante.
+            </p>
+            <ul className="mt-4 space-y-2 text-sm">
+              {windows.length === 0 ? (
+                <li className="text-muted-foreground">Sin ventanas aún.</li>
+              ) : (
+                windows.map((window) => (
+                  <li key={window.id}>
+                    {DAY_LABELS[window.dayOfWeek] ?? `Día ${window.dayOfWeek}`}:{' '}
+                    {formatWindowMinutes(window.startMinute)}–
+                    {formatWindowMinutes(window.endMinute)} ({window.timezone})
+                  </li>
+                ))
+              )}
+            </ul>
+            <Button
+              type="button"
+              className="mt-4"
+              variant="outline"
+              disabled={saving}
+              onClick={() => {
+                setSaving(true)
+                void createTeacherAvailabilityWindowBrowser(teacher.id, {
+                  dayOfWeek: 1,
+                  startMinute: 10 * 60,
+                  endMinute: 14 * 60,
+                  timezone: 'UTC',
+                }).then((result) => {
+                  setSaving(false)
+                  if (!result.ok) {
+                    setError(result.message)
+                    return
+                  }
+                  setWindows((prev) => [...prev, result.data])
+                })
+              }}
+            >
+              Agregar Lun 10:00–14:00 UTC
+            </Button>
+          </Card>
           <div className="grid gap-5 lg:grid-cols-2">
             <Card className="p-6">
               <h2 className="font-semibold">Información personal</h2>

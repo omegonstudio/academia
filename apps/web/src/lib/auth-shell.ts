@@ -22,6 +22,7 @@ const STUDENT_LINKS: readonly ShellNavLink[] = [
   { label: 'Asistencia', href: '/dashboard/student/attendance' },
   { label: 'Finanzas', href: '/dashboard/student/finance' },
   { label: 'Mi membresía', href: '/dashboard/membership' },
+  { label: 'Clases privadas', href: '/dashboard/student/clases-privadas' },
   { label: 'Configuración', href: '/dashboard/settings' },
 ];
 
@@ -91,6 +92,18 @@ const FINANCE_LINKS: readonly ShellNavLink[] = [
   { label: 'Finanzas', href: '/dashboard/finance' },
 ];
 
+/** Mailchimp-lite + blog admin (DECISIONS #72). SUPER_ADMIN / DIRECTOR only. */
+const MARKETING_LINKS: readonly ShellNavLink[] = [
+  { label: 'Contactos', href: '/dashboard/marketing/contacts' },
+  { label: 'Campañas', href: '/dashboard/marketing/campaigns' },
+  { label: 'Blog', href: '/dashboard/marketing/blog' },
+];
+
+/** True when the shell should show Marketing nav (API still enforces). */
+export function canAccessMarketingUi(role: Role): boolean {
+  return role === 'SUPER_ADMIN' || role === 'DIRECTOR';
+}
+
 /**
  * Sidebar sections for the authenticated shell.
  * STUDENT gets a self-scoped hub; other roles keep operational nav.
@@ -121,6 +134,10 @@ export function dashboardNavSections(
     { title: 'Clases', links: CLASS_LINKS },
     { title: 'Finanzas', links: FINANCE_LINKS },
   ];
+
+  if (canAccessMarketingUi(role)) {
+    sections.push({ title: 'Marketing', links: MARKETING_LINKS });
+  }
 
   const adminLinks: ShellNavLink[] = [];
   if (canManageAdministrativePermissionsUi(role)) {

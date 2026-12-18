@@ -1,14 +1,22 @@
 import {
+  createTeacherAvatarUploadRequestSchema,
   createTeacherRequestSchema,
   updateTeacherRequestSchema,
   type AcademyPercentage,
   type SessionUser,
+  type TeacherAvatarUploadResponse,
   type TeacherListResponse,
   type TeacherResponse,
 } from '@academia/shared';
 import { Router } from 'express';
 import type { PermissionGrantStore } from '../../domain/authorization/has-permission.js';
 import { hasPermission } from '../../domain/authorization/has-permission.js';
+import {
+  clearTeacherAvatar,
+  completeTeacherAvatarUpload,
+  resolveTeacherAvatarUrl,
+  startTeacherAvatarUpload,
+} from '../../domain/teachers/teacher-avatar-service.js';
 import {
   createTeacher,
   deleteTeacher,
@@ -23,6 +31,7 @@ import {
 import type { AccountInvitationService } from '../../domain/identity/account-invitation-service.js';
 import { notifyUserCreated } from '../../domain/notifications/notification-hooks.js';
 import type { NotificationPublisher } from '../../domain/notifications/notification-types.js';
+import type { ObjectStoragePort } from '../../storage/object-storage.js';
 import { hashPassword } from '../../lib/password.js';
 import {
   BadRequestError,
@@ -47,6 +56,7 @@ export interface TeacherRegistryDependencies {
   getGlobalAcademyPercentage: () => Promise<AcademyPercentage>;
   notifications?: NotificationPublisher;
   accountInvitations?: AccountInvitationService;
+  objectStorage?: ObjectStoragePort;
 }
 
 async function mayReadTeacher(
@@ -71,8 +81,11 @@ export function createTeacherRegistryRouter({
   getGlobalAcademyPercentage,
   notifications,
   accountInvitations,
+  objectStorage,
 }: TeacherRegistryDependencies): Router {
   const router = Router();
+  const resolveAvatar = (key: string | null) =>
+    resolveTeacherAvatarUrl(objectStorage, key);
 
   router.get(
     '/teachers',
@@ -83,7 +96,7 @@ export function createTeacherRegistryRouter({
         try {
           const global = await getGlobalAcademyPercentage();
           const body: TeacherListResponse = {
-            teachers: await listTeachers(teachers, global),
+            teachers: await listTeachers(teachers, global, resolveAvatar),
           };
           res.status(200).json(body);
         } catch (error) {
@@ -165,7 +178,12 @@ export function createTeacherRegistryRouter({
         if (!id) throw new BadRequestError('Teacher id is required.');
 
         const global = await getGlobalAcademyPercentage();
-        const teacher = await getTeacher(teachers, id, global);
+        const teacher = await getTeacher(
+          teachers,
+          id,
+          global,
+          resolveAvatar,
+        );
         const allowed = await mayReadTeacher(
           permissionGrants,
           req.user!,
@@ -251,6 +269,117 @@ export function createTeacherRegistryRouter({
 
           const global = await getGlobalAcademyPercentage();
           const teacher = await deleteTeacher(teachers, id, global);
+          const body: TeacherResponse = { teacher };
+          res.status(200).json(body);
+        } catch (error) {
+          if (error instanceof TeacherNotFoundError) {
+            next(new NotFoundError(error.message));
+            return;
+          }
+          next(error);
+        }
+      })();
+    },
+  );
+
+  router.post(
+    '/teachers/:id/avatar/upload',
+    authenticate(authOptions),
+    requirePermission(permissionGrants, 'teachers', 'update'),
+    (req, res, next) => {
+      void (async () => {
+        try {
+          if (!objectStorage) {
+            throw new BadRequestError('Object storage is not configured.');
+          }
+          const rawId = req.params['id'];
+          const id = typeof rawId === 'string' ? rawId : rawId?.[0];
+          if (!id) throw new BadRequestError('Teacher id is required.');
+          const parsed = createTeacherAvatarUploadRequestSchema.safeParse(
+            req.body,
+          );
+          if (!parsed.success) {
+            throw new BadRequestError(
+              'Valid mimeType, sizeBytes and originalFilename are required.',
+            );
+          }
+          const body: TeacherAvatarUploadResponse =
+            await startTeacherAvatarUpload(teachers, objectStorage, {
+              teacherId: id,
+              body: parsed.data,
+            });
+          res.status(200).json(body);
+        } catch (error) {
+          if (error instanceof TeacherNotFoundError) {
+            next(new NotFoundError(error.message));
+            return;
+          }
+          if (error instanceof TeacherValidationError) {
+            next(new BadRequestError(error.message));
+            return;
+          }
+          next(error);
+        }
+      })();
+    },
+  );
+
+  router.post(
+    '/teachers/:id/avatar/complete',
+    authenticate(authOptions),
+    requirePermission(permissionGrants, 'teachers', 'update'),
+    (req, res, next) => {
+      void (async () => {
+        try {
+          if (!objectStorage) {
+            throw new BadRequestError('Object storage is not configured.');
+          }
+          const rawId = req.params['id'];
+          const id = typeof rawId === 'string' ? rawId : rawId?.[0];
+          if (!id) throw new BadRequestError('Teacher id is required.');
+          await completeTeacherAvatarUpload(teachers, objectStorage, id);
+          const global = await getGlobalAcademyPercentage();
+          const teacher = await getTeacher(
+            teachers,
+            id,
+            global,
+            resolveAvatar,
+          );
+          const body: TeacherResponse = { teacher };
+          res.status(200).json(body);
+        } catch (error) {
+          if (error instanceof TeacherNotFoundError) {
+            next(new NotFoundError(error.message));
+            return;
+          }
+          if (error instanceof TeacherValidationError) {
+            next(new BadRequestError(error.message));
+            return;
+          }
+          next(error);
+        }
+      })();
+    },
+  );
+
+  router.delete(
+    '/teachers/:id/avatar',
+    authenticate(authOptions),
+    requirePermission(permissionGrants, 'teachers', 'update'),
+    (req, res, next) => {
+      void (async () => {
+        try {
+          const rawId = req.params['id'];
+          const id = typeof rawId === 'string' ? rawId : rawId?.[0];
+          if (!id) throw new BadRequestError('Teacher id is required.');
+          await clearTeacherAvatar(teachers, objectStorage, id);
+          const global = await getGlobalAcademyPercentage();
+          const teacher = await getTeacher(
+            teachers,
+            id,
+            global,
+            resolveAvatar,
+          );
           const body: TeacherResponse = { teacher };
           res.status(200).json(body);
         } catch (error) {

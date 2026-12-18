@@ -18,6 +18,8 @@ import { createInMemoryAdministrativeStore } from '../domain/administratives/in-
 import type { InMemoryAdministrativeStore } from '../domain/administratives/in-memory-administrative-store.js';
 import { createInMemoryTeacherStore } from '../domain/teachers/in-memory-teacher-store.js';
 import type { InMemoryTeacherStore } from '../domain/teachers/in-memory-teacher-store.js';
+import { createInMemoryPrivateClassStore } from '../domain/private-classes/in-memory-private-class-store.js';
+import type { InMemoryPrivateClassStore } from '../domain/private-classes/in-memory-private-class-store.js';
 import { createInMemoryTeacherAssignmentStore } from '../domain/assignments/in-memory-assignment-store.js';
 import type { TeacherAssignmentStore } from '../domain/assignments/assignment-service.js';
 import { createInMemoryTeacherRelatedStudentsStore } from '../domain/teachers/in-memory-teacher-related-students-store.js';
@@ -55,8 +57,11 @@ import {
 import { createInMemoryBlabla2GoOfferStore } from '../domain/blabla2go/in-memory-blabla2go-store.js';
 import { createBlabla2GoService } from '../domain/blabla2go/blabla2go-service.js';
 import { createMembershipService } from '../domain/membership/membership-service.js';
+import { createInMemoryMarketingStore } from '../domain/marketing/in-memory-marketing-store.js';
+import { createMarketingService } from '../domain/marketing/marketing-service.js';
 import { createInMemoryNotificationStore } from '../domain/notifications/in-memory-notification-store.js';
 import { createInMemoryEmailTemplateStore } from '../domain/notifications/in-memory-email-template-store.js';
+import { createNoopEmailSender } from '../domain/notifications/resend-email-sender.js';
 import { createInMemoryObjectStorage } from '../storage/in-memory-object-storage.js';
 import type { ObjectStoragePort } from '../storage/object-storage.js';
 import { createAccountInvitationService } from '../domain/identity/account-invitation-service.js';
@@ -138,6 +143,7 @@ export interface TestApp {
   students: InMemoryRoleProvisionStore;
   studentRegistry: InMemoryStudentStore;
   teacherRegistry: InMemoryTeacherStore;
+  privateClasses: InMemoryPrivateClassStore;
   relatedStudents: InMemoryTeacherRelatedStudentsStore;
   assignments: TeacherAssignmentStore;
   courses: InMemoryCourseStore;
@@ -152,6 +158,15 @@ export interface TestApp {
   finance: InMemoryFinanceStore;
   membershipPlans: ReturnType<typeof createInMemoryMembershipStore>;
   blabla2goOffer: ReturnType<typeof createInMemoryBlabla2GoOfferStore>;
+  marketingStore: ReturnType<typeof createInMemoryMarketingStore>;
+  marketingEmail: {
+    sent: Array<{ to: string; subject: string; text: string }>;
+    send(input: {
+      to: string;
+      subject: string;
+      text: string;
+    }): Promise<{ sent: true }>;
+  };
   paymentSubmissions: ReturnType<typeof createInMemoryPaymentSubmissionStore>;
   storage: ObjectStoragePort & {
     objects: Map<string, { body: Buffer; contentType: string }>;
@@ -389,6 +404,7 @@ export async function buildTestApp({
   });
   const studentRegistry = createInMemoryStudentStore(userBridge);
   const teacherRegistry = createInMemoryTeacherStore(userBridge);
+  const privateClassesStore = createInMemoryPrivateClassStore();
   const assignmentMemory = createInMemoryTeacherAssignmentStore();
   const relatedStudents = createInMemoryTeacherRelatedStudentsStore();
   const assignments: TeacherAssignmentStore = {
@@ -589,6 +605,20 @@ export async function buildTestApp({
   const membership = createMembershipService(membershipPlans);
   const blabla2goOffer = createInMemoryBlabla2GoOfferStore();
   const blabla2go = createBlabla2GoService(blabla2goOffer);
+  const marketingStore = createInMemoryMarketingStore();
+  const marketingEmail = createNoopEmailSender();
+  // Override noop so campaign send tests can count successful deliveries.
+  const marketingEmailSender = {
+    sent: marketingEmail.sent,
+    async send(input: { to: string; subject: string; text: string }) {
+      marketingEmail.sent.push(input);
+      return { sent: true as const };
+    },
+  };
+  const marketing = createMarketingService({
+    store: marketingStore,
+    emailSender: marketingEmailSender,
+  });
   finance.setMembershipActivator((charge) =>
     activateSubscriptionOnPaymentSucceeded(
       {
@@ -728,6 +758,7 @@ export async function buildTestApp({
       teachers: teacherRegistry,
       permissionGrants,
       accountInvitations,
+      objectStorage: storage,
       getGlobalAcademyPercentage: async () =>
         (await getOrCreateFinanceSettings(finance)).academyPercentage,
     },
@@ -741,6 +772,18 @@ export async function buildTestApp({
       students: studentRegistry,
       teachers: teacherRegistry,
       assignments,
+      objectStorage: storage,
+    },
+    privateClasses: {
+      authenticate: authOptions,
+      privateClasses: privateClassesStore,
+      finance,
+      permissionGrants,
+      objectStorage: storage,
+      resolveStudentId: async (userId) => {
+        const student = await studentRegistry.findByUserId(userId);
+        return student?.id ?? null;
+      },
     },
     courses: {
       authenticate: authOptions,
@@ -848,6 +891,12 @@ export async function buildTestApp({
       googleMeet,
       zoomMeeting,
     },
+    marketing: {
+      authenticate: authOptions,
+      marketing,
+      marketingStore,
+      objectStorage: storage,
+    },
     docsEnabled,
   });
 
@@ -863,6 +912,7 @@ export async function buildTestApp({
     students,
     studentRegistry,
     teacherRegistry,
+    privateClasses: privateClassesStore,
     relatedStudents,
     assignments,
     courses,
@@ -877,6 +927,8 @@ export async function buildTestApp({
     finance,
     membershipPlans,
     blabla2goOffer,
+    marketingStore,
+    marketingEmail: marketingEmailSender,
     paymentSubmissions,
     storage,
     administrativePermissions,

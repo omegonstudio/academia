@@ -42,6 +42,10 @@ import {
   type StudentTeacherCatalogDependencies,
 } from './routes/student-teacher-catalog.js';
 import {
+  createPrivateClassesRouter,
+  type PrivateClassesDependencies,
+} from './routes/private-classes.js';
+import {
   createCoursesRouter,
   type CoursesDependencies,
 } from './routes/courses.js';
@@ -95,6 +99,10 @@ import {
   type EmailTemplatesDependencies,
 } from './routes/email-templates.js';
 import {
+  createMarketingRouter,
+  type MarketingDependencies,
+} from './routes/marketing.js';
+import {
   createOnlineCoursesRouter,
   type OnlineCoursesDependencies,
 } from './routes/online-courses.js';
@@ -123,6 +131,7 @@ export interface AppDependencies {
   teacherRegistry: TeacherRegistryDependencies;
   studentTeacherAssignment: StudentTeacherAssignmentDependencies;
   studentTeacherCatalog: StudentTeacherCatalogDependencies;
+  privateClasses: PrivateClassesDependencies;
   courses: CoursesDependencies;
   groups: GroupsDependencies;
   scheduleOptions: ScheduleOptionsDependencies;
@@ -137,6 +146,7 @@ export interface AppDependencies {
   administrativePermissions: AdministrativePermissionsDependencies;
   notifications: NotificationsDependencies;
   emailTemplates: EmailTemplatesDependencies;
+  marketing: MarketingDependencies;
   /** When true, mounts GET /openapi.json and Swagger UI at /docs. */
   docsEnabled?: boolean;
 }
@@ -163,6 +173,7 @@ export function createApp({
   teacherRegistry,
   studentTeacherAssignment,
   studentTeacherCatalog,
+  privateClasses,
   courses,
   groups,
   scheduleOptions,
@@ -177,6 +188,7 @@ export function createApp({
   administrativePermissions,
   notifications,
   emailTemplates,
+  marketing,
   docsEnabled = true,
 }: AppDependencies): Express {
   const app = express();
@@ -199,7 +211,8 @@ export function createApp({
   app.use(cors(allowedOrigins));
   app.use(
     express.json({
-      limit: '64kb',
+      // Marketing CSV/Excel import can send up to ~2k contact rows.
+      limit: '1mb',
       verify: (req, _res, buf) => {
         // Stripe webhook HMAC needs the exact raw bytes.
         (req as express.Request & { rawBody?: Buffer }).rawBody = buf;
@@ -221,6 +234,7 @@ export function createApp({
   app.use(createTeacherRegistryRouter(teacherRegistry));
   // `/students/me/teacher*` before `/students/:id/teacher` so `:id` never captures `me`.
   app.use(createStudentTeacherCatalogRouter(studentTeacherCatalog));
+  app.use(createPrivateClassesRouter(privateClasses));
   app.use(createStudentTeacherAssignmentRouter(studentTeacherAssignment));
   app.use(createCoursesRouter(courses));
   app.use(createGroupsRouter(groups));
@@ -238,6 +252,8 @@ export function createApp({
   app.use(createAdministrativePermissionsRouter(administrativePermissions));
   app.use(createNotificationsRouter(notifications));
   app.use(createEmailTemplatesRouter(emailTemplates));
+  // Marketing: public subscribe/blog + SA/Director admin (DECISIONS #72).
+  app.use(createMarketingRouter(marketing));
 
   if (docsEnabled) {
     app.use(createDocsRouter());
