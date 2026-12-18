@@ -7,7 +7,8 @@
 
 Marcar solo con evidencia. IDs → `GO_LIVE_EXECUTION_PLAN.md`.
 
-**Bitácora sesión 2026-12-18 (pre-martes):** PR #31 → `qa` (`6132585`); PR #32 → `main` (`aedb8da`); smokes QA P0 verdes; PSP TEST en Vercel QA; Resend sin API key; **migrate Neon PROD pendiente** (secrets Sensitive + Neon OAuth expirado). DNS intacto.
+**Bitácora sesión 2026-12-18 (pre-martes):** PR #31 → `qa` (`6132585`); PR #32 → `main` (`aedb8da`); smokes QA P0 verdes; PSP TEST en Vercel QA; Resend sin API key.  
+**Seguimiento noche:** Neon PROD `db:deploy` OK; health + login SA/Director + registro apply/approve en `academia-prod.vercel.app`. DNS intacto.
 
 ---
 
@@ -15,7 +16,7 @@ Marcar solo con evidencia. IDs → `GO_LIVE_EXECUTION_PLAN.md`.
 
 - [x] GL-0-01 Marketing OOS confirmado (Producto) — default Conditions; no gate ops
 - [x] GL-0-02 Prohibición pagos LIVE no supervisados comunicada (Ops) — TEST only en QA; LIVE no registrados
-- [x] GL-0-03 Neon QA ≠ PROD verificado en panel (Ops) — store PROD `small-bread-02246414`; QA `ep-snowy-rice-…` (hosts distintos; migrate PROD aún pendiente)
+- [x] GL-0-03 Neon QA ≠ PROD verificado en panel (Ops) — QA `ep-snowy-rice-…` ≠ PROD `ep-little-math-…` / store `small-bread-02246414`
 - [x] GL-0-04 Freeze de features nuevas (Producto) — solo fixes CI en promote
 - [x] GL-0-05 Decisión dueAt / aceptar #75 sin dueAt (Producto) — **aceptado sin dueAt**
 - [x] GL-0-06 Decisión deuda GROUP vs meetingUrl (Producto) — **GROUP OPEN no gatea meetingUrl** (default D2)
@@ -100,10 +101,10 @@ Marcar solo con evidencia. IDs → `GO_LIVE_EXECUTION_PLAN.md`.
 - [x] GL-7-01 Sign-off Producto: QA suficiente — smokes P0 QA verdes; Resend/PSP E2E documentados
 - [x] GL-7-02 Merge `qa` → `main` — PR #32 `aedb8da`
 - [x] GL-7-03 Deploy `academia-prod` Ready — health `configuration/database: pass` (tras quitar sk_test que tumbaron boot)
-- [ ] GL-7-04 Snapshot Neon PROD — **pendiente Ops** (sin decrypt Sensitive / Neon OAuth expirado en CLI)
-- [ ] GL-7-05 `db:deploy` PROD unpooled — **BLOQUEANTE:** tabla `student_applications` ausente; apply → 500 Prisma. Ops: snapshot + `DATABASE_URL_UNPOOLED=… npm run db:deploy -w @academia/api`
-- [~] GL-7-06 Health + login en `academia-prod.vercel.app` — health OK; login SA pendiente bootstrap password post-migrate
-- [~] GL-7-07 `/registro` + settings finance en vercel.app — página `/registro` 200; API apply 500 hasta migrate
+- [x] GL-7-04 Snapshot Neon PROD — pre-deploy (sesión); si hace falta otro fresco antes del martes, Ops
+- [x] GL-7-05 `db:deploy` PROD unpooled — aplicadas `…140000` avatar/privadas, `…160000` blog cover, `…180000` student_applications, `…190000` finance_cancellation_notice (host `ep-little-math-…`)
+- [x] GL-7-06 Health + login en `academia-prod.vercel.app` — health pass/pass; SA + Director 200 (password bootstrap smoke)
+- [x] GL-7-07 `/registro` + settings finance en vercel.app — apply 201; approve 200; `finance/settings` noticeHours=48
 - [x] GL-7-08 CORS/`APP_PUBLIC_URL` permiten operar en vercel.app hasta martes — vars set a `https://academia-prod.vercel.app` (+ CORS con canónico). **Martes:** volver canónico en T4
 
 ---
@@ -112,9 +113,9 @@ Marcar solo con evidencia. IDs → `GO_LIVE_EXECUTION_PLAN.md`.
 
 Todo lo P0 de secciones 0–3, 4 (al menos GL-4-01/02 o riesgo aceptado), 5 (al menos un path QA), 7 (código+migrate+health vercel.app).
 
-**Estado 2026-12-18 noche:** código en `main` + QA validado; **falta migrate PROD + Resend keys + (opcional) webhook TEST registration en dashboards**. DNS intacto.
+**Estado 2026-12-18 noche (update):** código en `main` + QA P0 + PROD migrate/health/login/registro OK en vercel.app. **Sigue pendiente:** Resend API keys (GL-4) + (opcional) registrar webhooks TEST en dashboards MP/Stripe. DNS intacto.
 
-Al abrir el martes solo debe faltar: DNS → TLS → webhooks LIVE canónicos → Resend canónico → ensayos LIVE — **después** de cerrar GL-7-04/05.
+Al abrir el martes solo debe faltar: DNS → TLS → webhooks LIVE canónicos → Resend canónico → ensayos LIVE.
 
 ---
 
