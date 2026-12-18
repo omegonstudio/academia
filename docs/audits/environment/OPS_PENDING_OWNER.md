@@ -40,7 +40,7 @@ Seguir orden exacto: `GO_LIVE_TUESDAY_RUNBOOK.md` (T0→T7).
 | # | Acción | Criterio |
 | --- | --- | --- |
 | **12** | Preparar secrets LIVE MP/Stripe en `academia-prod` (**live**, no `sk_test_`) | Vars listadas; **sin** webhooks al canónico hasta #10 |
-| **13** | `MEMBERSHIP_LAPSE_API_URL` + `MEMBERSHIP_LAPSE_CRON_SECRET` → `https://academia-prod.vercel.app` (temporal) o canónico post-T4 | Workflow lapse no skip |
+| **13** | ~~Cablear lapse~~ → **HECHO** + dry-run OK (`lapsed:0`). **Martes T4.6:** cambiar `MEMBERSHIP_LAPSE_API_URL` al canónico | Solo actualizar URL GitHub secret post-DNS |
 | **14** | Snapshot Neon PROD fresco &lt;24h antes del cutover | Existe en panel Neon |
 | **15** | Confirmar política Meet: URL manual OK (ya decidido) **o** cablear Meet/Zoom LIVE | Conditions no exige API si mantienes manual |
 

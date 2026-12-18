@@ -1279,7 +1279,7 @@ Runbooks: `docs/GO_LIVE_MVP_WEEK.md` · **acciones tuyas:** `docs/audits/environ
 - [ ] **P0 dueño Ops:** Cablear Resend QA+PROD (`NOTIFICATIONS_ENABLED` + `RESEND_*`) + smoke inbox.
 - [ ] **Martes:** DNS/TLS `spanish2go.online` + MP/Stripe LIVE webhooks + ensayo checkout.
 - [x] Meet Conditions = URL manual (API Meet/Zoom Prod opcional / Próximamente).
-- [ ] `MEMBERSHIP_LAPSE_*` secrets en Vercel + GitHub Action (apuntar vercel.app hasta T4).
+- [x] `MEMBERSHIP_LAPSE_*` en Vercel PROD + GitHub (URL vercel.app hasta T4 martes).
 
 ### Product (código)
 - [x] Alta staff existente + UI **Reenviar invitación** en ficha estudiante.
