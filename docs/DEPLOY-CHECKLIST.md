@@ -121,15 +121,15 @@ Fallback: `https://academia-prod.vercel.app`
 
 - [x] `ACADEMIA_ENV=production`
 - [x] `NODE_ENV=production`
-- [x] `NEXT_PUBLIC_APP_URL` / `APP_PUBLIC_URL` = `https://spanish2go.online`
-- [x] `CORS_ALLOWED_ORIGINS` includes Prod canonical + `academia-prod.vercel.app`
+- [x] `NEXT_PUBLIC_APP_URL` / `APP_PUBLIC_URL` = `https://academia-prod.vercel.app` (temporal pre-martes; martes → `https://spanish2go.online`)
+- [x] `CORS_ALLOWED_ORIGINS` includes vercel.app + canónico
 - [x] `AUTH_SECRET` Prod-only (never reuse QA)
 - [x] Bootstrap identities (stored only in Vercel Production env / local operator note — never commit)
 - [x] `LOAD_SEED_DATA=false`
-- [ ] `NOTIFICATIONS_ENABLED=true` + Resend **PROD** domain/sender (operator) — see [`GO_LIVE_MVP_WEEK.md`](./GO_LIVE_MVP_WEEK.md)
-- [ ] Mercado Pago + Stripe **live** + webhook secrets pointing at Prod URLs (operator) — see go-live week doc
-- [ ] Optional: `GOOGLE_MEET_*`, `ZOOM_*`, S3/Spaces PROD, `SENTRY_DSN` — Meet/Zoom smoke in go-live week doc
-- [ ] `MEMBERSHIP_LAPSE_API_URL` + `MEMBERSHIP_LAPSE_CRON_SECRET` (API + GitHub)
+- [ ] `NOTIFICATIONS_ENABLED=true` + Resend **PROD** domain/sender (operator) — see [`OPS_PENDING_OWNER.md`](./audits/environment/OPS_PENDING_OWNER.md)
+- [ ] Mercado Pago + Stripe **live** + webhook secrets pointing at Prod URLs (operator; **post-DNS**)
+- [x] Meet Conditions = URL manual (API Meet/Zoom opcional)
+- [x] `MEMBERSHIP_LAPSE_CRON_SECRET` en Vercel `academia-prod` + GitHub secrets; `MEMBERSHIP_LAPSE_API_URL` → `https://academia-prod.vercel.app/api/membership/subscriptions/lapse-expired` (2026-12-18; martes actualizar URL canónica)
 
 ### 4. Smoke
 

@@ -92,8 +92,8 @@ Marcar solo con evidencia. IDs → `GO_LIVE_EXECUTION_PLAN.md`.
 - [x] GL-6-01 Decisión: API Meet/Zoom vs URL manual para Conditions — **URL manual OK**
 - [x] GL-6-02/03 Smoke QA según decisión — meetingUrl manual en create class
 - [x] GL-6-04 Creds PROD listas **o** política manual firmada — política manual
-- [ ] GL-6-05 `MEMBERSHIP_LAPSE_*` apuntando a `academia-prod.vercel.app` (temporal OK)
-- [ ] GL-6-06 Dry-run workflow lapse
+- [x] GL-6-05 `MEMBERSHIP_LAPSE_*` apuntando a `academia-prod.vercel.app` (temporal OK) — Vercel PROD + GitHub secrets 2026-12-18
+- [x] GL-6-06 Dry-run workflow lapse — run `50396130019` success → `{"lapsed":0}`
 
 ---
 
