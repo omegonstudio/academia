@@ -1741,13 +1741,36 @@ Link only until native enrollment exists.
 **Consequence.** Admin nav «Blabla2Go» under Academia (below Membresía) edits
 the same content the landing reads. Static fallback remains if the API is down.
 
-## 71. Public experience preference (student/teacher + UI locale) — MEJ-03a
+## 72. Marketing Mailchimp-lite + blog share tags (not transactional Notification)
+
+**Context.** Spanish2Go used Mailchimp for lead magnets (píldoras) and needs a
+minimal in-house list + campaign sender plus a public blog. Product slice 1C:
+contacts/tags/public subscribe, campaign draft/send, first public blog — all
+gated to SUPER_ADMIN / DIRECTOR (no ADMINISTRATIVE `marketing.*` yet).
+
+**Decision.** Introduce domain tables `MarketingTag`, `MarketingContact` (+
+N:N), `MarketingCampaign`, `BlogPost` (+ N:N to the same tags). Campaign email
+delivery reuses Resend credentials (`NOTIFICATIONS_ENABLED` + `RESEND_*`) via
+the same HTTP sender helper, but **must not** create `Notification` rows or go
+through the transactional publisher. Public `POST /public/marketing/subscribe`
+is unauthenticated, consent-required, honeypot + IP rate-limit; idempotent on
+email. Pill CTAs point to internal `#suscribirse` with the pill’s tag slug.
+Blog drafts are never listed on `/public/blog*` or sitemap; published posts are.
+“Preparar post de blog” clones campaign subject/body into a `BlogPost` DRAFT
+with the same tag for later editorial polish.
+
+**Consequence.** Marketing ≠ notifications. Contact import/export (CSV UTF-8
+BOM + Excel parse in UI → `POST /marketing/contacts/import`, máx. 2000 filas,
+upsert + merge tags) landed as MKT-04. Future ADMINISTRATIVE permissions,
+double opt-in, automations, and rich email builders stay out of slice 1C.
+
+## 71. Public experience preference (student/teacher + UI locale) — MEJ-03a/c
 
 **Context.** The Spanish2Go public landing serves both learners and teachers.
 Product wants a first-visit choice that personalizes navigation copy without
 changing auth roles. Full landing i18n (EN/ZH/FR/IT/DE/PT/AR) is the end state
-(MEJ-03b) after director-general / subdirector org work; this increment only
-scaffolds preference + modal localization.
+(MEJ-03b) after director-general / subdirector org work; MEJ-03a scaffolds
+preference + modal; MEJ-03c personalizes sections/nav by audience.
 
 **Decision.** Store an anonymous visitor preference in `localStorage`
 (`spanish2go-public-experience`: `{ audience: student|teacher, locale, version }`).
@@ -1757,12 +1780,33 @@ Choosing persists audience + locale and never reopens unless storage is cleared.
 `HomeHeroPanel` greeting switches in Spanish (`TU ESPACIO DOCENTE` /
 `Hola, profe` vs `TU ESPACIO DE APRENDIZAJE` / `Hola, estudiante`). Preferencia ≠
 rol: no permissions, no account binding. `PublicContentScope` +
-`isAudienceVisible` exist for later section rules but **must not hide** existing
-public sections in this stage. No header “change experience” control in MEJ-03a.
+`isAudienceVisible` filter matching scopes. Sections/nav without a student
+variant stay visible with **«Próximamente»** (not hard-hidden). Copy differs by
+audience (e.g. 1:1 → «Clases individuales» vs «Mentorías individuales»).
+Píldoras are dual (`audience: student|teacher`). SEO: client-only filter; no
+duplicate URLs. `PublicExperienceProvider` also wraps `PublicOfferShell`.
 
 **Consequence.** Landing body stays `es-AR` until MEJ-03b. MEJ-02 (auth CTAs)
-remains separate. Future work can mount the provider on more public shells and
-wire scope tags without redesigning storage.
+remains separate.
+
+## 73. Student private class purchase (AMP-06) — extends #70
+
+**Context.** AMP-05 (#70) only changes the assigned teacher. Product needs a
+separate student self-serve flow to **buy** a 1:1 class (type → slot → pay),
+with real Course prices and Payment Domain checkout — not a stub.
+
+**Decision.** Introduce `TeacherPrivateOffer` (teacher + priced
+`ONE_TO_ONE_60|90` Course), `TeacherAvailabilityWindow` (weekly UTC windows),
+and `PrivateClassBooking` (`PENDING_PAYMENT` → `CONFIRMED` on Charge
+SUCCEEDED). Student APIs: list offers, list slots (windows − busy sessions),
+create booking (scaffold Group/Enrollment/ClassSession + OPEN Charge +
+`startStudentCheckout`). Staff publishes offers and windows on teacher detail.
+Avatar: `Teacher.avatarStorageKey` + signed `avatarUrl` on teacher/catalog/
+offers. Packs N deferred («Próximamente»). Membresía stays AMP-05 only.
+
+**Consequence.** UI: `/dashboard/student/clases-privadas` wizard. No double
+auto-charge: scaffold creates the Charge; payment confirm marks booking
+CONFIRMED via `registerAfterPaymentSucceeded`.
 
 ## 70. Student private teacher picker (AMP-05)
 
@@ -1774,10 +1818,11 @@ compatible teacher under «Mi membresía», without a public marketplace.
 `GET|POST /students/me/teacher`. Session STUDENT only; `accessScope` middleware
 keeps them behind FULL (MEMBERSHIP_ONLY sees membership UI copy, not the
 catalog). Catalog filters: `isActive`, `availability !== UNAVAILABLE`, and
-MEJ-01 level compatibility. DTO is sanitized (name, levels, availability —
-no email, userId, or finance %). Self-assign reuses `assignTeacherToStudent`
-with actor STUDENT (no `assignments.create` grant). Staff admin routes
-unchanged. Deferred: photos, bio, class-type tags, Preply-style booking modal.
+MEJ-01 level compatibility. DTO is sanitized (name, levels, availability,
+`avatarUrl` — no email, userId, or finance %). Self-assign reuses
+`assignTeacherToStudent` with actor STUDENT (no `assignments.create` grant).
+Staff admin routes unchanged. Booking / purchase of classes is AMP-06 (#73),
+not this picker.
 
 **Consequence.** UI block under membership panel on `/dashboard/membership`.
 Students can replace their assignment; staff can still override via admin

@@ -37,6 +37,7 @@ export const studentTeacherCatalogEntrySchema = z.object({
   lastName: z.string().trim().min(1).max(80),
   levels: teacherLevelsSchema,
   availability: teacherAvailabilitySchema,
+  avatarUrl: z.string().url().nullable(),
 });
 
 export type StudentTeacherCatalogEntry = z.infer<

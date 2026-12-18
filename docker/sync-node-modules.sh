@@ -31,6 +31,8 @@ fi
 
 echo "[sync-node-modules] package-lock changed; refreshing /app/node_modules"
 cd /app
+# Corrupt/partial trees (ENOTEMPTY during rmdir) break `npm ci`; start clean.
+rm -rf /app/node_modules
 npm ci
 mkdir -p /app/node_modules
 echo "$current" > "$MARKER"

@@ -45,6 +45,7 @@ export interface TeacherRecord {
   levels: TeacherLevel[];
   availability: TeacherAvailability;
   academyPercentageOverride: FrozenAcademyPercentage | null;
+  avatarStorageKey: string | null;
   isActive: boolean;
   createdAt: Date;
   updatedAt: Date;
@@ -90,11 +91,16 @@ export interface TeacherStore {
       availability?: TeacherAvailability;
       academyPercentageOverride?: FrozenAcademyPercentage | null;
       isActive?: boolean;
+      avatarStorageKey?: string | null;
     },
   ): Promise<TeacherRecord>;
   /** Soft-deactivate teacher profile and linked User. */
   softDelete(id: string): Promise<TeacherRecord>;
 }
+
+export type TeacherDtoOptions = {
+  avatarUrl?: string | null;
+};
 
 function normalizeOverride(
   value: number | null | undefined,
@@ -111,6 +117,7 @@ function normalizeOverride(
 export function toTeacherDto(
   record: TeacherRecord,
   globalAcademyPercentage: AcademyPercentage,
+  options: TeacherDtoOptions = {},
 ): Teacher {
   const effectiveAcademyPercentage = resolveEffectiveAcademyPercentage({
     override: record.academyPercentageOverride,
@@ -125,6 +132,7 @@ export function toTeacherDto(
     levels: sortTeacherLevels(record.levels),
     availability: record.availability,
     isActive: record.isActive,
+    avatarUrl: options.avatarUrl ?? null,
     academyPercentageOverride: record.academyPercentageOverride,
     effectiveAcademyPercentage,
     effectiveTeacherPercentage: teacherPercentageFromAcademy(
@@ -138,19 +146,37 @@ export function toTeacherDto(
 export async function listTeachers(
   store: TeacherStore,
   globalAcademyPercentage: AcademyPercentage,
+  resolveAvatarUrl?: (
+    key: string | null,
+  ) => Promise<string | null>,
 ): Promise<Teacher[]> {
   const rows = await store.list();
-  return rows.map((row) => toTeacherDto(row, globalAcademyPercentage));
+  return Promise.all(
+    rows.map(async (row) =>
+      toTeacherDto(row, globalAcademyPercentage, {
+        avatarUrl: resolveAvatarUrl
+          ? await resolveAvatarUrl(row.avatarStorageKey)
+          : null,
+      }),
+    ),
+  );
 }
 
 export async function getTeacher(
   store: TeacherStore,
   id: string,
   globalAcademyPercentage: AcademyPercentage,
+  resolveAvatarUrl?: (
+    key: string | null,
+  ) => Promise<string | null>,
 ): Promise<Teacher> {
   const row = await store.findById(id);
   if (!row) throw new TeacherNotFoundError();
-  return toTeacherDto(row, globalAcademyPercentage);
+  return toTeacherDto(row, globalAcademyPercentage, {
+    avatarUrl: resolveAvatarUrl
+      ? await resolveAvatarUrl(row.avatarStorageKey)
+      : null,
+  });
 }
 
 export async function createTeacher(

@@ -4,8 +4,9 @@ import Link from 'next/link'
 import { useState } from 'react'
 import { Menu, X } from 'lucide-react'
 import { BrandMark } from '@/components/brand-mark'
+import { usePublicExperienceOptional } from '@/components/public/public-experience-provider'
 import { ThemeToggle } from '@/components/ui/primitives'
-import { publicCta, publicNavLinks } from '@/lib/public-nav'
+import { publicCta, publicNavLinksForAudience } from '@/lib/public-nav'
 import { cn } from '@/lib/utils'
 
 export function PublicSiteHeader({
@@ -14,6 +15,8 @@ export function PublicSiteHeader({
   activePath?: string
 }) {
   const [menuOpen, setMenuOpen] = useState(false)
+  const experience = usePublicExperienceOptional()
+  const links = publicNavLinksForAudience(experience?.audience ?? 'teacher')
 
   return (
     <header className="relative z-10 mx-auto flex max-w-6xl items-center justify-between gap-3 px-5 py-5 lg:px-8">
@@ -27,17 +30,29 @@ export function PublicSiteHeader({
       </Link>
 
       <nav
+        id="public-mobile-nav"
         className={cn(
           menuOpen ? 'absolute left-4 right-4 top-20 flex' : 'hidden',
           'flex-col gap-1 rounded-2xl border border-border bg-surface-elevated p-2 shadow-lg md:static md:flex md:flex-1 md:flex-row md:items-center md:justify-center md:gap-1 md:border-0 md:bg-transparent md:p-0 md:shadow-none lg:gap-2',
         )}
         aria-label="Navegación principal"
       >
-        {publicNavLinks.map((link) => {
+        {links.map((link) => {
           const active = activePath === link.href
+          if (link.comingSoon) {
+            return (
+              <span
+                key={`${link.href}-${link.label}-soon`}
+                className="rounded-lg px-2.5 py-2 text-sm text-muted-foreground lg:px-3"
+              >
+                {link.label}{' '}
+                <span className="text-xs">(Próximamente)</span>
+              </span>
+            )
+          }
           return (
             <Link
-              key={link.href}
+              key={`${link.href}-${link.label}`}
               href={link.href}
               onClick={() => setMenuOpen(false)}
               className={cn(
@@ -78,22 +93,23 @@ export function PublicSiteHeader({
         </div>
         <Link
           href={publicCta.href}
-          className="hidden rounded-xl border border-border bg-surface px-3.5 py-2.5 text-sm font-medium transition hover:bg-surface-muted lg:inline-flex"
+          className="hidden items-center justify-center rounded-xl border border-border bg-surface px-3 py-2.5 text-sm font-medium transition hover:bg-surface-muted sm:inline-flex"
         >
           {publicCta.label}
         </Link>
         <Link
           href="/login"
-          className="hidden rounded-xl bg-accent px-4 py-2.5 text-sm font-medium text-accent-foreground transition hover:bg-accent-hover sm:inline-flex"
+          className="hidden items-center justify-center rounded-xl bg-accent px-3 py-2.5 text-sm font-medium text-accent-foreground transition hover:bg-accent-hover sm:inline-flex"
         >
           Ingresar
         </Link>
         <button
           type="button"
-          className="flex h-10 w-10 items-center justify-center rounded-xl border border-border md:hidden"
-          onClick={() => setMenuOpen((open) => !open)}
+          className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-border md:hidden"
           aria-expanded={menuOpen}
+          aria-controls="public-mobile-nav"
           aria-label={menuOpen ? 'Cerrar menú' : 'Abrir menú'}
+          onClick={() => setMenuOpen((open) => !open)}
         >
           {menuOpen ? (
             <X className="h-5 w-5" aria-hidden />
