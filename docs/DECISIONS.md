@@ -1927,3 +1927,26 @@ stricter.
 **Consequence.** Migration `20261218190000_finance_cancellation_notice`. Meeting
 URL remains stored; gate is response-only for STUDENT. Paid Charges are never
 auto-refunded by cancel.
+
+**Clarifications (planning 2026-12-18, no code change).**
+- `#75` does **not** implement `dueAt` / overdue (FIN-P0-02 remains open unless
+  Product accepts status quo for READY WITH CONDITIONS).
+- OPEN GROUP/`enrollmentId` Charges are **outside** the current meetingUrl gate
+  (neither class-session nor `subscriptionId` package). Product must confirm
+  acceptance or request a follow-up change — see
+  `docs/audits/environment/GO_LIVE_BLOCKERS.md` decisions D1/D2.
+- Late PSP webhooks cannot `succeedPayment` a non-OPEN Charge (domain guard).
+
+## 76. Go-live DNS freeze until 2026-12-22 (2026-12-18)
+
+**Context.** PROD canónico `spanish2go.online` still resolves to legacy WordPress
+(Bluehost). Academia already runs on `academia-prod.vercel.app` + Neon PROD.
+
+**Decision.** Do **not** change DNS/TLS of `spanish2go.online` before
+**Tuesday 22 December 2026**. Until then, complete QA validation, promote
+go-live code, migrate Neon, and smoke PROD on the Vercel fallback host. LIVE
+webhooks must not target the WordPress host. Cutover steps live in
+`docs/audits/environment/GO_LIVE_TUESDAY_RUNBOOK.md`.
+
+**Consequence.** READY WITH CONDITIONS requires post-cutover health on the
+canonical host. Marketing remains out of scope for this launch gate.

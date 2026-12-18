@@ -1297,6 +1297,18 @@ and class packs N stay out of this cutover. Runbook: `docs/GO_LIVE_MVP_WEEK.md`.
 - [ ] Meet o Zoom (o URL manual) funcionales en una clase real.
 - [ ] Marketing **no** requerido en Prod esta semana.
 
+### Auditoría entornos (2026-12-18, solo lectura)
+- [x] Entregables en `docs/audits/environment/` — veredicto PROD **NOT READY** (DNS canónico WP; go-live PR #31; OPS Resend/PSP/Meet/lapse).
+
+### Plan go-live hacia READY WITH CONDITIONS (planificación 2026-12-18)
+DNS canónico `spanish2go.online` **reservado al martes 22/12/2026**. Hasta entonces: QA + PROD vía `academia-prod.vercel.app`.
+- [x] `GO_LIVE_EXECUTION_PLAN.md` — fases 0–9 + tareas ID.
+- [x] `GO_LIVE_PRE_TUESDAY_CHECKLIST.md` — todo lo ejecutable antes del martes.
+- [x] `GO_LIVE_TUESDAY_RUNBOOK.md` — cutover DNS/TLS/webhooks/ensayos.
+- [x] `GO_LIVE_BLOCKERS.md` — P0, decisiones Producto (dueAt / GROUP / Meet), riesgos.
+- [ ] Ejecutar pre-martes: CI+merge PR #31 → QA → migrate → smokes → promote `main` (ver checklist).
+- [ ] Martes 22: runbook DNS (no adelantar).
+
 ## Future backlog
 
 
