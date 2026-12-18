@@ -122,16 +122,30 @@ export function StudentTeacherPicker({ canSelect }: StudentTeacherPickerProps) {
                 key={teacher.id}
                 className="flex flex-col gap-3 rounded-xl border border-border p-4 sm:flex-row sm:items-center sm:justify-between"
               >
-                <div className="min-w-0">
-                  <p className="font-medium">{personFullName(teacher)}</p>
-                  <div className="mt-2 flex flex-wrap gap-2">
-                    <Badge tone="info">{teacher.levels.join(' · ')}</Badge>
-                    <Badge tone="neutral">
-                      {teacherAvailabilityLabels[teacher.availability]}
-                    </Badge>
-                    {selected ? (
-                      <Badge tone="success">Seleccionado</Badge>
-                    ) : null}
+                <div className="flex min-w-0 items-start gap-3">
+                  <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-surface-muted text-sm font-semibold">
+                    {teacher.avatarUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={teacher.avatarUrl}
+                        alt=""
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      `${teacher.firstName.charAt(0)}${teacher.lastName.charAt(0)}`
+                    )}
+                  </span>
+                  <div className="min-w-0">
+                    <p className="font-medium">{personFullName(teacher)}</p>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      <Badge tone="info">{teacher.levels.join(' · ')}</Badge>
+                      <Badge tone="neutral">
+                        {teacherAvailabilityLabels[teacher.availability]}
+                      </Badge>
+                      {selected ? (
+                        <Badge tone="success">Seleccionado</Badge>
+                      ) : null}
+                    </div>
                   </div>
                 </div>
                 <Button

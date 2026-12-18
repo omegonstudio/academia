@@ -2034,6 +2034,25 @@ export function buildOpenApiPaths(): Record<string, Record<string, Operation>> {
       },
     },
 
+    '/finance/charges/{id}/cancel': {
+      post: {
+        tags: ['Finance'],
+        summary: 'Cancel OPEN charge',
+        description:
+          '`requirePermission(finance, update)`. Only OPEN charges without PENDING/SUCCEEDED Payment. Used for ops and class-cancellation billing (#75 / FIN-P1-01).',
+        operationId: 'cancelCharge',
+        security: session,
+        parameters: [idParam('id', 'Charge id')],
+        responses: {
+          '200': { description: 'Cancelled', ...jsonSchema('ChargeResponse') },
+          '400': error('Not OPEN / blocked by Payment'),
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Not found'),
+        },
+      },
+    },
+
     '/finance/payments': {
       get: {
         tags: ['Finance'],

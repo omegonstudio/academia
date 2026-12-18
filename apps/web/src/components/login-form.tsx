@@ -160,6 +160,11 @@ export function LoginForm() {
                     ¿Olvidaste tu contraseña?
                   </Link>
                 </p>
+                <p className="text-center text-sm">
+                  <Link href="/registro" className="font-medium text-primary">
+                    ¿Querés estudiar con nosotros? Solicitá inscripción
+                  </Link>
+                </p>
                 <p className="text-center text-xs text-muted-foreground">
                   ¿Problemas para ingresar? Contactá al equipo de spanish2go.
                 </p>

@@ -1,10 +1,12 @@
 import {
   EMAIL_TEMPLATE_PLACEHOLDERS,
+  emailNotificationsStatusResponseSchema,
   emailTemplateListResponseSchema,
   emailTemplateResponseSchema,
   googleMeetStatusResponseSchema,
   updateEmailTemplateRequestSchema,
   zoomStatusResponseSchema,
+  type EmailNotificationsStatusResponse,
   type EmailTemplateListResponse,
   type EmailTemplateResponse,
   type GoogleMeetStatusResponse,
@@ -26,6 +28,9 @@ export interface EmailTemplatesDependencies {
   emailTemplates: EmailTemplateStore;
   googleMeet?: GoogleMeetService;
   zoomMeeting?: ZoomMeetingService;
+  /** Resend gate — never expose keys. */
+  notificationsEnabled?: boolean;
+  notificationsConfigured?: boolean;
 }
 
 function assertDirectorOrSuperAdmin(user: SessionUser): void {
@@ -53,6 +58,8 @@ export function createEmailTemplatesRouter({
   emailTemplates,
   googleMeet,
   zoomMeeting,
+  notificationsEnabled = false,
+  notificationsConfigured = false,
 }: EmailTemplatesDependencies): Router {
   const router = Router();
 
@@ -139,6 +146,25 @@ export function createEmailTemplatesRouter({
             configured: zoomMeeting?.isConfigured() ?? false,
           };
           zoomStatusResponseSchema.parse(body);
+          res.status(200).json(body);
+        } catch (error) {
+          next(error);
+        }
+      })();
+    },
+  );
+
+  router.get(
+    '/notifications/email-status',
+    authenticate(authOptions),
+    (_req, res, next) => {
+      void (async () => {
+        try {
+          const body: EmailNotificationsStatusResponse = {
+            enabled: notificationsEnabled,
+            configured: notificationsConfigured,
+          };
+          emailNotificationsStatusResponseSchema.parse(body);
           res.status(200).json(body);
         } catch (error) {
           next(error);

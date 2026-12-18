@@ -40,6 +40,7 @@ import {
   type PermissionGrantStore,
 } from '../../domain/authorization/has-permission.js';
 import {
+  cancelCharge,
   createChargeForClassSession,
   createChargeForEnrollmentPeriod,
 } from '../../domain/finance/charge-service.js';
@@ -125,6 +126,25 @@ export interface FinanceDependencies {
 
 function pathId(raw: string | string[] | undefined): string | undefined {
   return typeof raw === 'string' ? raw : raw?.[0];
+}
+
+async function resolveStudentNameMap(
+  students: StudentStore,
+  studentIds: string[],
+): Promise<Map<string, string>> {
+  const unique = [...new Set(studentIds)];
+  const entries = await Promise.all(
+    unique.map(async (id) => {
+      const row = await students.findById(id);
+      if (!row) return [id, null] as const;
+      return [id, `${row.firstName} ${row.lastName}`.trim()] as const;
+    }),
+  );
+  const map = new Map<string, string>();
+  for (const [id, name] of entries) {
+    if (name) map.set(id, name);
+  }
+  return map;
 }
 
 function mapFinanceError(error: unknown): never {
@@ -262,11 +282,19 @@ export function createFinanceRouter({
           const parsed = updateFinanceSettingsRequestSchema.safeParse(req.body);
           if (!parsed.success) {
             throw new BadRequestError(
-              'academyPercentage must be one of 40, 50, 60, 70, 80, 90.',
+              'Provide academyPercentage (40–90) and/or classCancellationNoticeHours (1–720).',
             );
           }
           const view = await updateFinanceSettings(finance, {
-            academyPercentage: parsed.data.academyPercentage,
+            ...(parsed.data.academyPercentage !== undefined
+              ? { academyPercentage: parsed.data.academyPercentage }
+              : {}),
+            ...(parsed.data.classCancellationNoticeHours !== undefined
+              ? {
+                  classCancellationNoticeHours:
+                    parsed.data.classCancellationNoticeHours,
+                }
+              : {}),
             updatedByUserId: req.user!.id,
           });
           const body: FinanceSettingsResponse = {
@@ -301,8 +329,14 @@ export function createFinanceRouter({
         if (!filters) throw new ForbiddenError();
 
         const charges = await finance.listCharges(filters);
+        const names = await resolveStudentNameMap(
+          students,
+          charges.map((c) => c.studentId),
+        );
         const body: ChargeListResponse = {
-          charges: charges.map(serializeCharge),
+          charges: charges.map((c) =>
+            serializeCharge(c, names.get(c.studentId) ?? null),
+          ),
         };
         res.status(200).json(body);
       } catch (error) {
@@ -339,7 +373,15 @@ export function createFinanceRouter({
             if (teacherId !== scope.teacherId) throw new ForbiddenError();
           }
 
-          const body: ChargeResponse = { charge: serializeCharge(charge) };
+          const names = await resolveStudentNameMap(students, [
+            charge.studentId,
+          ]);
+          const body: ChargeResponse = {
+            charge: serializeCharge(
+              charge,
+              names.get(charge.studentId) ?? null,
+            ),
+          };
           res.status(200).json(body);
         } catch (error) {
           mapFinanceError(error);
@@ -377,8 +419,47 @@ export function createFinanceRouter({
                   createdByUserId: req.user!.id,
                   description: data.description,
                 });
-          const body: ChargeResponse = { charge: serializeCharge(charge) };
+          const names = await resolveStudentNameMap(students, [
+            charge.studentId,
+          ]);
+          const body: ChargeResponse = {
+            charge: serializeCharge(
+              charge,
+              names.get(charge.studentId) ?? null,
+            ),
+          };
           res.status(201).json(body);
+        } catch (error) {
+          mapFinanceError(error);
+        }
+      })().catch(next);
+    },
+  );
+
+  router.post(
+    '/finance/charges/:id/cancel',
+    authenticate(authOptions),
+    requirePermission(permissionGrants, 'finance', 'update'),
+    (req, res, next) => {
+      void (async () => {
+        try {
+          const id = pathId(req.params['id']);
+          if (!id) throw new BadRequestError('Charge id is required.');
+
+          const existing = await finance.findChargeById(id);
+          if (!existing) throw new NotFoundError('Charge not found.');
+
+          const charge = await cancelCharge(finance, id);
+          const names = await resolveStudentNameMap(students, [
+            charge.studentId,
+          ]);
+          const body: ChargeResponse = {
+            charge: serializeCharge(
+              charge,
+              names.get(charge.studentId) ?? null,
+            ),
+          };
+          res.status(200).json(body);
         } catch (error) {
           mapFinanceError(error);
         }

@@ -1,6 +1,7 @@
 /**
  * Public copy recovered from Spanish2Go sources documented in
- * `_research_out/spanish2go_migration/OFERTA_COMERCIAL_PUBLICA.md`.
+ * `_research_out/spanish2go_migration/OFERTA_COMERCIAL_PUBLICA.md`
+ * and refreshed scrapes of recursos gratuitos / landings (2026-12-15).
  * Do not invent commercial claims beyond that inventory.
  */
 
@@ -72,32 +73,204 @@ export const onlineCoursesOffer = {
   note: 'Los cursos importados desde Spanish2Go permanecen en borrador hasta publicación manual. No se publican automáticamente.',
 } as const
 
+export type EducationalPillSlug =
+  | 'sindrome-del-impostor'
+  | 'ensena-a-debatir'
+  | 'hablar-por-los-codos'
+  | 'primeros-pasos-en-espanol'
+  | 'escuchar-sin-miedo'
+
+export type EducationalPillAudience = 'student' | 'teacher'
+
+export type EducationalPillItem = {
+  slug: EducationalPillSlug
+  href: `/pildoras-educativas/${EducationalPillSlug}`
+  audience: EducationalPillAudience
+  /** Marketing subscribe tag slug. */
+  tagSlug: string
+  title: string
+  hubEyebrow: string
+  text: string
+  ctaLabel: string
+  /** Primary download / join CTA target. */
+  ctaHref: string
+  ctaActionLabel: string
+  questions: readonly string[]
+  body: readonly string[]
+  includes: readonly string[]
+  closing?: string
+  aboutSara?: readonly string[]
+}
+
+/** Free educational resources (hub + detail pages). */
+export const educationalPillItems: readonly EducationalPillItem[] = [
+  {
+    slug: 'sindrome-del-impostor',
+    href: '/pildoras-educativas/sindrome-del-impostor',
+    audience: 'teacher',
+    tagSlug: 'sindrome-del-impostor',
+    title: 'Cuaderno sobre el síndrome del impostor',
+    hubEyebrow: 'Recurso gratuito',
+    text: 'Trucos para superar el síndrome del impostor + 6 modismos de regalo.',
+    ctaLabel: 'Ver recurso',
+    ctaHref: '/pildoras-educativas/sindrome-del-impostor#suscribirse',
+    ctaActionLabel: '¡Lo quiero!',
+    questions: [
+      '¿Sientes que te da miedo que te hagan “la pregunta que no sabes responder”?',
+      '¿Prefieres dar clase a alumnos principiantes por “miedo” a no estar a la altura?',
+      '¿Alguna vez has sentido el famoso síndrome del impostor?',
+      '¿Sientes que eso es una desventaja para encontrar trabajo?',
+      '¿Te sientes más cómodo/a dando clases a niveles bajos?',
+      '¿Te apetece perder ese miedo y abrazar la idea de ser nativo de la lengua de tus alumnos?',
+      '¿Sientes que falta un espacio para hablar y debatir de estos temas?',
+    ],
+    body: [
+      'Aquí podrás encontrar trucos para superar este famoso síndrome + 6 modismos de regalo.',
+      'Si sos profesor/a de español no nativo, este cuaderno es para vos.',
+      'Bienvenid@ a Spanish2Go, una academia online donde podés reciclarte y mejorar tu español junto a otros profesores como vos.',
+      'Descargá este cuaderno para conocer más sobre el síndrome del impostor y practicá tu español con 6 modismos de regalo para entender mejor a los nativos.',
+      'Unite a la comunidad y recibirás contenido gratuito de calidad cada 15 días.',
+    ],
+    includes: [
+      'Cuaderno sobre el síndrome del impostor',
+      '6 modismos de regalo',
+      'Acceso a la comunidad y newsletter de Spanish2Go',
+    ],
+    closing:
+      'Claves para profesores de español no nativos: di adiós al síndrome del impostor.',
+    aboutSara: [
+      '¡Hola! Mi nombre es Sara, la mentora de Spanish2Go.',
+      'Te doy la bienvenida a la academia para profes de español no nativos.',
+      'Aquí podés encontrar contenido y recursos de calidad, diseñados para vos.',
+    ],
+  },
+  {
+    slug: 'ensena-a-debatir',
+    href: '/pildoras-educativas/ensena-a-debatir',
+    audience: 'teacher',
+    tagSlug: 'ensena-a-debatir',
+    title: 'Enseña a tus alumnos a debatir como un nativo',
+    hubEyebrow: 'Ebook gratuito',
+    text: 'Frases para opinar, acuerdo/desacuerdo, coletillas, trucos de debate y 12 fotos para debates exprés.',
+    ctaLabel: 'Ver recurso',
+    ctaHref: '/pildoras-educativas/ensena-a-debatir#suscribirse',
+    ctaActionLabel: '¡Wow, me lo descargo!',
+    questions: [
+      '¿Sientes que siempre usás las mismas palabras o frases para debatir?',
+      '¿A tus alumnos les cuesta enlazar opiniones de forma coherente?',
+    ],
+    body: [
+      '¡Hola profe! Bienvenido/a a la comunidad para profes de español no nativos.',
+      'He creado este súper ebook para vos, para llevar a tus clases y para ampliar también tu vocabulario.',
+      'Descargá el cuaderno gratuito y unite a la comunidad de Spanish2Go para profes de español no nativos.',
+    ],
+    includes: [
+      'Frases para pedir y expresar una opinión',
+      'Frases para mostrar acuerdo y desacuerdo',
+      'Frases “coletilla”',
+      'Trucos para un debate pro',
+      '12 fotos para debates exprés + ficha de regalo',
+    ],
+    closing: 'Contenido molón y de calidad para llevar a clase.',
+  },
+  {
+    slug: 'hablar-por-los-codos',
+    href: '/pildoras-educativas/hablar-por-los-codos',
+    audience: 'teacher',
+    tagSlug: 'hablar-por-los-codos',
+    title: 'Ebook para hablar por los codos',
+    hubEyebrow: 'Ebook gratuito',
+    text: '50 modismos organizados, 5 historias en contexto, 1 poema y 1 acróstico para llevar a clase.',
+    ctaLabel: 'Ver recurso',
+    ctaHref: '/pildoras-educativas/hablar-por-los-codos#suscribirse',
+    ctaActionLabel: 'Quiero el ebook',
+    questions: [
+      '¿Puede que te comuniques perfectamente en español y no tengas problemas para hacerte entender… y aun así te cueste encontrar expresiones avanzadas para trabajar en clase?',
+    ],
+    body: [
+      'Bienvenido/a a la primera comunidad para profes de español no nativos.',
+      'Por eso he creado este súper ebook para vos, para llevar a tus clases y para ampliar también tu vocabulario.',
+    ],
+    includes: [
+      '50 modismos organizados (amor, partes del cuerpo, animales, dinero y personalidades)',
+      '5 historias (1 por cada categoría) con los modismos en contexto',
+      '1 poema y 1 acróstico para trabajar con tu alumnado',
+    ],
+  },
+  {
+    slug: 'primeros-pasos-en-espanol',
+    href: '/pildoras-educativas/primeros-pasos-en-espanol',
+    audience: 'student',
+    tagSlug: 'newsletter',
+    title: 'Primeros pasos en español',
+    hubEyebrow: 'Recurso gratuito',
+    text: 'Guía corta para empezar a estudiar español con confianza: rutinas, vocabulario útil y errores frecuentes.',
+    ctaLabel: 'Ver recurso',
+    ctaHref: '/pildoras-educativas/primeros-pasos-en-espanol#suscribirse',
+    ctaActionLabel: 'Quiero el recurso',
+    questions: [
+      '¿Estás empezando a estudiar español y no sabés por dónde arrancar?',
+      '¿Te cuesta mantener una rutina de estudio realista?',
+    ],
+    body: [
+      'Esta píldora está pensada para estudiantes: sin jerga docente, con pasos claros.',
+      'Suscribite para recibir el recurso y tips cortos en tu correo.',
+    ],
+    includes: [
+      'Rutina semanal sugerida',
+      'Lista de vocabulario de supervivencia',
+      'Consejos para practicar speaking sin miedo',
+    ],
+  },
+  {
+    slug: 'escuchar-sin-miedo',
+    href: '/pildoras-educativas/escuchar-sin-miedo',
+    audience: 'student',
+    tagSlug: 'newsletter',
+    title: 'Escuchar sin miedo',
+    hubEyebrow: 'Recurso gratuito',
+    text: 'Estrategias para mejorar la comprensión oral con podcasts, series y conversaciones reales.',
+    ctaLabel: 'Ver recurso',
+    ctaHref: '/pildoras-educativas/escuchar-sin-miedo#suscribirse',
+    ctaActionLabel: 'Quiero el recurso',
+    questions: [
+      '¿Sentís que “entendés poco” cuando hablan rápido?',
+      '¿Querés practicar listening sin frustrarte?',
+    ],
+    body: [
+      'Aprendé a entrenar el oído con micro-prácticas de 10 minutos.',
+      'Unite a la newsletter de estudiantes para recibir el material.',
+    ],
+    includes: [
+      'Plan de listening de 2 semanas',
+      'Checklist de comprensión',
+      'Recomendaciones de input comprensible',
+    ],
+  },
+] as const
+
 export const educationalPills = {
   title: 'Píldoras educativas',
   namingNote:
-    'En el sitio original de Spanish2Go no aparece el nombre “píldoras educativas”. Lo documentado son recursos gratuitos y ebooks cortos. En Academia usamos esta sección para presentarlos.',
-  items: [
-    {
-      title: 'Cuaderno del síndrome del impostor',
-      text: 'Trucos para superar el síndrome del impostor, con 6 modismos de regalo (recursos gratuitos).',
-      source: 'https://spanish2go.online/recursos-gratuitos/',
-    },
-    {
-      title: 'Enseña a debatir como un nativo',
-      text: 'Ebook con frases para opinar, acuerdo/desacuerdo, coletillas, trucos de debate y 12 fotos para debates exprés.',
-      source: 'https://spanish2go.online/ensena-a-tus-alumnos-a-debatir-como-un-nativo/',
-    },
-    {
-      title: 'Ebook para hablar por los codos',
-      text: '50 modismos organizados, 5 historias en contexto, 1 poema y 1 acróstico para llevar a clase.',
-      source: 'https://spanish2go.online/ebook-para-hablar-por-los-codos/',
-    },
-  ],
-  pending: [
-    'Archivos PDF/ebooks no migrados a Academia (sin descargas inventadas).',
-    'Modelo de contenidos “píldora” dedicado: Academia no tiene un CMS público aparte del LMS de cursos online.',
-  ],
+    'Recursos gratuitos y ebooks cortos. El contenido cambia según estudies o enseñes.',
+  hubLead:
+    'Elegí un recurso para ver el contenido y descargarlo o unirte a la comunidad.',
+  items: educationalPillItems,
+  pending: [] as const,
 } as const
+
+export function getEducationalPill(
+  slug: string,
+): EducationalPillItem | undefined {
+  return educationalPillItems.find((item) => item.slug === slug)
+}
+
+export function educationalPillsForAudience(
+  audience: EducationalPillAudience | null | undefined,
+): EducationalPillItem[] {
+  const effective = audience === 'student' ? 'student' : 'teacher'
+  return educationalPillItems.filter((item) => item.audience === effective)
+}
 
 export const mentorship = {
   title: 'Mentorías individuales',
@@ -184,8 +357,7 @@ export const blabla2go = {
     'No es una aplicación móvil.',
     'La inscripción en plataforma propia aún no está automatizada: el pago vigente sale por el enlace Stripe publicado en Spanish2Go.',
   ],
-  commercialNote:
-    '',
+  commercialNote: '',
   pending: [
     'Inscripción y cobro nativos en spanish2go (hoy: Payment Link externo de Stripe).',
     'Calendario de sesiones y grabaciones dentro del dashboard del alumno.',

@@ -70,6 +70,15 @@ enum StudentAccessScope {
   @@map("student_access_scope")
 }
 
+/// Public /registro intake before staff creates User+Student.
+enum StudentApplicationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+
+  @@map("student_application_status")
+}
+
 enum MembershipBillingPeriod {
   MONTH
   QUARTER
@@ -187,6 +196,9 @@ model User {
   onlineLessonAssetsCreated   OnlineLessonAsset[]
   paymentSubmissionsReviewed  PaymentSubmission[] @relation("PaymentSubmissionReviewedBy")
   paymentSubmissionEvents     PaymentSubmissionEvent[] @relation("PaymentSubmissionEventActor")
+  marketingCampaignsCreated   MarketingCampaign[] @relation("MarketingCampaignCreatedBy")
+  blogPostsUpdated            BlogPost[] @relation("BlogPostUpdatedBy")
+  studentApplicationsReviewed StudentApplication[] @relation("ApplicationReviewedBy")
 
   @@index([role])
   @@map("users")
@@ -317,10 +329,47 @@ model Student {
   onlineLessonProgress OnlineLessonProgress[]
   onlineQuizAttempts   OnlineQuizAttempt[]
   onlineSubmissions    OnlineLessonSubmission[]
+  privateClassBookings PrivateClassBooking[]
+  applicationsApproved StudentApplication[] @relation("ApplicationApprovedStudent")
 
   @@index([isActive])
   @@index([lastName, firstName])
   @@map("students")
+}
+
+/// Public registration request. User/Student only exist after staff APPROVED.
+model StudentApplication {
+  id String @id @default(uuid()) @db.Uuid
+
+  email     String @db.VarChar(254)
+  firstName String @map("first_name") @db.VarChar(80)
+  lastName  String @map("last_name") @db.VarChar(80)
+
+  /// Optional CEFR self-report from /registro.
+  selfReportedLevel String? @map("self_reported_level") @db.VarChar(8)
+  goals             String? @db.VarChar(2000)
+
+  status StudentApplicationStatus @default(PENDING)
+
+  /// Placement decided by staff on approve.
+  assignedLevel     String? @map("assigned_level") @db.VarChar(8)
+  assignedTeacherId String? @map("assigned_teacher_id") @db.Uuid
+  assignedTeacher   Teacher? @relation(fields: [assignedTeacherId], references: [id], onDelete: SetNull)
+
+  studentId String?  @map("student_id") @db.Uuid
+  student   Student? @relation("ApplicationApprovedStudent", fields: [studentId], references: [id], onDelete: SetNull)
+
+  reviewNotes      String?   @map("review_notes") @db.VarChar(2000)
+  reviewedByUserId String?   @map("reviewed_by_user_id") @db.Uuid
+  reviewedBy       User?     @relation("ApplicationReviewedBy", fields: [reviewedByUserId], references: [id], onDelete: SetNull)
+  reviewedAt       DateTime? @map("reviewed_at") @db.Timestamptz(3)
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([status, createdAt(sort: Desc)])
+  @@index([email])
+  @@map("student_applications")
 }
 
 /// HR profile for ADMINISTRATIVE users (#55). Salary is reference-only (no Finance settlement yet).
@@ -364,6 +413,9 @@ model Teacher {
   /// Allowed values: 20|30|40|50|60|70|80|90 (frozen set). Validated in app layer.
   academyPercentageOverride Int? @map("academy_percentage_override")
 
+  /// Private object-storage key for circular avatar (AMP-06). Null = initials only.
+  avatarStorageKey String? @map("avatar_storage_key") @db.VarChar(512)
+
   isActive Boolean @default(true) @map("is_active")
 
   createdAt DateTime @default(now()) @map("created_at")
@@ -378,11 +430,99 @@ model Teacher {
   revenueAllocations RevenueAllocation[]
   settlements        TeacherSettlement[]
   onlineCoursesAuthored OnlineCourse[]
+  privateOffers         TeacherPrivateOffer[]
+  availabilityWindows   TeacherAvailabilityWindow[]
+  privateClassBookings  PrivateClassBooking[]
+  applicationAssignments StudentApplication[]
 
   @@index([isActive])
   @@index([availability])
   @@index([lastName, firstName])
   @@map("teachers")
+}
+
+/// Published 1:1 offer for student self-serve booking (AMP-06). Price from Course.
+model TeacherPrivateOffer {
+  id String @id @default(uuid()) @db.Uuid
+
+  teacherId String  @map("teacher_id") @db.Uuid
+  teacher   Teacher @relation(fields: [teacherId], references: [id], onDelete: Restrict)
+
+  courseId String @map("course_id") @db.Uuid
+  course   Course @relation(fields: [courseId], references: [id], onDelete: Restrict)
+
+  title       String  @db.VarChar(160)
+  description String? @db.VarChar(500)
+  isActive    Boolean @default(true) @map("is_active")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  bookings PrivateClassBooking[]
+
+  @@unique([teacherId, courseId])
+  @@index([teacherId])
+  @@index([courseId])
+  @@index([isActive])
+  @@map("teacher_private_offers")
+}
+
+/// Weekly availability window for private-class slots (AMP-06).
+model TeacherAvailabilityWindow {
+  id String @id @default(uuid()) @db.Uuid
+
+  teacherId String  @map("teacher_id") @db.Uuid
+  teacher   Teacher @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+
+  /// 0=Sunday … 6=Saturday (JS getUTCDay).
+  dayOfWeek   Int    @map("day_of_week")
+  startMinute Int    @map("start_minute")
+  endMinute   Int    @map("end_minute")
+  timezone    String @default("UTC") @db.VarChar(64)
+  isActive    Boolean @default(true) @map("is_active")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([teacherId])
+  @@index([teacherId, isActive])
+  @@map("teacher_availability_windows")
+}
+
+/// Student self-serve private class booking (AMP-06).
+model PrivateClassBooking {
+  id String @id @default(uuid()) @db.Uuid
+
+  studentId String  @map("student_id") @db.Uuid
+  student   Student @relation(fields: [studentId], references: [id], onDelete: Restrict)
+
+  offerId String              @map("offer_id") @db.Uuid
+  offer   TeacherPrivateOffer @relation(fields: [offerId], references: [id], onDelete: Restrict)
+
+  teacherId String  @map("teacher_id") @db.Uuid
+  teacher   Teacher @relation(fields: [teacherId], references: [id], onDelete: Restrict)
+
+  startsAt DateTime @map("starts_at") @db.Timestamptz(3)
+  endsAt   DateTime @map("ends_at") @db.Timestamptz(3)
+
+  /// PENDING_PAYMENT | CONFIRMED | CANCELLED
+  status String @default("PENDING_PAYMENT") @db.VarChar(32)
+
+  groupId        String?       @map("group_id") @db.Uuid
+  group          Group?        @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  classSessionId String?       @map("class_session_id") @db.Uuid
+  classSession   ClassSession? @relation(fields: [classSessionId], references: [id], onDelete: SetNull)
+  chargeId       String?       @map("charge_id") @db.Uuid
+  charge         Charge?       @relation(fields: [chargeId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([studentId])
+  @@index([offerId])
+  @@index([teacherId])
+  @@index([status])
+  @@map("private_class_bookings")
 }
 
 /// Teacher ↔ CEFR level (1 teacher → N levels). Validated as A1–C2 in app (AMP-02).
@@ -445,6 +585,7 @@ model Course {
   materials          Material[]
   charges            Charge[]
   revenueAllocations RevenueAllocation[]
+  privateOffers      TeacherPrivateOffer[]
 
   @@index([isActive])
   @@index([name])
@@ -479,6 +620,7 @@ model Group {
   revenueAllocations RevenueAllocation[]
   /// AMP-01: extra teachers with operational access (not finance principal).
   auxiliaryTeachers GroupAuxiliaryTeacher[]
+  privateClassBookings PrivateClassBooking[]
 
   @@index([courseId])
   @@index([teacherId])
@@ -536,6 +678,7 @@ model ClassSession {
   notes       ClassNote[]
   materials   Material[]
   charges     Charge[]
+  privateClassBookings PrivateClassBooking[]
 
   @@unique([groupId, startAt])
   @@index([groupId, startAt])
@@ -715,6 +858,10 @@ model AcademyFinanceSettings {
   /// Allowed writable: 40 | 50 | 60 | 70 | 80 | 90. Enforced in domain + DB check.
   academyPercentage Int @map("academy_percentage")
 
+  /// Hours before class startAt: cancel with ≥ this notice → no charge (cancel OPEN).
+  /// Default 48 (= 2 days). Editable by SUPER_ADMIN/DIRECTOR (FINANCE_AUDIT §7).
+  classCancellationNoticeHours Int @default(48) @map("class_cancellation_notice_hours")
+
   updatedAt       DateTime @updatedAt @map("updated_at")
   updatedByUserId String?  @map("updated_by_user_id") @db.Uuid
   updatedBy       User?    @relation(fields: [updatedByUserId], references: [id], onDelete: Restrict)
@@ -874,6 +1021,7 @@ model Charge {
   payments           Payment[]
   revenueAllocations RevenueAllocation[]
   paymentSubmissions PaymentSubmission[]
+  privateClassBookings PrivateClassBooking[]
 
   /// Partial unique indexes (NULLs excluded) live in migration
   /// `20260925230000_charge_commercial_unique` — one Charge per ClassSession
@@ -1499,4 +1647,143 @@ model Blabla2GoOffer {
   updatedAt DateTime @updatedAt @map("updated_at")
 
   @@map("blabla2go_offers")
+}
+
+/// Shared taxonomy for campaigns, contacts and the public blog (DECISIONS #72).
+enum MarketingContactStatus {
+  SUBSCRIBED
+  UNSUBSCRIBED
+
+  @@map("marketing_contact_status")
+}
+
+enum MarketingCampaignStatus {
+  DRAFT
+  SENT
+  FAILED
+
+  @@map("marketing_campaign_status")
+}
+
+enum BlogPostStatus {
+  DRAFT
+  PUBLISHED
+
+  @@map("blog_post_status")
+}
+
+model MarketingTag {
+  id   String @id @default(uuid()) @db.Uuid
+  slug String @unique @db.VarChar(80)
+  name String @db.VarChar(120)
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  contacts  MarketingContactTag[]
+  campaigns MarketingCampaign[]
+  posts     BlogPostTag[]
+
+  @@map("marketing_tags")
+}
+
+model MarketingContact {
+  id String @id @default(uuid()) @db.Uuid
+
+  /// Always stored normalised (trimmed, lowercased).
+  email     String                 @unique @db.VarChar(254)
+  firstName String?                @map("first_name") @db.VarChar(80)
+  status    MarketingContactStatus @default(SUBSCRIBED)
+  consentAt DateTime               @map("consent_at") @db.Timestamptz(3)
+  /// Origin label: public_subscribe | admin | pill:{slug} | etc.
+  source    String                 @db.VarChar(120)
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  tags MarketingContactTag[]
+
+  @@index([status])
+  @@map("marketing_contacts")
+}
+
+model MarketingContactTag {
+  contactId String @map("contact_id") @db.Uuid
+  tagId     String @map("tag_id") @db.Uuid
+
+  contact MarketingContact @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  tag     MarketingTag     @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@id([contactId, tagId])
+  @@map("marketing_contact_tags")
+}
+
+/// Newsletter / campaign drafts. Delivery uses Resend but does NOT go through
+/// the transactional Notification publisher (DECISIONS #72).
+model MarketingCampaign {
+  id String @id @default(uuid()) @db.Uuid
+
+  title    String                  @db.VarChar(200)
+  subject  String                  @db.VarChar(200)
+  bodyText String                  @map("body_text") @db.Text
+  status   MarketingCampaignStatus @default(DRAFT)
+
+  tagId String?       @map("tag_id") @db.Uuid
+  tag   MarketingTag? @relation(fields: [tagId], references: [id], onDelete: SetNull)
+
+  sentAt      DateTime? @map("sent_at") @db.Timestamptz(3)
+  sentCount   Int       @default(0) @map("sent_count")
+  failedCount Int       @default(0) @map("failed_count")
+  lastError   String?   @map("last_error") @db.VarChar(500)
+
+  createdByUserId String @map("created_by_user_id") @db.Uuid
+  createdBy       User   @relation("MarketingCampaignCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([status, createdAt(sort: Desc)])
+  @@map("marketing_campaigns")
+}
+
+model BlogPost {
+  id String @id @default(uuid()) @db.Uuid
+
+  slug         String         @unique @db.VarChar(160)
+  title        String         @db.VarChar(200)
+  excerpt      String         @db.VarChar(500)
+  bodyMarkdown String         @map("body_markdown") @db.Text
+  status       BlogPostStatus @default(DRAFT)
+  publishedAt  DateTime?      @map("published_at") @db.Timestamptz(3)
+
+  /// Optional cover image in object storage (public card).
+  coverStorageKey String? @map("cover_storage_key") @db.VarChar(512)
+  /// Optional display author name (initials avatar on public cards).
+  authorName      String? @map("author_name") @db.VarChar(120)
+
+  updatedByUserId String? @map("updated_by_user_id") @db.Uuid
+  updatedBy       User?   @relation("BlogPostUpdatedBy", fields: [updatedByUserId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  tags BlogPostTag[]
+
+  @@index([status, publishedAt(sort: Desc)])
+  @@map("blog_posts")
+}
+
+model BlogPostTag {
+  postId String @map("post_id") @db.Uuid
+  tagId  String @map("tag_id") @db.Uuid
+
+  post BlogPost     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  tag  MarketingTag @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@id([postId, tagId])
+  @@map("blog_post_tags")
 }

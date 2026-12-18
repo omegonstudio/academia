@@ -13,6 +13,7 @@ import type {
 export interface AcademyFinanceSettingsRecord {
   id: string;
   academyPercentage: AcademyPercentage;
+  classCancellationNoticeHours: number;
   updatedAt: Date;
   updatedByUserId: string | null;
 }

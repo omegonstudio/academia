@@ -127,6 +127,32 @@ describe('auto-charge', () => {
       });
       expect(charge).toBeNull();
     });
+
+    it('skips new auto-charge while student already has 1 OPEN class debt', async () => {
+      const first = await ensureAutoChargeForClassSession(store, {
+        classSessionId,
+        createdByUserId: actorUserId,
+      });
+      expect(first).not.toBeNull();
+
+      const secondSession = randomUUID();
+      store.seedClassSession({
+        classSessionId: secondSession,
+        studentId,
+        groupId: randomUUID(),
+        courseId,
+        serviceType: 'ONE_TO_ONE_60',
+        teacherId: teacherA,
+        courseAmountMinor: 10000n,
+        courseCurrency: 'ARS',
+        studentEnrolled: true,
+      });
+      const second = await ensureAutoChargeForClassSession(store, {
+        classSessionId: secondSession,
+        createdByUserId: actorUserId,
+      });
+      expect(second).toBeNull();
+    });
   });
 
   describe('GROUP_120 Enrollment month', () => {

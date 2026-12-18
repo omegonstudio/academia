@@ -7,6 +7,7 @@ import {
 import { FinanceValidationError } from './finance-errors.js';
 import type { FinanceStore } from './finance-store.js';
 import type { ChargeRecord } from './finance-types.js';
+import { studentCanAcceptNewClassDebt } from './student-class-debt.js';
 
 function isOneToOne(serviceType: CourseServiceType): boolean {
   return serviceType === 'ONE_TO_ONE_60' || serviceType === 'ONE_TO_ONE_90';
@@ -35,6 +36,11 @@ export async function ensureAutoChargeForClassSession(
 
   const studentId = [...enrollments]
     .sort((a, b) => a.studentId.localeCompare(b.studentId))[0]!.studentId;
+
+  // Pay-per-class: max 1 OPEN class-session debt (FINANCE_AUDIT §7).
+  if (!(await studentCanAcceptNewClassDebt(store, studentId))) {
+    return null;
+  }
 
   try {
     return await createChargeForClassSession(store, {

@@ -1,22 +1,14 @@
 import Link from 'next/link'
 import { ArrowRight } from 'lucide-react'
 import type { Metadata } from 'next'
-import { FeaturedCourses } from '@/components/public/featured-courses'
 import { HomeHeroPanel } from '@/components/public/home-hero-panel'
+import { HomeOfferSections } from '@/components/public/home-offer-sections'
 import { PublicExperienceProvider } from '@/components/public/public-experience-provider'
 import { PublicSiteFooter } from '@/components/public/site-footer'
 import { PublicSiteHeader } from '@/components/public/site-header'
 import { publicCta } from '@/lib/public-nav'
 import { site } from '@/lib/site'
-import {
-  blabla2go,
-  educationalPills,
-  freeAdvisory,
-  homeValueProp,
-  mentorship,
-  nonNativeTeachers,
-  onlineCoursesOffer,
-} from '@/lib/spanish2go-public-content'
+import { freeAdvisory, homeValueProp } from '@/lib/spanish2go-public-content'
 
 export const metadata: Metadata = {
   title: site.name,
@@ -30,44 +22,6 @@ export const metadata: Metadata = {
     type: 'website',
   },
 }
-
-const offerSections = [
-  {
-    id: 'profesores-no-nativos',
-    href: '/profesores-no-nativos',
-    eyebrow: 'Formación docente',
-    title: nonNativeTeachers.title,
-    text: nonNativeTeachers.lead,
-  },
-  {
-    id: 'cursos-online',
-    href: '/cursos',
-    eyebrow: 'A tu ritmo',
-    title: onlineCoursesOffer.title,
-    text: onlineCoursesOffer.lead,
-  },
-  {
-    id: 'pildoras',
-    href: '/pildoras-educativas',
-    eyebrow: 'Recursos cortos',
-    title: educationalPills.title,
-    text: educationalPills.namingNote,
-  },
-  {
-    id: 'mentorias',
-    href: '/mentorias',
-    eyebrow: '1:1',
-    title: mentorship.title,
-    text: mentorship.lead,
-  },
-  {
-    id: 'blabla2go',
-    href: '/blabla2go',
-    eyebrow: 'Club de debate',
-    title: blabla2go.title,
-    text: blabla2go.lead,
-  },
-] as const
 
 export default function Page() {
   return (
@@ -122,42 +76,7 @@ export default function Page() {
           </section>
         </div>
 
-        {offerSections.map((section, index) => (
-          <section
-            key={section.id}
-            id={section.id}
-            className={
-              index % 2 === 0
-                ? 'border-y border-border bg-surface py-16 lg:py-20'
-                : 'py-16 lg:py-20'
-            }
-            aria-labelledby={`${section.id}-heading`}
-          >
-            <div className="mx-auto max-w-6xl px-5 lg:px-8">
-              <p className="text-sm font-semibold text-primary">
-                {section.eyebrow}
-              </p>
-              <h2
-                id={`${section.id}-heading`}
-                className="mt-3 max-w-2xl text-3xl font-semibold tracking-tight md:text-4xl"
-              >
-                {section.title}
-              </h2>
-              <p className="mt-4 max-w-2xl leading-7 text-muted-foreground">
-                {section.text}
-              </p>
-              <Link
-                href={section.href}
-                className="mt-7 inline-flex items-center gap-2 text-sm font-medium text-primary"
-              >
-                Conocer más
-                <ArrowRight className="h-4 w-4" aria-hidden />
-              </Link>
-            </div>
-          </section>
-        ))}
-
-        <FeaturedCourses />
+        <HomeOfferSections />
 
         <section
           id="asesoria"

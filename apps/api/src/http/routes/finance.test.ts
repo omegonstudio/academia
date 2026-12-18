@@ -58,6 +58,7 @@ describe('Finance HTTP API (Stage 6B-2)', () => {
     expect(got.body.settings).toEqual({
       academyPercentage: 40,
       teacherPercentage: 60,
+      classCancellationNoticeHours: 48,
     });
 
     const patched = await request(fixture.app)
@@ -68,7 +69,15 @@ describe('Finance HTTP API (Stage 6B-2)', () => {
     expect(patched.body.settings).toEqual({
       academyPercentage: 60,
       teacherPercentage: 40,
+      classCancellationNoticeHours: 48,
     });
+
+    const notice = await request(fixture.app)
+      .patch('/finance/settings')
+      .set('Cookie', cookie)
+      .send({ classCancellationNoticeHours: 24 });
+    expect(notice.status).toBe(200);
+    expect(notice.body.settings.classCancellationNoticeHours).toBe(24);
 
     const retired = await request(fixture.app)
       .patch('/finance/settings')
@@ -83,6 +92,62 @@ describe('Finance HTTP API (Stage 6B-2)', () => {
       .send({ academyPercentage: 25 });
     expect(bad.status).toBe(400);
     expect(bad.body.error.code).toBe('BAD_REQUEST');
+  });
+
+  it('cancels OPEN charge via POST /finance/charges/:id/cancel', async () => {
+    const cookie = await seedDirector();
+    const student = await fixture.studentRegistry.createWithNewUser({
+      email: 'cancel-charge@academia.test',
+      passwordHash: await hashPassword('student-password-12'),
+      firstName: 'Cora',
+      lastName: 'Cancel',
+      level: 'A1',
+      isActive: true,
+    });
+    const teacher = await fixture.teacherRegistry.createWithNewUser({
+      email: 'cancel-teacher@academia.test',
+      passwordHash: await hashPassword('teacher-password-12'),
+      firstName: 'Tito',
+      lastName: 'Cancel',
+      levels: ['B2'],
+      availability: 'AVAILABLE',
+      isActive: true,
+    });
+    const classSessionId = randomUUID();
+    fixture.finance.seedClassSession({
+      classSessionId,
+      groupId: randomUUID(),
+      courseId: randomUUID(),
+      serviceType: 'ONE_TO_ONE_60',
+      teacherId: teacher.id,
+      courseAmountMinor: 8000n,
+      courseCurrency: 'ARS',
+      studentEnrolled: true,
+      studentId: student.id,
+    });
+
+    const chargeRes = await request(fixture.app)
+      .post('/finance/charges')
+      .set('Cookie', cookie)
+      .send({
+        kind: 'CLASS_SESSION',
+        classSessionId,
+        studentId: student.id,
+      });
+    expect(chargeRes.status).toBe(201);
+    expect(chargeRes.body.charge.studentName).toBe('Cora Cancel');
+    const chargeId = chargeRes.body.charge.id as string;
+
+    const cancelled = await request(fixture.app)
+      .post(`/finance/charges/${chargeId}/cancel`)
+      .set('Cookie', cookie);
+    expect(cancelled.status).toBe(200);
+    expect(cancelled.body.charge.status).toBe('CANCELLED');
+
+    const again = await request(fixture.app)
+      .post(`/finance/charges/${chargeId}/cancel`)
+      .set('Cookie', cookie);
+    expect(again.status).toBe(400);
   });
 
   it('forbids ADMINISTRATIVE from patching settings even with finance.update', async () => {

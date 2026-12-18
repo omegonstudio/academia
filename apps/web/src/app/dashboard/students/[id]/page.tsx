@@ -24,6 +24,7 @@ import {
   getStudentTeacherBrowser,
   getTeacherBrowser,
   personFullName,
+  resendAccountInvitationBrowser,
   updateStudentBrowser,
 } from '@/lib/api-browser'
 
@@ -40,6 +41,7 @@ export default function StudentDetailPage({
   const [editing, setEditing] = useState(false)
   const [confirmDeactivate, setConfirmDeactivate] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [inviteMsg, setInviteMsg] = useState('')
   const [editForm, setEditForm] = useState({
     firstName: '',
     lastName: '',
@@ -106,6 +108,20 @@ export default function StudentDetailPage({
     setEditing(false)
   }
 
+  async function resendInvite() {
+    if (!student || saving) return
+    setSaving(true)
+    setError('')
+    setInviteMsg('')
+    const result = await resendAccountInvitationBrowser(student.userId)
+    setSaving(false)
+    if (!result.ok) {
+      setError(result.message)
+      return
+    }
+    setInviteMsg('Invitación reenviada. El alumno debe revisar su correo.')
+  }
+
   async function confirmSoftDelete() {
     if (!student || saving) return
     setSaving(true)
@@ -141,7 +157,14 @@ export default function StudentDetailPage({
             title={personFullName(student)}
             description={student.email}
             action={
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  variant="outline"
+                  onClick={() => void resendInvite()}
+                  disabled={saving}
+                >
+                  Reenviar invitación
+                </Button>
                 <Button
                   variant="outline"
                   onClick={() => setEditing(!editing)}
@@ -165,6 +188,11 @@ export default function StudentDetailPage({
           {error ? (
             <div className="mb-5">
               <Alert>{error}</Alert>
+            </div>
+          ) : null}
+          {inviteMsg ? (
+            <div className="mb-5">
+              <Alert tone="success">{inviteMsg}</Alert>
             </div>
           ) : null}
           <div className="grid gap-5 lg:grid-cols-2">
