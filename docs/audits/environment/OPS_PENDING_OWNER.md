@@ -61,8 +61,9 @@ Seguir orden exacto: `GO_LIVE_TUESDAY_RUNBOOK.md` (T0→T7).
 
 - Merge go-live → `qa` (#31) y `main` (#32)
 - Neon QA + PROD `db:deploy` (incl. `student_applications`, cancellation notice)
-- Smokes QA #74/#75 + auth multi-rol
+- Smokes QA #74/#75 + auth multi-rol + IDOR student (own 200 / other 403)
 - Smokes PROD vercel.app: health, login SA/Director, registro apply/approve, finance settings
+- MEMBERSHIP_LAPSE cron en PROD vercel.app + dry-run GitHub Actions `lapsed:0`
 - PSP TEST keys en Vercel QA; **no** dejar `sk_test_` en PROD (rompe boot)
 - Decisiones: #75 sin dueAt; GROUP OPEN no gatea meetingUrl; Meet URL manual OK
 - DNS **intacto** hasta martes

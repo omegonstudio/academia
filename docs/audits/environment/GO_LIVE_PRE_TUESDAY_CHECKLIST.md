@@ -44,7 +44,7 @@ Marcar solo con evidencia. IDs → `GO_LIVE_EXECUTION_PLAN.md`.
 - [x] GL-2-05 Reject estable / no doble approve — REJECTED; re-approve → 400
 - [x] GL-2-06 Login multi-rol — SA / Director / Teacher / Student 200
 - [ ] GL-2-07 Reset password (API ± mail) — mail bloqueado por Resend
-- [ ] GL-2-08 Ownership student IDOR smoke — no ejecutado (tiempo)
+- [x] GL-2-08 Ownership student IDOR smoke — QA: own GET 200; other student GET/PATCH + charges `studentId` → 403; teacher sin permiso → 403
 - [x] GL-2-09 Reenviar invitación staff — 200 `{ok:true}`
 
 ---
