@@ -138,14 +138,9 @@ export default function MarketingBlogAdminPage() {
       tagIds: form.tagIds,
     }
 
-    let postId = editingId
-    let result
-
-    if (editingId) {
-      result = await updateMarketingBlogPostBrowser(editingId, payload)
-    } else {
-      result = await createMarketingBlogPostBrowser(payload)
-    }
+    const result = editingId
+      ? await updateMarketingBlogPostBrowser(editingId, payload)
+      : await createMarketingBlogPostBrowser(payload)
 
     if (!result.ok) {
       setPending(false)
@@ -153,13 +148,10 @@ export default function MarketingBlogAdminPage() {
       return
     }
 
-    postId = result.data.id
-    let coverResult: Awaited<
-      ReturnType<typeof uploadMarketingBlogCoverBrowser>
-    > | null = null
+    const postId = result.data.id
 
-    if (pendingCoverFile && postId) {
-      coverResult = await uploadMarketingBlogCoverBrowser(
+    if (pendingCoverFile) {
+      const coverResult = await uploadMarketingBlogCoverBrowser(
         postId,
         pendingCoverFile,
       )
