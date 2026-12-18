@@ -1,13 +1,15 @@
 # ENVIRONMENT_AUDIT — Academia (DEV + QA + PROD)
 
+> **Update 2026-12-18 noche:** el cuerpo de este audit es el snapshot de solo-lectura de la mañana.  
+> Estado vigente: go-live en `main` (#32), Neon QA+PROD migrados, smokes vercel.app OK, DNS canónico **sigue** WP (freeze martes).  
+> Veredicto actual → [`PROD_READINESS.md`](./PROD_READINESS.md) · Acciones Ops → [`OPS_PENDING_OWNER.md`](./OPS_PENDING_OWNER.md).
+
 | Campo | Valor |
 | --- | --- |
-| Fecha | 2026-12-18 |
-| Modo | **Solo lectura** — sin cambios de código, env, DB, migraciones ni deploys |
+| Fecha | 2026-12-18 (snapshot mañana; ver banner update) |
+| Modo | Snapshot histórico **solo lectura** de la mañana |
 | Repo | `omegonstudio/academia` |
-| Rama de evidencia de producto go-live | `feature/go-live-mvp-week` / PR [#31](https://github.com/omegonstudio/academia/pull/31) → `qa` (**OPEN**, no mergeado) |
-| `origin/qa` tip (fetch) | `06881e0` Merge PR #26 |
-| `origin/main` tip (fetch) | `08d7349` Merge PR #29 |
+| Rama de evidencia de producto go-live (mañana) | PR [#31](https://github.com/omegonstudio/academia/pull/31) → luego mergeado; promote [#32](https://github.com/omegonstudio/academia/pull/32) → `main` |
 | Docs base | `docs/DEPLOY-CHECKLIST.md`, `docs/GO_LIVE_MVP_WEEK.md`, `docs/INFRASTRUCTURE.md`, `docs/BACKUP-RESTORE.md`, `docs/audits/PRODUCTION_READINESS_AUDIT.md` (parcialmente **obsoleto**), `docs/audits/FINANCE_AUDIT.md` |
 
 ### Tipos de evidencia

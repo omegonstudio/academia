@@ -468,13 +468,15 @@ Payment MANUAL still explicit).
 
 ### Still open (post go-live / ops host)
 
+- [ ] **Ops P0:** Resend QA+PROD + smoke inbox (`OPS_PENDING_OWNER.md`)
+- [ ] **Martes:** DNS/TLS `spanish2go.online` + webhooks LIVE + `APP_PUBLIC_URL` canónico
 - [ ] Public SEO pages finalized (real content + structured data where justified)
 - [ ] Full accessibility audit (WCAG 2.2 AA / screen readers)
 - [ ] Full security / authorization-matrix review across all modules
 - [ ] Observability beyond Sentry (metrics, tracing, alerting)
 - [ ] Shared login-throttle store (multi-replica API)
-- [ ] Production host: scheduled backups, restore drill, TLS reverse proxy
-- [ ] First real SSH production deploy rehearsal (known Stage 0 limit)
+- [ ] Production host: scheduled backups, restore drill
+- [ ] First real SSH production deploy rehearsal (legacy DO; Prod actual = Vercel)
 
 TODO:
 - Core Web Vitals budgets.

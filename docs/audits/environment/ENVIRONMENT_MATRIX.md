@@ -1,6 +1,6 @@
 # ENVIRONMENT_MATRIX — DEV / QA / PROD
 
-**Fecha:** 2026-12-18 · Solo lectura  
+**Fecha:** 2026-12-18 (update noche) · Seguimiento  
 **Leyenda de estados**
 
 | Código | Significado |
@@ -23,14 +23,14 @@
 
 | Funcionalidad | DEV | QA | PROD | Evidencia |
 | --- | --- | --- | --- | --- |
-| Host app | IV Compose | IV Vercel `academia` | PAR `academia-prod` ok; canónico FAIL | C/X/D |
-| Health `/api/health` | INV local | IV `omegon.com.ar` + vercel.app | IV vercel.app; FAIL `spanish2go.online` | X |
-| PostgreSQL / Neon | IV local/CI | IV DB pass | IV DB pass (vercel.app) | X/D |
-| Separación DB | IV | IV (doc) | IV (doc) | D/N |
-| DNS canónico | NA | IV | **FAIL** A→Bluehost WP | X |
+| Host app | IV Compose | IV Vercel `academia` | IV vercel.app; canónico FAIL | C/X/D |
+| Health `/api/health` | INV local | IV `omegon.com.ar` | IV vercel.app; FAIL `spanish2go.online` | X |
+| PostgreSQL / Neon | IV local/CI | IV DB pass | IV DB pass (vercel.app) | X |
+| Separación DB | IV | IV (`ep-snowy-rice`) | IV (`ep-little-math`) | X |
+| DNS canónico | NA | IV | **FAIL** A→Bluehost WP (freeze→martes) | X |
 | TLS canónico | NA | IV | FAIL (host incorrecto) | X |
-| `ACADEMIA_ENV` correcto | INV | N/E (no en health) | N/E | C/N |
-| Migraciones go-live 18-dic | INV en branch | **NI en deploy** (PR abierto) | **NI en deploy** | C/X |
+| `ACADEMIA_ENV` correcto | INV | IV (`qa` en Vercel) | IV (`production`) | X |
+| Migraciones go-live 18-dic | IV local/CI | **IV** `db:deploy` | **IV** `db:deploy` | X |
 | Backups / restore drill | PAR scripts | N/E Neon | CFG / PENDIENTE drill | C/D |
 | Observabilidad / Sentry | PAR | CFG | CFG | D |
 
@@ -40,7 +40,7 @@
 
 | Funcionalidad | DEV | QA | PROD | Evidencia |
 | --- | --- | --- | --- | --- |
-| Login / sesión cookie | IV tests | IV smoke D | IV vercel.app D; canónico FAIL | C/D/X |
+| Login / sesión cookie | IV tests | IV smoke | IV vercel.app SA/Director; canónico FAIL | X |
 | Logout / me | INV | INV | INV | C |
 | Roles + permissions backend | IV tests | INV | INV | C |
 | Password forgot/reset | IV código+tests | INV | INV | C (aud. 11-2026 obsoleta) |
@@ -55,7 +55,7 @@
 | --- | --- | --- | --- | --- |
 | Alta staff + invite | IV | INV | INV | C |
 | Reenviar invitación UI | IV | INV | INV | C |
-| `/registro` público | IV en PR #31 | **FAIL 404** | **FAIL 404** | X |
+| `/registro` público | IV | **IV** 200 + apply | **IV** vercel.app; canónico N/A | X |
 | Bandeja applications | IV en PR | NI deploy | NI deploy | C/X |
 | Approve/reject + invite | IV en PR | NI deploy | NI deploy | C |
 
@@ -113,7 +113,7 @@
 | Funcionalidad | DEV | QA | PROD | Evidencia |
 | --- | --- | --- | --- | --- |
 | In-app | IV | INV | INV | C |
-| Resend email | PAR opcional | CFG | CFG | D |
+| Resend email | PAR opcional | **CFG** (P0 Ops) | **CFG** (P0 Ops) | X |
 | email-status endpoint | IV | N/E (auth) | N/E | C |
 
 ---
@@ -141,6 +141,6 @@
 
 | Entorno | Resumen una línea |
 | --- | --- |
-| **DEV** | Stack reproducible; producto amplio testeado en CI; go-live en rama feature. |
-| **QA** | App+DB healthy en Vercel/dominio Omegon; **sin** registro público ni #75 hasta merge PR #31 + migrate. |
-| **PROD** | App+DB healthy en `academia-prod.vercel.app`; **dominio canónico apunta a WordPress**; go-live e integraciones LIVE no listos. |
+| **DEV** | Stack reproducible; go-live en `main`. |
+| **QA** | App+DB + registro/#75 smoke OK; Resend/PSP E2E opcionales pendientes Ops. |
+| **PROD** | vercel.app: go-live + migrate + login/registro OK; **canónico = WordPress hasta martes**; Resend/LIVE PSP pendientes. |

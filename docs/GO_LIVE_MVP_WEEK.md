@@ -7,7 +7,10 @@ Detalle de entorno: [`DEPLOY-CHECKLIST.md`](./DEPLOY-CHECKLIST.md).
 
 ---
 
-## D0–D1 — Resend (QA + PROD)
+## D0–D1 — Resend (QA + PROD) — **PENDIENTE OPS**
+
+Estado 2026-12-18: `email-status` → `enabled:false, configured:false` en QA.  
+Lista priorizada: [`audits/environment/OPS_PENDING_OWNER.md`](./audits/environment/OPS_PENDING_OWNER.md).
 
 En Vercel project `academia` (QA) y `academia-prod` (PROD), Production scope:
 
@@ -15,8 +18,8 @@ En Vercel project `academia` (QA) y `academia-prod` (PROD), Production scope:
 | --- | --- |
 | `NOTIFICATIONS_ENABLED` | `true` |
 | `RESEND_API_KEY` | key del workspace Resend del tier |
-| `RESEND_FROM_EMAIL` | sender verificado (QA: DEV; Prod: dominio Prod) |
-| `APP_PUBLIC_URL` | `https://spanish2go.omegon.com.ar` / `https://spanish2go.online` |
+| `RESEND_FROM_EMAIL` | sender verificado (QA: DEV; Prod: dominio Prod / vercel.app hasta martes) |
+| `APP_PUBLIC_URL` | QA: `https://spanish2go.omegon.com.ar` · PROD ahora: `https://academia-prod.vercel.app` · martes: `https://spanish2go.online` |
 
 Verificación:
 
@@ -34,8 +37,8 @@ Verificación:
 
 ### DNS / TLS
 
-- [ ] QA: `spanish2go.omegon.com.ar` → Vercel A `76.76.21.21` (+ TXT si pide ownership).
-- [ ] Prod: `spanish2go.online` → **solo** Vercel (quitar A Bluehost `162.241.230.134` si sigue).
+- [x] QA: `spanish2go.omegon.com.ar` → Vercel (health OK).
+- [ ] Prod: `spanish2go.online` → **solo** Vercel (quitar A Bluehost `162.241.230.134`) — **martes 22/12**.
 - [ ] Smoke: `https://spanish2go.online/api/health` → `configuration: pass`, `database: pass`.
 
 ### Pagos

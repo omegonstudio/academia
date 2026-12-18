@@ -1949,4 +1949,9 @@ webhooks must not target the WordPress host. Cutover steps live in
 `docs/audits/environment/GO_LIVE_TUESDAY_RUNBOOK.md`.
 
 **Consequence.** READY WITH CONDITIONS requires post-cutover health on the
-canonical host. Marketing remains out of scope for this launch gate.
+canonical host plus Resend inbox smoke and at least one supervised payment
+path. As of 2026-12-18 night: go-live is on `main`, Neon PROD migrated, and
+`academia-prod.vercel.app` smokes (health/login/registro) pass; DNS remains
+frozen. Operator action list:
+`docs/audits/environment/OPS_PENDING_OWNER.md`. Marketing remains OOS for the
+launch gate.
