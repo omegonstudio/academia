@@ -105,7 +105,8 @@ Paralelizable: A3 QA con A2; A5 no bloquea si hay URL manual.
 - [x] A2-6 migraciones PROD aplicadas  
 - [x] A2 registro + #75 validados al menos en QA  
 - [ ] A3-3 o A3-2 + plan Prod email  
-- [ ] A4-3 al menos **un** path de cobro real/supervisado (MANUAL cuenta)  
+- [x] A4-3 al menos **un** path de cobro real/supervisado (MANUAL cuenta) — clase + membresía en vercel.app 2026-12-18  
+
 - [x] Meet: URL manual aceptada **o** A5-1  
 - [x] Marketing permanece OOS  
 

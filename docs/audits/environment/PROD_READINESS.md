@@ -14,7 +14,7 @@
 
 **NO READY para tráfico canónico** `https://spanish2go.online` hasta cutover DNS del **martes 22/12/2026** (sigue WordPress Bluehost).
 
-**Conditions de negocio aún incompletas** sin Resend inbox + ensayo de pago (MANUAL o PSP) supervisado.
+**Conditions de negocio aún incompletas** sin Resend inbox. Ensayo de pago **MANUAL** (clase + membresía) ya OK en vercel.app; PSP LIVE/sandbox E2E sigue Ops.
 
 Justificación actualizada:
 
@@ -42,6 +42,8 @@ Justificación actualizada:
 | QA smokes #74/#75 | bitácora checklist (**X**) |
 | PSP TEST en Vercel QA | vars + webhook signature check (**X**) |
 | Lapse cron PROD | GitHub Action dry-run OK (**X**) |
+| MANUAL clase 1:1 + allocation 40/60 PROD | succeed + PAID (**X**) |
+| MANUAL membresía → ACTIVE/FULL PROD | checkout + succeed (**X**) |
 | Arquitectura / CI / ledger / membresía código | (**C**/tests) |
 
 ---
@@ -53,7 +55,8 @@ Justificación actualizada:
 | DNS/TLS `spanish2go.online` → Vercel | **FAIL** hasta martes |
 | Resend QA/PROD + smoke inbox | CFG operador |
 | MP/Stripe LIVE + webhooks canónicos | CFG + bloqueado por DNS |
-| Ensayo pago supervisado PROD | PENDIENTE |
+| Ensayo pago MANUAL PROD | **HECHO** (clase + membresía vercel.app) |
+| Ensayo pago PSP LIVE | PENDIENTE (post-DNS) |
 | MEMBERSHIP_LAPSE cron secrets | **HECHO** (vercel.app + dry-run `lapsed:0`; URL canónica = martes T4.6) |
 | Meet/Zoom API PROD | Opcional (URL manual OK) |
 | Backup restore drill | PENDIENTE |

@@ -1,7 +1,7 @@
 # ENVIRONMENT_AUDIT — Academia (DEV + QA + PROD)
 
 > **Update 2026-12-18 noche+:** el cuerpo abajo es snapshot histórico de la mañana (varios ítems ya cerrados).  
-> Estado vigente: go-live en `main` (#32+#38 docs), Neon QA+PROD migrados, smokes vercel.app (registro/IDOR/reset API/lapse) OK, DNS canónico **sigue** WP (freeze martes), Resend **sigue** Ops.  
+> Estado vigente: go-live en `main`, Neon QA+PROD migrados, smokes vercel.app (registro/IDOR/reset/lapse/**MANUAL clase+membresía**) OK, DNS canónico **sigue** WP (freeze martes), Resend **sigue** Ops.  
 > Veredicto actual → [`PROD_READINESS.md`](./PROD_READINESS.md) · Acciones Ops → [`OPS_PENDING_OWNER.md`](./OPS_PENDING_OWNER.md).
 
 | Campo | Valor |

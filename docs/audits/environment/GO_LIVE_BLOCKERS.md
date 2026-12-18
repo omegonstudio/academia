@@ -56,6 +56,7 @@ Sin **RESEND** el martes sigue habiendo invite/reset por API pero **sin mail**. 
 | Smokes PROD vercel.app | health/login/registro/approve/IDOR |
 | Reset password API (sin mail) | QA forgot/reset/change |
 | Lapse cron PROD | dry-run `lapsed:0` |
+| MANUAL payment PROD | clase 1:1 + membresía ACTIVE/FULL + split 40/60 |
 | PSP TEST Vercel QA | env + firma webhook (replay firmado = Ops Encrypted) |
 | Health QA + PROD vercel.app | 2026-12-18 |
 

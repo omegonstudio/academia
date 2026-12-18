@@ -80,9 +80,9 @@ Marcar solo con evidencia. IDs → `GO_LIVE_EXECUTION_PLAN.md`.
 - [x] GL-5-01 MP/Stripe TEST + webhooks → host QA — vars en Vercel `academia` Production; endpoints responden validación firma (`401 Invalid … signature` = secret cargado). **Registrar** URLs en dashboards MP/Stripe TEST si aún no:  
   `https://spanish2go.omegon.com.ar/api/finance/webhooks/mercado-pago`  
   `https://spanish2go.omegon.com.ar/api/finance/webhooks/stripe`
-- [ ] GL-5-02 Membresía sandbox → ACTIVE/FULL — no corrido E2E PSP (secrets listos)
-- [ ] GL-5-03 1:1 o privada pagada — no corrido E2E PSP
-- [x] GL-5-04 Submission MANUAL approve — path MANUAL succeed en staff OK
+- [ ] GL-5-02 Membresía sandbox PSP → ACTIVE/FULL — E2E webhook aún Ops; **equivalente MANUAL en PROD** = GL-7-10
+- [ ] GL-5-03 1:1/privada vía PSP — E2E webhook aún Ops; **equivalente MANUAL en PROD** = GL-7-09
+- [x] GL-5-04 Submission MANUAL approve — path MANUAL succeed en staff OK (+ PROD GL-7-09/10)
 - [ ] GL-5-05 Replay webhook idempotente (si tiempo) — **bloqueado Dev:** secrets PSP en Vercel QA están `Encrypted` (env pull vacío); firma inválida → 401 confirma secret en runtime. Replay firmado requiere Ops (dashboard TEST o key legible)
 - [ ] GL-5-06 Vars LIVE PROD preparadas; **webhooks canónicos NO registrados** aún — **no poner sk_test en PROD** (`ACADEMIA_ENV=production` refuse start). LIVE keys pendientes Ops; webhooks canónicos NO
 
@@ -108,6 +108,8 @@ Marcar solo con evidencia. IDs → `GO_LIVE_EXECUTION_PLAN.md`.
 - [x] GL-7-06 Health + login en `academia-prod.vercel.app` — health pass/pass; SA + Director 200 (password bootstrap smoke)
 - [x] GL-7-07 `/registro` + settings finance en vercel.app — apply 201; approve 200; `finance/settings` noticeHours=48
 - [x] GL-7-08 CORS/`APP_PUBLIC_URL` permiten operar en vercel.app hasta martes — vars set a `https://academia-prod.vercel.app` (+ CORS con canónico). **Martes:** volver canónico en T4
+- [x] GL-7-09 MANUAL class 1:1 en vercel.app — charge→payment→succeed→allocation **40/60** (15000 → 6000/9000); charge PAID
+- [x] GL-7-10 MANUAL membresía en vercel.app — checkout→MANUAL succeed→subscription **ACTIVE** + `accessScope=FULL`; charge PAID
 
 ---
 
@@ -115,7 +117,7 @@ Marcar solo con evidencia. IDs → `GO_LIVE_EXECUTION_PLAN.md`.
 
 Todo lo P0 de secciones 0–3, 4 (al menos GL-4-01/02 o riesgo aceptado), 5 (al menos un path QA), 7 (código+migrate+health vercel.app).
 
-**Estado 2026-12-18 noche+:** código en `main` + QA/PROD smokes (registro, #75 QA, reset API, IDOR, lapse cron). **Sigue pendiente Ops:** Resend (GL-4) + (opcional) webhooks TEST dashboards / replay firmado. DNS intacto.
+**Estado 2026-12-18 noche++:** código en `main` + QA/PROD smokes (registro, #75, reset API, IDOR, lapse, **MANUAL clase + membresía PROD**). **Sigue pendiente Ops:** Resend (GL-4) + (opcional) webhooks TEST / E2E PSP sandbox. DNS intacto.
 
 Al abrir el martes solo debe faltar: DNS → TLS → webhooks LIVE canónicos → Resend canónico → ensayos LIVE.
 

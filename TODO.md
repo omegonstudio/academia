@@ -1291,11 +1291,12 @@ Runbooks: `docs/GO_LIVE_MVP_WEEK.md` · **acciones tuyas:** `docs/audits/environ
 - [x] Smoke QA+PROD tras migraciones (registro/approve/finance settings; QA #75 gate/cancel).
 - [x] Smoke reset password API QA (forgot anti-enum + reset + change; delivery mail = Resend).
 - [x] Smoke IDOR student QA + PROD vercel.app.
+- [x] Smoke MANUAL PROD vercel.app: clase 1:1 (allocation 40/60) + membresía → ACTIVE/FULL.
 
 ### Acceptance
 - [ ] Alumno se da de alta por staff e invite por email (inbox real) — **bloqueado Resend**.
 - [x] Solicitud pública → staff aprueba (API/UI path) en QA+PROD vercel.app; activación mail pendiente Resend.
-- [ ] Membresía + AMP-06 1:1 + MANUAL/comprobante pagan en Prod (ensayo supervisado).
+- [x] Membresía + 1:1 MANUAL en Prod vercel.app (ensayo supervisado API); PSP LIVE = martes.
 - [x] Meet URL manual funcional en clase (política Conditions).
 - [x] Marketing **no** requerido en Prod esta semana.
 
