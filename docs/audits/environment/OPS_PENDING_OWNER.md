@@ -1,7 +1,7 @@
 # Acciones pendientes — dueño Ops / Producto (tú)
 
-**Actualizado:** 2026-12-18 (noche+)  
-**Contexto:** código go-live en `main`; Neon QA+PROD migrados; smokes QA/PROD (registro, reset API, IDOR, lapse) OK.  
+**Actualizado:** 2026-12-18 (noche++)  
+**Contexto:** código go-live en `main`; Neon QA+PROD migrados; smokes QA/PROD OK incl. **MANUAL clase + membresía** en vercel.app.  
 **Prohibido hasta martes 22/12:** cambiar DNS/TLS de `spanish2go.online`.
 
 Este archivo es el listado **accionable por operador**. El detalle de runbook martes está en `GO_LIVE_TUESDAY_RUNBOOK.md`.
@@ -65,6 +65,7 @@ Seguir orden exacto: `GO_LIVE_TUESDAY_RUNBOOK.md` (T0→T7).
 - Smokes PROD vercel.app: health, login SA/Director, registro apply/approve, finance settings, IDOR
 - MEMBERSHIP_LAPSE cron en PROD vercel.app + dry-run GitHub Actions `lapsed:0`
 - PROD forgot anti-enum 200/200 (mail no entregado sin Resend)
+- PROD MANUAL: clase 1:1 succeed + allocation 40/60; membresía checkout→ACTIVE/FULL
 - PSP TEST keys en Vercel QA; **no** dejar `sk_test_` en PROD (rompe boot)
 - Decisiones: #75 sin dueAt; GROUP OPEN no gatea meetingUrl; Meet URL manual OK
 - DNS **intacto** hasta martes
