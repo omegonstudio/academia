@@ -1280,6 +1280,8 @@ Runbooks: `docs/GO_LIVE_MVP_WEEK.md` · **acciones tuyas:** `docs/audits/environ
 - [ ] **Martes:** DNS/TLS `spanish2go.online` + MP/Stripe LIVE webhooks + ensayo checkout.
 - [x] Meet Conditions = URL manual (API Meet/Zoom Prod opcional / Próximamente).
 - [x] `MEMBERSHIP_LAPSE_*` en Vercel PROD + GitHub (URL vercel.app hasta T4 martes).
+- [x] P2 prep doc `P2_PROD_PREP.md` + `API_PUBLIC_URL` PROD=vercel.app; Meet manual confirmado.
+- [ ] P2 Ops: snapshot Neon PROD &lt;24h pre-DNS + cargar keys LIVE MP/Stripe (sin webhooks canónicos aún).
 
 ### Product (código)
 - [x] Alta staff existente + UI **Reenviar invitación** en ficha estudiante.

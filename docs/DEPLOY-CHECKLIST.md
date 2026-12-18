@@ -127,7 +127,8 @@ Fallback: `https://academia-prod.vercel.app`
 - [x] Bootstrap identities (stored only in Vercel Production env / local operator note — never commit)
 - [x] `LOAD_SEED_DATA=false`
 - [ ] `NOTIFICATIONS_ENABLED=true` + Resend **PROD** domain/sender (operator) — see [`OPS_PENDING_OWNER.md`](./audits/environment/OPS_PENDING_OWNER.md)
-- [ ] Mercado Pago + Stripe **live** + webhook secrets pointing at Prod URLs (operator; **post-DNS**)
+- [ ] Mercado Pago + Stripe **live** + webhook secrets (operator; vars → ver [`P2_PROD_PREP.md`](./audits/environment/P2_PROD_PREP.md); **webhooks canónicos post-DNS**)
+- [x] `API_PUBLIC_URL` = `https://academia-prod.vercel.app` (2026-12-18; martes → canónico)
 - [x] Meet Conditions = URL manual (API Meet/Zoom opcional)
 - [x] `MEMBERSHIP_LAPSE_CRON_SECRET` en Vercel `academia-prod` + GitHub secrets; `MEMBERSHIP_LAPSE_API_URL` → `https://academia-prod.vercel.app/api/membership/subscriptions/lapse-expired` (2026-12-18; martes actualizar URL canónica)
 
