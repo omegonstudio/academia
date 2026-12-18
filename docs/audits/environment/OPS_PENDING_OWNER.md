@@ -1,7 +1,7 @@
 # Acciones pendientes — dueño Ops / Producto (tú)
 
-**Actualizado:** 2026-12-18 (noche++)  
-**Contexto:** código go-live en `main`; Neon QA+PROD migrados; smokes QA/PROD OK incl. **MANUAL clase + membresía** en vercel.app.  
+**Actualizado:** 2026-12-18 (P2 prep)  
+**Contexto:** código go-live en `main`; Neon QA+PROD migrados; smokes OK; P2 guía + `API_PUBLIC_URL` en PROD.  
 **Prohibido hasta martes 22/12:** cambiar DNS/TLS de `spanish2go.online`.
 
 Este archivo es el listado **accionable por operador**. El detalle de runbook martes está en `GO_LIVE_TUESDAY_RUNBOOK.md`.
@@ -37,12 +37,14 @@ Seguir orden exacto: `GO_LIVE_TUESDAY_RUNBOOK.md` (T0→T7).
 
 ## P2 — Prep PROD útil (puede hacerse ya o justo post-DNS)
 
-| # | Acción | Criterio |
-| --- | --- | --- |
-| **12** | Preparar secrets LIVE MP/Stripe en `academia-prod` (**live**, no `sk_test_`) | Vars listadas; **sin** webhooks al canónico hasta #10 |
-| **13** | ~~Cablear lapse~~ → **HECHO** + dry-run OK (`lapsed:0`). **Martes T4.6:** cambiar `MEMBERSHIP_LAPSE_API_URL` al canónico | Solo actualizar URL GitHub secret post-DNS |
-| **14** | Snapshot Neon PROD fresco &lt;24h antes del cutover | Existe en panel Neon |
-| **15** | Confirmar política Meet: URL manual OK (ya decidido) **o** cablear Meet/Zoom LIVE | Conditions no exige API si mantienes manual |
+Guía detallada: [`P2_PROD_PREP.md`](./P2_PROD_PREP.md).
+
+| # | Acción | Criterio | Estado |
+| --- | --- | --- | --- |
+| **12** | Preparar secrets LIVE MP/Stripe en `academia-prod` (**live**, no `sk_test_`) | Vars en Vercel Production; **sin** webhooks canónicos hasta #10 | **Checklist lista** — PROD hoy **sin** PSP (correcto). Falta que cargues `sk_live_` / MP prod + webhook secrets + redeploy. `API_PUBLIC_URL` ya = vercel.app |
+| **13** | ~~Cablear lapse~~ → **HECHO** + dry-run OK (`lapsed:0`). **Martes T4.6:** `MEMBERSHIP_LAPSE_API_URL` → canónico | Solo actualizar URL GitHub secret post-DNS | **HECHO** (salvo T4.6) |
+| **14** | Snapshot Neon PROD fresco &lt;24h antes del cutover | Existe en panel Neon (`small-bread-02246414`) | **Pendiente Ops** (panel; sin `NEON_API_KEY` en Dev) |
+| **15** | Política Meet | URL manual OK | **HECHO** (D3) |
 
 ---
 

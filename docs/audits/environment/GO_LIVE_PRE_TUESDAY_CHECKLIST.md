@@ -84,7 +84,7 @@ Marcar solo con evidencia. IDs → `GO_LIVE_EXECUTION_PLAN.md`.
 - [ ] GL-5-03 1:1/privada vía PSP — E2E webhook aún Ops; **equivalente MANUAL en PROD** = GL-7-09
 - [x] GL-5-04 Submission MANUAL approve — path MANUAL succeed en staff OK (+ PROD GL-7-09/10)
 - [ ] GL-5-05 Replay webhook idempotente (si tiempo) — **bloqueado Dev:** secrets PSP en Vercel QA están `Encrypted` (env pull vacío); firma inválida → 401 confirma secret en runtime. Replay firmado requiere Ops (dashboard TEST o key legible)
-- [ ] GL-5-06 Vars LIVE PROD preparadas; **webhooks canónicos NO registrados** aún — **no poner sk_test en PROD** (`ACADEMIA_ENV=production` refuse start). LIVE keys pendientes Ops; webhooks canónicos NO
+- [~] GL-5-06 Vars LIVE PROD preparadas; **webhooks canónicos NO registrados** — checklist en `P2_PROD_PREP.md`; PROD sin PSP hoy (OK); `API_PUBLIC_URL`=vercel.app. **Falta:** Ops carga `sk_live_`/MP prod + secrets. **No** `sk_test_`
 
 ---
 
