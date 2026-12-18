@@ -38,6 +38,7 @@ describe('dashboardNavSections', () => {
       '/dashboard/student/attendance',
       '/dashboard/student/finance',
       '/dashboard/membership',
+      '/dashboard/student/clases-privadas',
       '/dashboard/settings',
     ]);
     expect(
@@ -66,7 +67,7 @@ describe('dashboardNavSections', () => {
   it('keeps the full student hub for FULL scope and ignores scope for staff', () => {
     expect(
       dashboardNavSections('STUDENT', 'FULL').flatMap((s) => s.links),
-    ).toHaveLength(8);
+    ).toHaveLength(9);
     expect(
       dashboardNavSections('DIRECTOR', 'MEMBERSHIP_ONLY').flatMap(
         (s) => s.links,
