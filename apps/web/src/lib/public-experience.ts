@@ -224,12 +224,134 @@ export function welcomeModalCopyForLocale(
 }
 
 /**
- * Stub for future section visibility. Always true in MEJ-03a — do not hide
- * existing public sections based on audience yet.
+ * Section availability for the anonymous public experience (MEJ-03c).
+ * `coming_soon` keeps the item visible with a «Próximamente» badge.
  */
+export type PublicSectionAvailability = 'available' | 'coming_soon'
+
+export type PublicHomeSectionId =
+  | 'formacion-docente'
+  | 'a-tu-ritmo'
+  | 'recursos-cortos'
+  | 'uno-a-uno'
+  | 'club-debate'
+  | 'cursos-destacados'
+
+export interface PublicHomeSectionCopy {
+  id: PublicHomeSectionId
+  eyebrow: string
+  title: string
+  text: string
+  href: string
+  availability: PublicSectionAvailability
+}
+
+const TEACHER_HOME_SECTIONS: readonly PublicHomeSectionCopy[] = [
+  {
+    id: 'formacion-docente',
+    eyebrow: 'Formación docente',
+    title: 'Formación para profesores no nativos',
+    text: 'Reciclá tu español y tu práctica docente con una comunidad que entiende tu contexto.',
+    href: '/profesores-no-nativos',
+    availability: 'available',
+  },
+  {
+    id: 'a-tu-ritmo',
+    eyebrow: 'A tu ritmo',
+    title: 'Cursos online evergreen',
+    text: 'Formación asíncrona para profes: contenidos que podés retomar cuando quieras.',
+    href: '/cursos',
+    availability: 'available',
+  },
+  {
+    id: 'recursos-cortos',
+    eyebrow: 'Recursos cortos',
+    title: 'Píldoras educativas para profes',
+    text: 'Ebooks y recursos gratuitos; suscribite a la newsletter con el tag del recurso.',
+    href: '/pildoras-educativas',
+    availability: 'available',
+  },
+  {
+    id: 'uno-a-uno',
+    eyebrow: '1:1',
+    title: 'Mentorías individuales',
+    text: 'Acompañamiento 1:1 para mejorar tu español y tu práctica docente.',
+    href: '/mentorias',
+    availability: 'available',
+  },
+  {
+    id: 'club-debate',
+    eyebrow: 'Club de debate',
+    title: 'Blabla2Go',
+    text: 'Club mensual para profes no nativos: conversación, material y comunidad.',
+    href: '/blabla2go',
+    availability: 'available',
+  },
+  {
+    id: 'cursos-destacados',
+    eyebrow: 'Cursos destacados',
+    title: 'Publicados en el catálogo',
+    text: 'Selección de cursos publicados para tu formación continua.',
+    href: '/cursos',
+    availability: 'available',
+  },
+] as const
+
+const STUDENT_HOME_SECTIONS: readonly PublicHomeSectionCopy[] = [
+  {
+    id: 'a-tu-ritmo',
+    eyebrow: 'A tu ritmo',
+    title: 'Grabados para estudiantes',
+    text: 'Cursos grabados para aprender español a tu ritmo, con materiales claros y práctica guiada.',
+    href: '/cursos',
+    availability: 'available',
+  },
+  {
+    id: 'recursos-cortos',
+    eyebrow: 'Recursos cortos',
+    title: 'Píldoras para estudiantes',
+    text: 'Recursos gratuitos y newsletter para aprender español con píldoras cortas.',
+    href: '/pildoras-educativas',
+    availability: 'available',
+  },
+  {
+    id: 'uno-a-uno',
+    eyebrow: '1:1',
+    title: 'Clases individuales',
+    text: 'Clases 1:1 con docentes de la academia. Reservá desde tu panel cuando tengas acceso.',
+    href: '/mentorias',
+    availability: 'available',
+  },
+  {
+    id: 'club-debate',
+    eyebrow: 'Club de debate',
+    title: 'Club de debate para estudiantes',
+    text: 'Todavía no hay una edición para estudiantes. Te avisamos cuando abra.',
+    href: '/blabla2go',
+    availability: 'coming_soon',
+  },
+  {
+    id: 'cursos-destacados',
+    eyebrow: 'Cursos destacados',
+    title: 'Catálogo para estudiantes',
+    text: 'Estamos preparando una selección de cursos destacados para estudiantes.',
+    href: '/cursos',
+    availability: 'coming_soon',
+  },
+] as const
+
+export function homeSectionsForAudience(
+  audience: PublicAudience | null | undefined,
+): readonly PublicHomeSectionCopy[] {
+  return audience === 'student' ? STUDENT_HOME_SECTIONS : TEACHER_HOME_SECTIONS
+}
+
+/** True when the content scope matches the visitor audience (or is shared). */
 export function isAudienceVisible(
-  _scope: PublicContentScope,
-  _audience: PublicAudience | null | undefined,
+  scope: PublicContentScope,
+  audience: PublicAudience | null | undefined,
 ): boolean {
-  return true
+  if (scope === 'shared') return true
+  const effective = audience ?? DEFAULT_PUBLIC_AUDIENCE
+  return scope === effective
 }

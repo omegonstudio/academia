@@ -5,6 +5,7 @@ import {
   PUBLIC_WELCOME_MODAL_COPY,
   clearPublicExperience,
   heroCopyForAudience,
+  homeSectionsForAudience,
   isAudienceVisible,
   parsePublicExperience,
   readPublicExperience,
@@ -116,9 +117,31 @@ describe('public-experience', () => {
     expect(PUBLIC_UI_LOCALES[0]).toBe('es')
   })
 
-  it('keeps audience visibility stub always true for MEJ-03a', () => {
-    expect(isAudienceVisible('student', 'teacher')).toBe(true)
-    expect(isAudienceVisible('teacher', 'student')).toBe(true)
+  it('matches audience scopes (MEJ-03c)', () => {
+    expect(isAudienceVisible('student', 'teacher')).toBe(false)
+    expect(isAudienceVisible('teacher', 'student')).toBe(false)
+    expect(isAudienceVisible('teacher', 'teacher')).toBe(true)
     expect(isAudienceVisible('shared', null)).toBe(true)
+  })
+
+  it('hides formación docente for students; other gaps stay coming_soon', () => {
+    const student = homeSectionsForAudience('student')
+    expect(student.some((s) => s.id === 'formacion-docente')).toBe(false)
+    expect(student.find((s) => s.id === 'uno-a-uno')?.title).toBe(
+      'Clases individuales',
+    )
+    expect(student.find((s) => s.id === 'recursos-cortos')?.availability).toBe(
+      'available',
+    )
+    expect(student.find((s) => s.id === 'club-debate')?.availability).toBe(
+      'coming_soon',
+    )
+
+    const teacher = homeSectionsForAudience('teacher')
+    expect(teacher.some((s) => s.id === 'formacion-docente')).toBe(true)
+    expect(teacher.every((s) => s.availability === 'available')).toBe(true)
+    expect(teacher.find((s) => s.id === 'uno-a-uno')?.title).toBe(
+      'Mentorías individuales',
+    )
   })
 })

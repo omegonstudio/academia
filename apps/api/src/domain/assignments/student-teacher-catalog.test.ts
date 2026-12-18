@@ -16,6 +16,7 @@ function teacher(
     lastName: partial.lastName ?? 'Teacher',
     availability: partial.availability ?? 'AVAILABLE',
     academyPercentageOverride: null,
+    avatarStorageKey: null,
     isActive: partial.isActive ?? true,
     createdAt: now,
     updatedAt: now,

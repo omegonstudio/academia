@@ -1,4 +1,5 @@
 import type { MetadataRoute } from 'next';
+import { listPublishedBlogSlugs } from '@/lib/public-blog';
 import {
   listPublishedOnlineCourseSlugs,
   publicRoutes,
@@ -12,12 +13,23 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: route.priority,
   }));
 
-  const slugs = await listPublishedOnlineCourseSlugs();
-  const courseEntries: MetadataRoute.Sitemap = slugs.map((slug) => ({
+  const [courseSlugs, blogSlugs] = await Promise.all([
+    listPublishedOnlineCourseSlugs(),
+    listPublishedBlogSlugs(),
+  ]);
+
+  const courseEntries: MetadataRoute.Sitemap = courseSlugs.map((slug) => ({
     url: `${site.url}/cursos/${encodeURIComponent(slug)}`,
     changeFrequency: 'weekly',
     priority: 0.7,
   }));
 
-  return [...staticEntries, ...courseEntries];
+  // Only published posts — drafts never appear here.
+  const blogEntries: MetadataRoute.Sitemap = blogSlugs.map((slug) => ({
+    url: `${site.url}/blog/${encodeURIComponent(slug)}`,
+    changeFrequency: 'weekly',
+    priority: 0.65,
+  }));
+
+  return [...staticEntries, ...courseEntries, ...blogEntries];
 }

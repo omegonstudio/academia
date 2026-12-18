@@ -42,6 +42,11 @@ export function usePublicExperience(): PublicExperienceContextValue {
   return useContext(PublicExperienceContext)
 }
 
+/** Safe outside provider — returns null so shells can default to teacher nav. */
+export function usePublicExperienceOptional(): PublicExperienceContextValue | null {
+  return useContext(PublicExperienceContext)
+}
+
 function WelcomeExperienceModal({
   onChoose,
 }: {

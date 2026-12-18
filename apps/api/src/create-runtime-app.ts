@@ -17,6 +17,7 @@ import { createPermissionChangeAuditStore } from './domain/authorization/permiss
 import { createPermissionGrantStore } from './domain/authorization/permission-grant-store.js';
 import { createStudentStore } from './domain/students/student-store.js';
 import { createTeacherStore } from './domain/teachers/teacher-store.js';
+import { createPrismaPrivateClassStore } from './domain/private-classes/prisma-private-class-store.js';
 import { createTeacherAssignmentStore } from './domain/assignments/assignment-store.js';
 import { createTeacherRelatedStudentsStore } from './domain/teachers/teacher-related-students-store.js';
 import { createCourseStore } from './domain/courses/course-store.js';
@@ -41,6 +42,7 @@ import { createMembershipService } from './domain/membership/membership-service.
 import { createPrismaPaymentSubmissionStore } from './domain/finance/prisma-payment-submission-store.js';
 import { createAccountInvitationService } from './domain/identity/account-invitation-service.js';
 import { registerAfterPaymentSucceeded } from './domain/finance/payment-service.js';
+import { confirmPrivateBookingForCharge } from './domain/private-classes/private-class-service.js';
 import { notifyPaymentSucceeded } from './domain/notifications/notification-hooks.js';
 import { createChangePasswordService } from './domain/identity/change-password-service.js';
 import { createPasswordResetService } from './domain/identity/password-reset-service.js';
@@ -72,6 +74,8 @@ import { createEmailTemplateStore } from './domain/notifications/email-template-
 import { createNotificationPublisher } from './domain/notifications/notification-publisher.js';
 import { createNotificationStore } from './domain/notifications/notification-store.js';
 import { createResendEmailSender } from './domain/notifications/resend-email-sender.js';
+import { createMarketingService } from './domain/marketing/marketing-service.js';
+import { createPrismaMarketingStore } from './domain/marketing/prisma-marketing-store.js';
 import { initSentryIfConfigured } from './lib/sentry.js';
 import {
   bootstrapDirector,
@@ -160,6 +164,7 @@ export async function createRuntimeApp(): Promise<RuntimeApp> {
   const permissionChangeAudits = createPermissionChangeAuditStore(database);
   const studentProfiles = createStudentStore(database);
   const teacherProfiles = createTeacherStore(database);
+  const privateClassStore = createPrismaPrivateClassStore(database);
   const teacherAssignments = createTeacherAssignmentStore(database);
   const teacherRelatedStudents = createTeacherRelatedStudentsStore(database);
   const courses = createCourseStore(database);
@@ -182,17 +187,24 @@ export async function createRuntimeApp(): Promise<RuntimeApp> {
   const notificationStore = createNotificationStore(database);
   const emailTemplates = createEmailTemplateStore(database);
   const notificationAudience = createNotificationAudience(database);
+  const resendEmailSender = createResendEmailSender({
+    apiKey: env.RESEND_API_KEY || undefined,
+    fromEmail: env.RESEND_FROM_EMAIL || undefined,
+    enabled: env.NOTIFICATIONS_ENABLED,
+    logger,
+  });
   const notificationPublisher = createNotificationPublisher({
     store: notificationStore,
-    email: createResendEmailSender({
-      apiKey: env.RESEND_API_KEY || undefined,
-      fromEmail: env.RESEND_FROM_EMAIL || undefined,
-      enabled: env.NOTIFICATIONS_ENABLED,
-      logger,
-    }),
+    email: resendEmailSender,
     logger,
     appPublicUrl,
     emailTemplates,
+  });
+  // Marketing campaigns share Resend credentials but not the Notification publisher (#72).
+  const marketingStore = createPrismaMarketingStore(database);
+  const marketing = createMarketingService({
+    store: marketingStore,
+    emailSender: resendEmailSender,
   });
   const passwordReset = createPasswordResetService({
     users,
@@ -209,6 +221,12 @@ export async function createRuntimeApp(): Promise<RuntimeApp> {
   const changePassword = createChangePasswordService({
     users,
     notifications: notificationPublisher,
+  });
+  registerAfterPaymentSucceeded(async (result) => {
+    await confirmPrivateBookingForCharge(
+      privateClassStore,
+      result.charge.id,
+    );
   });
   registerAfterPaymentSucceeded(async (result) => {
     const student = await notificationAudience.studentById(
@@ -351,6 +369,7 @@ export async function createRuntimeApp(): Promise<RuntimeApp> {
       permissionGrants,
       notifications: notificationPublisher,
       accountInvitations,
+      objectStorage,
       getGlobalAcademyPercentage: async () =>
         (await getOrCreateFinanceSettings(finance)).academyPercentage,
     },
@@ -368,6 +387,18 @@ export async function createRuntimeApp(): Promise<RuntimeApp> {
       assignments: teacherAssignments,
       notifications: notificationPublisher,
       audience: notificationAudience,
+      objectStorage,
+    },
+    privateClasses: {
+      authenticate: authOptions,
+      privateClasses: privateClassStore,
+      finance,
+      permissionGrants,
+      objectStorage,
+      resolveStudentId: async (userId) => {
+        const student = await studentProfiles.findByUserId(userId);
+        return student?.id ?? null;
+      },
     },
     courses: {
       authenticate: authOptions,
@@ -538,6 +569,12 @@ export async function createRuntimeApp(): Promise<RuntimeApp> {
       emailTemplates,
       googleMeet,
       zoomMeeting,
+    },
+    marketing: {
+      authenticate: authOptions,
+      marketing,
+      marketingStore,
+      objectStorage,
     },
     docsEnabled: isApiDocsEnabled(env),
   });

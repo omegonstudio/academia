@@ -6,8 +6,19 @@
 import {
   assignGroupAuxiliaryTeacherRequestSchema,
   assignGroupTeacherRequestSchema,
+  createPrivateClassBookingRequestSchema,
+  createTeacherAvatarUploadRequestSchema,
+  createTeacherAvailabilityWindowRequestSchema,
+  createTeacherPrivateOfferRequestSchema,
+  privateClassBookingResponseSchema,
+  privateClassSlotListResponseSchema,
   studentOwnTeacherResponseSchema,
   studentTeacherCatalogResponseSchema,
+  teacherAvatarUploadResponseSchema,
+  teacherAvailabilityWindowListResponseSchema,
+  teacherPrivateOfferListResponseSchema,
+  teacherPrivateOfferResponseSchema,
+  updateTeacherPrivateOfferRequestSchema,
   assignTeacherRequestSchema,
   attendanceListResponseSchema,
   attendanceResponseSchema,
@@ -237,7 +248,11 @@ import {
   type SubmitOnlineQuizRequest,
   type Teacher,
   type TeacherAttendanceItem,
+  type TeacherAvailabilityWindow,
   type TeacherHubStudent,
+  type TeacherPrivateOffer,
+  type PrivateClassBooking,
+  type PrivateClassSlot,
   type TeacherSettlement,
   type UpdateAttendanceRequest,
   type UpdateClassNoteRequest,
@@ -6356,6 +6371,463 @@ export async function updateBlabla2goOfferBrowser(
     return {
       ok: false,
       status: 0,
+      message: 'No pudimos conectar con el servidor.',
+    };
+  }
+}
+
+/** AMP-06: student private-class offer catalog. */
+export async function listStudentPrivateClassOffersBrowser(): Promise<
+  BrowserApiResult<TeacherPrivateOffer[]>
+> {
+  try {
+    const response = await browserFetch('/students/me/private-class-offers');
+    if (!response.ok) {
+      return {
+        ok: false,
+        status: response.status,
+        message: genericError(
+          response.status,
+          'No pudimos cargar las clases privadas.',
+        ),
+      };
+    }
+    const parsed = teacherPrivateOfferListResponseSchema.safeParse(
+      await response.json(),
+    );
+    if (!parsed.success) {
+      return {
+        ok: false,
+        status: 500,
+        message: 'Respuesta inválida del servidor.',
+      };
+    }
+    return { ok: true, data: parsed.data.offers };
+  } catch {
+    return {
+      ok: false,
+      status: 503,
+      message: 'No pudimos conectar con el servidor.',
+    };
+  }
+}
+
+export async function listPrivateClassSlotsBrowser(
+  offerId: string,
+  fromIso: string,
+  toIso: string,
+): Promise<BrowserApiResult<PrivateClassSlot[]>> {
+  try {
+    const qs = new URLSearchParams({ from: fromIso, to: toIso });
+    const response = await browserFetch(
+      `/students/me/private-class-offers/${offerId}/slots?${qs}`,
+    );
+    if (!response.ok) {
+      return {
+        ok: false,
+        status: response.status,
+        message: genericError(
+          response.status,
+          'No pudimos cargar la disponibilidad.',
+        ),
+      };
+    }
+    const parsed = privateClassSlotListResponseSchema.safeParse(
+      await response.json(),
+    );
+    if (!parsed.success) {
+      return {
+        ok: false,
+        status: 500,
+        message: 'Respuesta inválida del servidor.',
+      };
+    }
+    return { ok: true, data: parsed.data.slots };
+  } catch {
+    return {
+      ok: false,
+      status: 503,
+      message: 'No pudimos conectar con el servidor.',
+    };
+  }
+}
+
+export async function createPrivateClassBookingBrowser(input: {
+  offerId: string;
+  startsAt: string;
+}): Promise<BrowserApiResult<PrivateClassBooking>> {
+  const validated = createPrivateClassBookingRequestSchema.safeParse(input);
+  if (!validated.success) {
+    return {
+      ok: false,
+      status: 400,
+      message: 'Revisá la oferta y el horario e intentá de nuevo.',
+    };
+  }
+  try {
+    const response = await browserFetch('/students/me/private-class-bookings', {
+      method: 'POST',
+      body: JSON.stringify(validated.data),
+    });
+    if (!response.ok) {
+      return {
+        ok: false,
+        status: response.status,
+        message: genericError(response.status, 'No pudimos crear la reserva.'),
+      };
+    }
+    const parsed = privateClassBookingResponseSchema.safeParse(
+      await response.json(),
+    );
+    if (!parsed.success) {
+      return {
+        ok: false,
+        status: 500,
+        message: 'Respuesta inválida del servidor.',
+      };
+    }
+    return { ok: true, data: parsed.data.booking };
+  } catch {
+    return {
+      ok: false,
+      status: 503,
+      message: 'No pudimos conectar con el servidor.',
+    };
+  }
+}
+
+export async function uploadTeacherAvatarBrowser(
+  teacherId: string,
+  file: File,
+): Promise<BrowserApiResult<Teacher>> {
+  const body = {
+    mimeType: file.type,
+    sizeBytes: file.size,
+    originalFilename: file.name,
+  };
+  const validated = createTeacherAvatarUploadRequestSchema.safeParse(body);
+  if (!validated.success) {
+    return {
+      ok: false,
+      status: 400,
+      message: 'Usá una imagen JPEG, PNG o WebP de hasta 2 MB.',
+    };
+  }
+  try {
+    const intent = await browserFetch(`/teachers/${teacherId}/avatar/upload`, {
+      method: 'POST',
+      body: JSON.stringify(validated.data),
+    });
+    if (!intent.ok) {
+      return {
+        ok: false,
+        status: intent.status,
+        message: genericError(intent.status, 'No pudimos iniciar el upload.'),
+      };
+    }
+    const upload = teacherAvatarUploadResponseSchema.safeParse(
+      await intent.json(),
+    );
+    if (!upload.success) {
+      return {
+        ok: false,
+        status: 500,
+        message: 'Respuesta inválida del servidor.',
+      };
+    }
+    const put = await fetch(upload.data.uploadUrl, {
+      method: 'PUT',
+      headers: { 'Content-Type': file.type },
+      body: file,
+    });
+    if (!put.ok) {
+      return {
+        ok: false,
+        status: put.status,
+        message: 'No pudimos subir la imagen al almacenamiento.',
+      };
+    }
+    const complete = await browserFetch(
+      `/teachers/${teacherId}/avatar/complete`,
+      { method: 'POST', body: '{}' },
+    );
+    if (!complete.ok) {
+      return {
+        ok: false,
+        status: complete.status,
+        message: genericError(complete.status, 'No pudimos confirmar el avatar.'),
+      };
+    }
+    const parsed = teacherResponseSchema.safeParse(await complete.json());
+    if (!parsed.success) {
+      return {
+        ok: false,
+        status: 500,
+        message: 'Respuesta inválida del servidor.',
+      };
+    }
+    return { ok: true, data: parsed.data.teacher };
+  } catch {
+    return {
+      ok: false,
+      status: 503,
+      message: 'No pudimos conectar con el servidor.',
+    };
+  }
+}
+
+export async function clearTeacherAvatarBrowser(
+  teacherId: string,
+): Promise<BrowserApiResult<Teacher>> {
+  try {
+    const response = await browserFetch(`/teachers/${teacherId}/avatar`, {
+      method: 'DELETE',
+    });
+    if (!response.ok) {
+      return {
+        ok: false,
+        status: response.status,
+        message: genericError(response.status, 'No pudimos quitar el avatar.'),
+      };
+    }
+    const parsed = teacherResponseSchema.safeParse(await response.json());
+    if (!parsed.success) {
+      return {
+        ok: false,
+        status: 500,
+        message: 'Respuesta inválida del servidor.',
+      };
+    }
+    return { ok: true, data: parsed.data.teacher };
+  } catch {
+    return {
+      ok: false,
+      status: 503,
+      message: 'No pudimos conectar con el servidor.',
+    };
+  }
+}
+
+export async function createTeacherAvailabilityWindowBrowser(
+  teacherId: string,
+  input: {
+    dayOfWeek: number;
+    startMinute: number;
+    endMinute: number;
+    timezone?: string;
+  },
+): Promise<BrowserApiResult<TeacherAvailabilityWindow>> {
+  const validated =
+    createTeacherAvailabilityWindowRequestSchema.safeParse(input);
+  if (!validated.success) {
+    return {
+      ok: false,
+      status: 400,
+      message: 'Revisá el día y el horario.',
+    };
+  }
+  try {
+    const response = await browserFetch(
+      `/teachers/${teacherId}/availability-windows`,
+      {
+        method: 'POST',
+        body: JSON.stringify(validated.data),
+      },
+    );
+    if (!response.ok) {
+      return {
+        ok: false,
+        status: response.status,
+        message: genericError(
+          response.status,
+          'No pudimos guardar la disponibilidad.',
+        ),
+      };
+    }
+    const json = (await response.json()) as {
+      window?: TeacherAvailabilityWindow;
+    };
+    if (!json.window) {
+      return {
+        ok: false,
+        status: 500,
+        message: 'Respuesta inválida del servidor.',
+      };
+    }
+    return { ok: true, data: json.window };
+  } catch {
+    return {
+      ok: false,
+      status: 503,
+      message: 'No pudimos conectar con el servidor.',
+    };
+  }
+}
+
+export async function listTeacherAvailabilityWindowsBrowser(
+  teacherId: string,
+): Promise<BrowserApiResult<TeacherAvailabilityWindow[]>> {
+  try {
+    const response = await browserFetch(
+      `/teachers/${teacherId}/availability-windows`,
+    );
+    if (!response.ok) {
+      return {
+        ok: false,
+        status: response.status,
+        message: genericError(
+          response.status,
+          'No pudimos cargar la disponibilidad.',
+        ),
+      };
+    }
+    const parsed = teacherAvailabilityWindowListResponseSchema.safeParse(
+      await response.json(),
+    );
+    if (!parsed.success) {
+      return {
+        ok: false,
+        status: 500,
+        message: 'Respuesta inválida del servidor.',
+      };
+    }
+    return { ok: true, data: parsed.data.windows };
+  } catch {
+    return {
+      ok: false,
+      status: 503,
+      message: 'No pudimos conectar con el servidor.',
+    };
+  }
+}
+
+export async function listAdminPrivateClassOffersBrowser(): Promise<
+  BrowserApiResult<TeacherPrivateOffer[]>
+> {
+  try {
+    const response = await browserFetch('/private-class-offers');
+    if (!response.ok) {
+      return {
+        ok: false,
+        status: response.status,
+        message: genericError(
+          response.status,
+          'No pudimos cargar las ofertas privadas.',
+        ),
+      };
+    }
+    const parsed = teacherPrivateOfferListResponseSchema.safeParse(
+      await response.json(),
+    );
+    if (!parsed.success) {
+      return {
+        ok: false,
+        status: 500,
+        message: 'Respuesta inválida del servidor.',
+      };
+    }
+    return { ok: true, data: parsed.data.offers };
+  } catch {
+    return {
+      ok: false,
+      status: 503,
+      message: 'No pudimos conectar con el servidor.',
+    };
+  }
+}
+
+export async function createTeacherPrivateOfferBrowser(input: {
+  teacherId: string;
+  courseId: string;
+  title: string;
+  description?: string | null;
+  isActive?: boolean;
+}): Promise<BrowserApiResult<TeacherPrivateOffer>> {
+  const validated = createTeacherPrivateOfferRequestSchema.safeParse(input);
+  if (!validated.success) {
+    return {
+      ok: false,
+      status: 400,
+      message: 'Revisá el curso y el título de la oferta.',
+    };
+  }
+  try {
+    const response = await browserFetch('/private-class-offers', {
+      method: 'POST',
+      body: JSON.stringify(validated.data),
+    });
+    if (!response.ok) {
+      return {
+        ok: false,
+        status: response.status,
+        message: genericError(
+          response.status,
+          'No pudimos publicar la oferta.',
+        ),
+      };
+    }
+    const parsed = teacherPrivateOfferResponseSchema.safeParse(
+      await response.json(),
+    );
+    if (!parsed.success) {
+      return {
+        ok: false,
+        status: 500,
+        message: 'Respuesta inválida del servidor.',
+      };
+    }
+    return { ok: true, data: parsed.data.offer };
+  } catch {
+    return {
+      ok: false,
+      status: 503,
+      message: 'No pudimos conectar con el servidor.',
+    };
+  }
+}
+
+export async function updateTeacherPrivateOfferBrowser(
+  offerId: string,
+  input: { title?: string; description?: string | null; isActive?: boolean },
+): Promise<BrowserApiResult<TeacherPrivateOffer>> {
+  const validated = updateTeacherPrivateOfferRequestSchema.safeParse(input);
+  if (!validated.success) {
+    return {
+      ok: false,
+      status: 400,
+      message: 'Revisá los datos de la oferta.',
+    };
+  }
+  try {
+    const response = await browserFetch(`/private-class-offers/${offerId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(validated.data),
+    });
+    if (!response.ok) {
+      return {
+        ok: false,
+        status: response.status,
+        message: genericError(
+          response.status,
+          'No pudimos actualizar la oferta.',
+        ),
+      };
+    }
+    const parsed = teacherPrivateOfferResponseSchema.safeParse(
+      await response.json(),
+    );
+    if (!parsed.success) {
+      return {
+        ok: false,
+        status: 500,
+        message: 'Respuesta inválida del servidor.',
+      };
+    }
+    return { ok: true, data: parsed.data.offer };
+  } catch {
+    return {
+      ok: false,
+      status: 503,
       message: 'No pudimos conectar con el servidor.',
     };
   }

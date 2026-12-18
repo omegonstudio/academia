@@ -15,16 +15,36 @@ Legend:
 
 | Status | Route       | Notes                                                              |
 | ------ | ----------- | ------------------------------------------------------------------ |
-| `[x]`  | `/`         | Home pública Spanish2Go: propuesta de valor + secciones oferta + cursos destacados (`GET /public/online-courses`) + CTA asesoría. Modal client-only de primera visita (MEJ-03a: audiencia estudiante/profesor + locale UI preferido en `localStorage`); sin ruta nueva ni SEO por preferencia. |
+| `[x]`  | `/`         | Home pública Spanish2Go: propuesta de valor + secciones oferta + cursos destacados (`GET /public/online-courses`) + CTA asesoría. Modal client-only de primera visita (MEJ-03a/c: audiencia estudiante/profesor + locale UI; secciones/nav con «Próximamente» o copy por audiencia; sin URL duplicada ni SEO por preferencia). |
 | `[x]`  | `/profesores-no-nativos` | Página pública formación/comunidad para profes no nativos (copy documentado). En sitemap. |
 | `[x]`  | `/cursos` | Catálogo público de cursos online (`GET /public/online-courses`). Solo PUBLISHED + isActive. En sitemap. |
 | `[x]`  | `/cursos/[slug]` | Landing pública de curso online (`GET /public/online-courses/:slug`). No está en `privateRoutePrefixes`. Slugs PUBLISHED+isActive enumerados en `sitemap.xml`. |
-| `[x]`  | `/pildoras-educativas` | Recursos cortos / ebooks documentados (el término “píldoras” no aparece en el sitio original; sin descargas inventadas). En sitemap. |
+| `[x]`  | `/pildoras-educativas` | Hub de recursos gratuitos (píldoras): grid filtrado por audiencia (estudiante ≠ profesor); empty + CTA suscripción. En sitemap. |
+| `[x]`  | `/pildoras-educativas/sindrome-del-impostor` | Ficha teacher; CTA → `#suscribirse` + tag. |
+| `[x]`  | `/pildoras-educativas/ensena-a-debatir` | Ficha teacher; CTA → `#suscribirse`. |
+| `[x]`  | `/pildoras-educativas/hablar-por-los-codos` | Ficha teacher; CTA → `#suscribirse`. |
+| `[x]`  | `/pildoras-educativas/primeros-pasos-en-espanol` | Ficha student; CTA → `#suscribirse` + tag newsletter. |
+| `[x]`  | `/pildoras-educativas/escuchar-sin-miedo` | Ficha student; CTA → `#suscribirse` + tag newsletter. |
+| `[x]`  | `/blog` | Índice blog público (solo PUBLISHED) con cards (portada condicional, tag+fecha, título, excerpt, autor). En sitemap. |
+| `[x]`  | `/blog/[slug]` | Post publicado; cover/autor opcionales; slugs en sitemap vía `GET /public/blog/slugs`. Borradores 404. |
+| `[x]`  | `/blog/tag/[slug]` | Filtro por tag compartido (`MarketingTag`). |
 | `[x]`  | `/mentorias` | Mentorías / 1:1 documentadas + CTA a `/asesoria`. Sin disponibilidad ficticia. En sitemap. |
 | `[x]`  | `/blabla2go` | Club Blabla2Go — contenido desde `GET /public/blabla2go` (admin editable #67); CTA Stripe externo + asesoría. En sitemap. |
 | `[x]`  | `/dashboard/blabla2go` | Admin oferta Blabla2Go (precio, fecha, horario, copys). SUPER_ADMIN/DIRECTOR editan; ADMINISTRATIVE lectura. |
+| `[x]`  | `/dashboard/marketing/contacts` | Contactos + tags + import/export CSV/Excel. SUPER_ADMIN/DIRECTOR (#72). |
+| `[x]`  | `/dashboard/marketing/campaigns` | Campañas draft/send + “Preparar post”. SUPER_ADMIN/DIRECTOR. |
+| `[x]`  | `/dashboard/marketing/blog` | CRUD blog admin (crear/editar + portada + publicar). SUPER_ADMIN/DIRECTOR. |
 | `[x]`  | `GET /public/blabla2go` | Público, sin auth. |
 | `[x]`  | `GET|PATCH /blabla2go/offer` | Staff; PATCH solo SUPER_ADMIN + DIRECTOR. |
+| `[x]`  | `POST /public/marketing/subscribe` | Lead público (consent + tagSlug); honeypot + rate-limit. |
+| `[x]`  | `GET /public/blog` / `GET /public/blog/tag/:slug` | Solo publicados; **summary** (sin `bodyMarkdown`); `coverUrl` + `authorName`. |
+| `[x]`  | `GET /public/blog/:slug` / `GET /public/blog/slugs` | Detalle con body; slugs para sitemap. |
+| `[x]`  | `GET/POST /marketing/contacts` · `GET/PATCH /marketing/contacts/:id` | SA/Director. |
+| `[x]`  | `GET /marketing/contacts/export` · `GET /marketing/contacts/import-template` · `POST /marketing/contacts/import` | SA/Director; CSV UTF-8 BOM; import JSON rows (máx. 2000) desde CSV/Excel en UI. |
+| `[x]`  | `GET/POST /marketing/tags` | SA/Director. |
+| `[x]`  | `GET/POST /marketing/campaigns` · `PATCH /marketing/campaigns/:id` · `POST .../send` · `POST .../prepare-blog-post` | SA/Director; send vía Resend ≠ Notification. |
+| `[x]`  | `GET/POST /marketing/blog-posts` · `PATCH /marketing/blog-posts/:id` | SA/Director; `authorName`; `coverUrl` firmada. |
+| `[x]`  | `POST /marketing/blog-posts/:id/cover/upload` · `POST .../cover/complete` · `DELETE .../cover` | SA/Director; imagen JPEG/PNG/WebP. |
 | `[x]`  | `/asesoria` | CTA asesoría gratuita 30 min vía mailto/tel público; sin booking automático. En sitemap. |
 | `[x]`  | —           | **Decisión:** no se restauran rutas legacy EN `/about|/courses|/teachers|/contact`. Catálogo LMS vive en `/cursos` (no en `/courses`). |
 
@@ -37,11 +57,12 @@ cableados a API real (Fase 3). Sin DEV bypass. `lib/academy-data.ts` eliminado (
 | ------ | ------------ | ---------------------------------------------------------------------- |
 | `[x]`  | `/login`     | Real `POST /api/auth/login` (credentials include). No DEV bypass. `noindex`. Redirects to `/dashboard` if session exists. |
 | `[x]`  | `/dashboard` | Gated by server `getSession()` → `/login`. Shell identity from `/auth/me`. Hub operativo vía módulos Fase 3. |
-| `[x]`  | `/dashboard/membership` | Planes Nivel Plata + panel alumno + selector de profesor AMP-05/#70 (debajo de membresía; FULL). Admin planes SUPER_ADMIN/DIRECTOR; ADMINISTRATIVE solo lectura. |
+| `[x]`  | `/dashboard/membership` | Planes Nivel Plata + panel alumno + selector de profesor AMP-05/#70 (cambiar profe; FULL; avatar). Admin planes SUPER_ADMIN/DIRECTOR; ADMINISTRATIVE solo lectura. |
+| `[x]`  | `/dashboard/student/clases-privadas` | Wizard compra 1:1 AMP-06/#73 (oferta → slot → checkout real). FULL; MEMBERSHIP_ONLY ve copy de reactivación. Distinto de Membresía. |
 | `[x]`  | `/dashboard/students` | API real `GET/POST /students`. Session gate via layout. |
 | `[x]`  | `/dashboard/students/[id]` | API real `GET/PATCH/DELETE`; teacher via `/students/:id/teacher`. |
 | `[x]`  | `/dashboard/teachers` | API real `GET/POST /teachers` (+ `levels[]` CEFR AMP-02/#68, availability, academy % override #55). |
-| `[x]`  | `/dashboard/teachers/[id]` | API real `GET/PATCH/DELETE` (+ multi-level checkboxes AMP-02/#68; effective split / override #55). |
+| `[x]`  | `/dashboard/teachers/[id]` | API real `GET/PATCH/DELETE` (+ multi-level AMP-02/#68; split #55; avatar upload; ofertas privadas + ventanas AMP-06). |
 | `[x]`  | `/dashboard/assignments` | API real assign via `POST /students/:id/teacher` (MEJ-01: solo profesores cuyo `levels` incluye el nivel del estudiante). |
 | `[x]`  | `/dashboard/courses` | API real `GET/POST /courses` (`courseType`/`serviceType`). Session gate via layout. |
 | `[x]`  | `/dashboard/courses/[id]` | API real `GET/PATCH/DELETE` (soft-delete) + sección Materiales (LINK + FILE 3-step). Session gate via layout. |
@@ -88,9 +109,13 @@ cableados a API real (Fase 3). Sin DEV bypass. `lib/academy-data.ts` eliminado (
 | `[x]`  | `DELETE /students/:id` | `requirePermission(students, delete)`. Baja lógica (`isActive=false`). |
 | `[x]`  | `GET /teachers` | `requirePermission(teachers, read)`. Lista perfiles académicos (`levels[]` AMP-02/#68). |
 | `[x]`  | `POST /teachers` | `teachers.create`. Crea User+Teacher; body `levels` (≥1 CEFR); `academyPercentageOverride` solo SUPER_ADMIN/DIRECTOR (#55). |
-| `[x]`  | `GET /teachers/:id` | `teachers.read` o el propio TEACHER (ownership). Incluye `levels`, override + % efectivo. |
+| `[x]`  | `GET /teachers/:id` | `teachers.read` o el propio TEACHER (ownership). Incluye `levels`, override + % efectivo, `avatarUrl`. |
 | `[x]`  | `PATCH /teachers/:id` | `teachers.update`; `levels` opcional; override solo SUPER_ADMIN/DIRECTOR (#55). |
 | `[x]`  | `DELETE /teachers/:id` | `requirePermission(teachers, delete)`. Baja lógica (`isActive=false`). |
+| `[x]`  | `POST /teachers/:id/avatar/upload` · `POST .../avatar/complete` · `DELETE .../avatar` | `teachers.update`; MIME imagen + magic bytes; storage S3. |
+| `[x]`  | `GET/POST /teachers/:id/availability-windows` · `DELETE .../availability-windows/:windowId` | Staff; ventanas semanales AMP-06. |
+| `[x]`  | `GET/POST /private-class-offers` · `PATCH /private-class-offers/:id` | Staff (`teachers.read`/`update`); precio desde Course. |
+| `[x]`  | `GET /students/me/private-class-offers` · `GET .../:offerId/slots` · `POST /students/me/private-class-bookings` · `GET .../bookings/:id` | STUDENT + FULL; booking + checkout Payment Domain (#73). |
 | `[x]`  | `GET /students/:id/teacher` | `assignments.read` o el propio STUDENT. Asignación actual. |
 | `[x]`  | `POST /students/:id/teacher` | `requirePermission(assignments, create)`. Asigna/reemplaza profesor. TEACHER no puede autoasignarse (actor = sesión). MEJ-01: rechazo si niveles incompatibles. |
 | `[x]`  | `DELETE /students/:id/teacher` | `requirePermission(assignments, update)`. Quita la asignación actual. |
