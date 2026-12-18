@@ -1289,6 +1289,8 @@ Runbooks: `docs/GO_LIVE_MVP_WEEK.md` · **acciones tuyas:** `docs/audits/environ
 - [x] Acceso clase + cancelación cobro (#75): tope 1 clase OPEN, paquete OPEN oculta meetingUrl, `classCancellationNoticeHours` (default 48), `studentName` en cargos admin.
 - [x] `POST /finance/charges/:id/cancel` + botón **Anular** en `/dashboard/finance` (FIN-P1-01).
 - [x] Smoke QA+PROD tras migraciones (registro/approve/finance settings; QA #75 gate/cancel).
+- [x] Smoke reset password API QA (forgot anti-enum + reset + change; delivery mail = Resend).
+- [x] Smoke IDOR student QA + PROD vercel.app.
 
 ### Acceptance
 - [ ] Alumno se da de alta por staff e invite por email (inbox real) — **bloqueado Resend**.

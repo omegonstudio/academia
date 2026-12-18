@@ -36,9 +36,12 @@ Justificación actualizada:
 | Migraciones 18-dic Neon PROD | `db:deploy` 4 migraciones (**X**) |
 | Registro / applications PROD | apply 201 + approve 200 (**X**) |
 | Auth SA/Director PROD | login 200 post-bootstrap smoke (**X**) |
+| IDOR student PROD vercel.app | own 200 / other 403 (**X**) |
+| Reset password API (QA) | forgot/reset/change; mail Resend pendiente (**X**) |
 | Finance settings PROD | noticeHours=48 (**X**) |
 | QA smokes #74/#75 | bitácora checklist (**X**) |
 | PSP TEST en Vercel QA | vars + webhook signature check (**X**) |
+| Lapse cron PROD | GitHub Action dry-run OK (**X**) |
 | Arquitectura / CI / ledger / membresía código | (**C**/tests) |
 
 ---
@@ -51,7 +54,7 @@ Justificación actualizada:
 | Resend QA/PROD + smoke inbox | CFG operador |
 | MP/Stripe LIVE + webhooks canónicos | CFG + bloqueado por DNS |
 | Ensayo pago supervisado PROD | PENDIENTE |
-| MEMBERSHIP_LAPSE cron secrets | CFG |
+| MEMBERSHIP_LAPSE cron secrets | **HECHO** (vercel.app + dry-run `lapsed:0`; URL canónica = martes T4.6) |
 | Meet/Zoom API PROD | Opcional (URL manual OK) |
 | Backup restore drill | PENDIENTE |
 

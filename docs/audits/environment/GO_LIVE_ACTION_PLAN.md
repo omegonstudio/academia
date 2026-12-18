@@ -6,7 +6,7 @@
 
 Responsables: **Dev** = ingeniería repo · **Ops** = operador (DNS, Vercel env, Neon, PSP, Resend).
 
-**Estado ejecución:** A2 (promote+migrate) **DONE**; A1 DNS **congelado a martes**; A3 Resend **PENDIENTE Ops**.
+**Estado ejecución:** A2 (promote+migrate) **DONE**; A5-3 lapse **DONE** (vercel.app); A1 DNS **congelado a martes**; A3 Resend **PENDIENTE Ops**; A4-1 E2E sandbox **parcial** (firma 401 OK; replay/checkout Ops).
 
 ---
 
@@ -70,7 +70,7 @@ Responsables: **Dev** = ingeniería repo · **Ops** = operador (DNS, Vercel env,
 | --- | --- | --- | --- | --- | --- |
 | **A5-1** | P1 OPS | PROD | Credenciales Meet y/o Zoom **o** política URL manual firmada | Ops/Producto | status configured **o** decisión |
 | **A5-2** | P1 | PROD | Smoke create/update/cancel reunión | Ops | URL persistida; mail si Resend |
-| **A5-3** | P1 OPS | PROD | `MEMBERSHIP_LAPSE_*` Vercel + GitHub Action | Ops | Workflow no skip; lapse dry-run |
+| **A5-3** | P1 OPS | PROD | `MEMBERSHIP_LAPSE_*` Vercel + GitHub Action | Ops | **DONE** dry-run `lapsed:0` (URL→canónico martes T4.6) |
 
 ---
 
@@ -102,12 +102,12 @@ Paralelizable: A3 QA con A2; A5 no bloquea si hay URL manual.
 ## Definición de “READY WITH CONDITIONS”
 
 - [ ] A1-3 health canónico OK  
-- [ ] A2-6 migraciones PROD aplicadas  
-- [ ] A2 registro + #75 validados al menos en QA  
+- [x] A2-6 migraciones PROD aplicadas  
+- [x] A2 registro + #75 validados al menos en QA  
 - [ ] A3-3 o A3-2 + plan Prod email  
 - [ ] A4-3 al menos **un** path de cobro real/supervisado (MANUAL cuenta)  
-- [ ] Meet: URL manual aceptada **o** A5-1  
-- [ ] Marketing permanece OOS  
+- [x] Meet: URL manual aceptada **o** A5-1  
+- [x] Marketing permanece OOS  
 
 ## Definición de “READY”
 
