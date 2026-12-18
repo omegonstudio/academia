@@ -1,9 +1,12 @@
 # GO_LIVE_ACTION_PLAN — Orden de ejecución
 
-**Fecha:** 2026-12-18 · Solo lectura (plan; **no** ejecutar desde esta auditoría)  
-**Objetivo:** llevar Academia de **NOT READY** → **READY WITH CONDITIONS** (mínimo operable) y luego **READY**.
+**Fecha:** 2026-12-18 (update noche)  
+**Objetivo:** **CONDITIONAL vercel.app** (alcanzado en código/DB) → **READY WITH CONDITIONS** (post martes + Resend + pago) → **READY**.  
+**Acciones Ops priorizadas:** [`OPS_PENDING_OWNER.md`](./OPS_PENDING_OWNER.md).
 
 Responsables: **Dev** = ingeniería repo · **Ops** = operador (DNS, Vercel env, Neon, PSP, Resend).
+
+**Estado ejecución:** A2 (promote+migrate) **DONE**; A1 DNS **congelado a martes**; A3 Resend **PENDIENTE Ops**.
 
 ---
 

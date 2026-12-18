@@ -1,0 +1,77 @@
+# Acciones pendientes — dueño Ops / Producto (tú)
+
+**Actualizado:** 2026-12-18 (noche)  
+**Contexto:** código go-live en `main`; Neon QA+PROD migrados; smokes QA P0 y PROD vercel.app (health/login/registro) OK.  
+**Prohibido hasta martes 22/12:** cambiar DNS/TLS de `spanish2go.online`.
+
+Este archivo es el listado **accionable por operador**. El detalle de runbook martes está en `GO_LIVE_TUESDAY_RUNBOOK.md`.
+
+---
+
+## P0 — Antes del martes (bloquean Conditions / inbox)
+
+| # | Acción | Dónde | Criterio de hecho | Notas |
+| --- | --- | --- | --- | --- |
+| **1** | Crear/obtener API key Resend + FROM verificado | Resend (QA y PROD) | Keys en mano; dominio/sender verificado | Sin esto no hay invite/reset en inbox |
+| **2** | Cablear Resend en Vercel QA (`academia`) | Vercel → Production (tier QA) | `NOTIFICATIONS_ENABLED=true`, `RESEND_API_KEY`, `RESEND_FROM_EMAIL`; `GET /api/notifications/email-status` → `{enabled:true, configured:true}` | Host: `spanish2go.omegon.com.ar` |
+| **3** | Cablear Resend en Vercel PROD (`academia-prod`) | Vercel → Production | Idem; `email-status` configured | `APP_PUBLIC_URL` hoy = `https://academia-prod.vercel.app` (hasta T4 martes) |
+| **4** | Smoke inbox real | Buzón tuyo / Director | Invite o reset llega al correo | Alta alumno sin password **o** forgot password |
+| **5** | (Opcional pero recomendado) Registrar webhooks **TEST** MP/Stripe → QA | Dashboards MP/Stripe TEST | Delivery 2xx con firma válida | URLs: `https://spanish2go.omegon.com.ar/api/finance/webhooks/mercado-pago` y `…/stripe`. Vars TEST ya en Vercel QA |
+
+---
+
+## P1 — Martes 22/12 (cutover canónico) — solo ese día
+
+| # | Acción | Criterio | Rollback |
+| --- | --- | --- | --- |
+| **6** | T0 go/no-go del runbook | Health vercel.app OK; migrate ya hecho | No tocar DNS si falla |
+| **7** | DNS: quitar A Bluehost `162.241.230.134`; apuntar solo a Vercel | `dig` ya no es WP; health canónico Academia | Reponer A Bluehost |
+| **8** | TLS / dominio Verified en `academia-prod` | HTTPS OK en `spanish2go.online` | Tráfico en vercel.app |
+| **9** | Actualizar `APP_PUBLIC_URL` / `NEXT_PUBLIC_APP_URL` / `CORS` / `API_PUBLIC_URL` al canónico | Redeploy Ready; login canónico | Volver a vercel.app |
+| **10** | Webhooks **LIVE** MP/Stripe → `spanish2go.online/api/finance/webhooks/*` | Solo **después** de health canónico Academia | No registrar nunca al host WP |
+| **11** | Ensayo supervisado: membresía + 1:1/privada + MANUAL | Cobros/estados correctos | Conciliación manual |
+
+Seguir orden exacto: `GO_LIVE_TUESDAY_RUNBOOK.md` (T0→T7).
+
+---
+
+## P2 — Prep PROD útil (puede hacerse ya o justo post-DNS)
+
+| # | Acción | Criterio |
+| --- | --- | --- |
+| **12** | Preparar secrets LIVE MP/Stripe en `academia-prod` (**live**, no `sk_test_`) | Vars listadas; **sin** webhooks al canónico hasta #10 |
+| **13** | `MEMBERSHIP_LAPSE_API_URL` + `MEMBERSHIP_LAPSE_CRON_SECRET` → `https://academia-prod.vercel.app` (temporal) o canónico post-T4 | Workflow lapse no skip |
+| **14** | Snapshot Neon PROD fresco &lt;24h antes del cutover | Existe en panel Neon |
+| **15** | Confirmar política Meet: URL manual OK (ya decidido) **o** cablear Meet/Zoom LIVE | Conditions no exige API si mantienes manual |
+
+---
+
+## P3 — Post go-live / no bloquean martes
+
+| # | Acción |
+| --- | --- |
+| **16** | Backup restore drill documentado (Neon) |
+| **17** | Sentry/alerting prod |
+| **18** | Conciliación webhook tardío vs Charge CANCELLED (proceso manual) |
+| **19** | Producto Fase 9: dueAt / TTL booking / GROUP cron si negocio lo pide |
+
+---
+
+## Ya hecho (no reabrir)
+
+- Merge go-live → `qa` (#31) y `main` (#32)
+- Neon QA + PROD `db:deploy` (incl. `student_applications`, cancellation notice)
+- Smokes QA #74/#75 + auth multi-rol
+- Smokes PROD vercel.app: health, login SA/Director, registro apply/approve, finance settings
+- PSP TEST keys en Vercel QA; **no** dejar `sk_test_` en PROD (rompe boot)
+- Decisiones: #75 sin dueAt; GROUP OPEN no gatea meetingUrl; Meet URL manual OK
+- DNS **intacto** hasta martes
+
+---
+
+## Anti-patrones (no hacer)
+
+1. Meter `sk_test_` / sandbox MP en `academia-prod` con `ACADEMIA_ENV=production`.
+2. Registrar webhooks LIVE mientras `spanish2go.online` sea WordPress.
+3. Cambiar DNS antes de T0 del runbook.
+4. Copiar `AUTH_SECRET` / DB URLs entre QA y PROD.

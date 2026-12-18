@@ -5,7 +5,8 @@
 **Host PROD permitido:** `https://academia-prod.vercel.app`  
 **Host QA:** `https://spanish2go.omegon.com.ar` / `academia-sigma-virid.vercel.app`
 
-Marcar solo con evidencia. IDs → `GO_LIVE_EXECUTION_PLAN.md`.
+Marcar solo con evidencia. IDs → `GO_LIVE_EXECUTION_PLAN.md`.  
+**Acciones pendientes tuyas (priorizadas):** [`OPS_PENDING_OWNER.md`](./OPS_PENDING_OWNER.md).
 
 **Bitácora sesión 2026-12-18 (pre-martes):** PR #31 → `qa` (`6132585`); PR #32 → `main` (`aedb8da`); smokes QA P0 verdes; PSP TEST en Vercel QA; Resend sin API key.  
 **Seguimiento noche:** Neon PROD `db:deploy` OK; health + login SA/Director + registro apply/approve en `academia-prod.vercel.app`. DNS intacto.

@@ -1270,16 +1270,16 @@ no son dependencias técnicas obligatorias salvo las relaciones listadas abajo.
 
 ## Go-live MVP week (PROD, sin marketing / sin packs N) — IN PROGRESS
 
-Ops + product cutover to close functional MVP in ~1 week. Marketing Mailchimp/blog
-and class packs N stay out of this cutover. Runbook: `docs/GO_LIVE_MVP_WEEK.md`.
+Ops + product cutover. Marketing Mailchimp/blog y packs N **fuera**.  
+Runbooks: `docs/GO_LIVE_MVP_WEEK.md` · **acciones tuyas:** `docs/audits/environment/OPS_PENDING_OWNER.md`.
 
 ### Ops (operator secrets — code ready)
 - [x] Runbook Resend / DNS / MP-Stripe / Meet-Zoom / lapse cron (`docs/GO_LIVE_MVP_WEEK.md`).
 - [x] `GET /notifications/email-status` + Settings UI status line (no secrets).
-- [ ] Cablear Resend QA+PROD (`NOTIFICATIONS_ENABLED` + `RESEND_*`) + smoke inbox.
-- [ ] DNS/TLS `spanish2go.online` + MP/Stripe live webhooks + ensayo checkout.
-- [ ] Meet/Zoom Prod credentials + smoke create/update/cancel.
-- [ ] `MEMBERSHIP_LAPSE_*` secrets en Vercel + GitHub Action.
+- [ ] **P0 dueño Ops:** Cablear Resend QA+PROD (`NOTIFICATIONS_ENABLED` + `RESEND_*`) + smoke inbox.
+- [ ] **Martes:** DNS/TLS `spanish2go.online` + MP/Stripe LIVE webhooks + ensayo checkout.
+- [x] Meet Conditions = URL manual (API Meet/Zoom Prod opcional / Próximamente).
+- [ ] `MEMBERSHIP_LAPSE_*` secrets en Vercel + GitHub Action (apuntar vercel.app hasta T4).
 
 ### Product (código)
 - [x] Alta staff existente + UI **Reenviar invitación** en ficha estudiante.
@@ -1288,28 +1288,20 @@ and class packs N stay out of this cutover. Runbook: `docs/GO_LIVE_MVP_WEEK.md`.
 - [x] Labels de cargo con membresía / descripción clase privada.
 - [x] Acceso clase + cancelación cobro (#75): tope 1 clase OPEN, paquete OPEN oculta meetingUrl, `classCancellationNoticeHours` (default 48), `studentName` en cargos admin.
 - [x] `POST /finance/charges/:id/cancel` + botón **Anular** en `/dashboard/finance` (FIN-P1-01).
-- [ ] Smoke E2E en QA/PROD tras migraciones (`20261218180000_student_applications` + `20261218190000_finance_cancellation_notice` + previas pendientes).
+- [x] Smoke QA+PROD tras migraciones (registro/approve/finance settings; QA #75 gate/cancel).
 
 ### Acceptance
-- [ ] Alumno se da de alta por staff e invite por email (inbox real).
-- [ ] Solicitud pública → staff aprueba → invite → activación.
-- [ ] Membresía + AMP-06 1:1 + MANUAL/comprobante pagan en Prod.
-- [ ] Meet o Zoom (o URL manual) funcionales en una clase real.
-- [ ] Marketing **no** requerido en Prod esta semana.
+- [ ] Alumno se da de alta por staff e invite por email (inbox real) — **bloqueado Resend**.
+- [x] Solicitud pública → staff aprueba (API/UI path) en QA+PROD vercel.app; activación mail pendiente Resend.
+- [ ] Membresía + AMP-06 1:1 + MANUAL/comprobante pagan en Prod (ensayo supervisado).
+- [x] Meet URL manual funcional en clase (política Conditions).
+- [x] Marketing **no** requerido en Prod esta semana.
 
-### Auditoría entornos (2026-12-18, solo lectura)
-- [x] Entregables en `docs/audits/environment/` — veredicto PROD **NOT READY** (DNS canónico WP; go-live PR #31; OPS Resend/PSP/Meet/lapse).
-
-### Plan go-live hacia READY WITH CONDITIONS (planificación 2026-12-18)
-DNS canónico `spanish2go.online` **reservado al martes 22/12/2026**. Hasta entonces: QA + PROD vía `academia-prod.vercel.app`.
-- [x] `GO_LIVE_EXECUTION_PLAN.md` — fases 0–9 + tareas ID.
-- [x] `GO_LIVE_PRE_TUESDAY_CHECKLIST.md` — todo lo ejecutable antes del martes.
-- [x] `GO_LIVE_TUESDAY_RUNBOOK.md` — cutover DNS/TLS/webhooks/ensayos.
-- [x] `GO_LIVE_BLOCKERS.md` — P0, decisiones Producto (dueAt / GROUP / Meet), riesgos.
-- [x] Ejecutar pre-martes (2026-12-18): PR #31 → `qa` + migrate Neon QA + smokes P0 #74/#75; PR #32 → `main`; PSP TEST en Vercel QA (webhooks validan firma); `APP_PUBLIC_URL` PROD → vercel.app.
-- [x] Neon PROD `db:deploy` + smoke health/login/registro/approve en `academia-prod.vercel.app` (2026-12-18 noche).
-- [ ] **Ops inmediato (antes martes):** `RESEND_*` + `NOTIFICATIONS_ENABLED` QA/PROD + smoke inbox; opcional registrar webhooks TEST en dashboards; **no** meter `sk_test_` en PROD.
-- [ ] Martes 22: runbook DNS (no adelantar).
+### Auditoría / plan entornos
+- [x] Entregables `docs/audits/environment/` — veredicto: **CONDITIONAL vercel.app** / **NOT READY canónico**.
+- [x] Pre-martes ejecutado: #31→qa, #32→main, migrate QA+PROD, smokes, PSP TEST QA.
+- [x] `OPS_PENDING_OWNER.md` — listado priorizado acciones Ops.
+- [ ] Martes 22: `GO_LIVE_TUESDAY_RUNBOOK.md` (no adelantar DNS).
 
 ## Future backlog
 

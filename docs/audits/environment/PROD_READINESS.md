@@ -2,25 +2,28 @@
 
 | Campo | Valor |
 | --- | --- |
-| Fecha | 2026-12-18 |
-| Veredicto | **NOT READY** |
-| Modo | Solo lectura |
+| Fecha | 2026-12-18 (update noche) |
+| Veredicto | **CONDITIONAL — vercel.app** / **NOT READY — canónico** |
+| Modo | Seguimiento post pre-martes |
 
 ---
 
 ## 1. Veredicto
 
-**NOT READY** para operar con estudiantes, docentes, administración, pagos y clases reales bajo el producto go-live acordado.
+**Operable en fallback** `https://academia-prod.vercel.app` para validación y staff (código go-live + Neon migrado + login/registro smoke).
 
-Justificación (evidencia, no inferencia de “compila”):
+**NO READY para tráfico canónico** `https://spanish2go.online` hasta cutover DNS del **martes 22/12/2026** (sigue WordPress Bluehost).
 
-1. El dominio canónico **`https://spanish2go.online` no sirve Academia** (DNS A `162.241.230.134` → WordPress Bluehost). Health canónico = 404 HTML. (**X**)
-2. El corte de producto de la semana (**#74 registro**, **#75 deuda/cancelación**, cancel Charge UI) está en PR [#31](https://github.com/omegonstudio/academia/pull/31) **abierto** hacia `qa`; **no** está en `origin/main`. `/registro` = 404 en PROD Vercel. (**X**/**C**)
-3. Migraciones `student_applications` + `finance_cancellation_notice` **no** pueden considerarse aplicadas en Neon PROD. (**C** + ausencia en `main`)
-4. Resend, MP/Stripe LIVE, Meet/Zoom, `MEMBERSHIP_LAPSE_*` figuran **pendientes de operador** en checklist. (**D**); sin evidencia de smoke LIVE. (**N**)
-5. Finanzas: varios FIN-P1 y FIN-P0-02 (dueAt) siguen abiertos; LIVE PSP **NO VERIFICADO**.
+**Conditions de negocio aún incompletas** sin Resend inbox + ensayo de pago (MANUAL o PSP) supervisado.
 
-Fallback `https://academia-prod.vercel.app` tiene **health OK** (config+DB) — demuestra que el **proyecto Vercel+Neon PROD arranca**, no que el go-live de negocio esté cerrado.
+Justificación actualizada:
+
+1. DNS canónico **sigue FAIL** (A → Bluehost WP). (**X** — sin cambio intencional)
+2. Go-live #74/#75 **en `main`** (PR #32) + migraciones Neon PROD aplicadas. (**X**/CLI)
+3. Health + login SA/Director + `/registro` apply/approve OK en vercel.app. (**X**)
+4. Resend **no cableado** (`email-status` enabled/configured false). (**X**)
+5. MP/Stripe LIVE + webhooks canónicos: prep OK; activación **post-DNS**. TEST en QA cableado. (**D**/X)
+6. Meet: política **URL manual** aceptada para Conditions.
 
 ---
 
@@ -28,14 +31,15 @@ Fallback `https://academia-prod.vercel.app` tiene **health OK** (config+DB) — 
 
 | Área | Evidencia |
 | --- | --- |
-| Runtime PROD Vercel + Neon | Health 200 `configuration: pass`, `database: pass` en `academia-prod.vercel.app` (**X**); checklist login SA/Director 2026-12-11 (**D**) |
-| Arquitectura 3 tiers documentada | `DEPLOY-CHECKLIST.md`, `INFRASTRUCTURE.md` (**C**) |
-| Auth/roles/ownership en código | Cookie session, permissions, AccessScope, password reset (**C**) |
-| Academia live MVP en código | Cursos, grupos, clases, calendar, asistencia (**C**) |
-| Ledger financiero + webhooks adapters | Charge/Payment/Allocation/Settlement/Submission; firma webhook (**C**/tests) |
-| Membresía Nivel Plata (código) | Checkout + activate + lapse endpoint (**C**) |
-| Separación Neon QA/PROD (documentada) | Checklist 2026-12 (**D**) |
-| CI de calidad en merge | `.github/workflows/ci.yml` (**C**) |
+| Runtime PROD Vercel + Neon | Health pass/pass vercel.app (**X**) |
+| Código go-live en `main` | PR #32 mergeado (**X**) |
+| Migraciones 18-dic Neon PROD | `db:deploy` 4 migraciones (**X**) |
+| Registro / applications PROD | apply 201 + approve 200 (**X**) |
+| Auth SA/Director PROD | login 200 post-bootstrap smoke (**X**) |
+| Finance settings PROD | noticeHours=48 (**X**) |
+| QA smokes #74/#75 | bitácora checklist (**X**) |
+| PSP TEST en Vercel QA | vars + webhook signature check (**X**) |
+| Arquitectura / CI / ledger / membresía código | (**C**/tests) |
 
 ---
 
@@ -43,74 +47,39 @@ Fallback `https://academia-prod.vercel.app` tiene **health OK** (config+DB) — 
 
 | Área | Estado |
 | --- | --- |
-| DNS/TLS `spanish2go.online` → Vercel | **FAIL** (**X**) |
-| Deploy go-live (#74/#75) en `main` | **NO** (PR a `qa` abierto) |
-| Migraciones 2026-12-18 en Neon PROD | **Sin evidencia de apply** |
-| Resend PROD | CFG operador |
-| MP/Stripe LIVE + webhooks en URL canónica | CFG + bloqueado por DNS |
-| Meet/Zoom PROD smoke | CFG |
+| DNS/TLS `spanish2go.online` → Vercel | **FAIL** hasta martes |
+| Resend QA/PROD + smoke inbox | CFG operador |
+| MP/Stripe LIVE + webhooks canónicos | CFG + bloqueado por DNS |
+| Ensayo pago supervisado PROD | PENDIENTE |
 | MEMBERSHIP_LAPSE cron secrets | CFG |
-| E2E pagos reales | NO VERIFICADO |
-| Backup drill / offsite verificado | PENDIENTE |
-| Marketing | **OOS** (no bloquea por sí mismo) |
+| Meet/Zoom API PROD | Opcional (URL manual OK) |
+| Backup restore drill | PENDIENTE |
 
 ---
 
-## 4. Bloqueantes PROD (P0)
+## 4. Bloqueantes
 
-| ID | Descripción | Dueño |
-| --- | --- | --- |
-| **ENV-P0-01** | `spanish2go.online` apunta a WordPress, no a `academia-prod` | Operador DNS |
-| **ENV-P0-02** | Código go-live + migraciones no en `main`/Neon PROD | Dev (merge) + Ops (`db:deploy`) |
-| **ENV-P0-03** | Webhooks/emails/`APP_PUBLIC_URL` canónicos no confiables hasta DNS | Operador + Dev config |
-| **PAY-LIVE** (histórico) | Primer cobro real sin ensayo supervisado | Ops + Dev |
-| **FIN-P0-*** residual | FIN-P0-02 dueAt; resto #75 solo tras deploy | Producto |
+| ID | Descripción | Dueño | Estado |
+| --- | --- | --- | --- |
+| **ENV-P0-01** | Canónico → WordPress | Ops DNS | Abierto → **martes** |
+| **ENV-P0-02** | Go-live + migrate | Dev+Ops | **CERRADO** |
+| **ENV-P0-03** | Webhooks/emails canónicos | Ops | Prep sí; activar martes |
+| **RESEND** | Inbox real | Ops | **Abierto — P0 pre-martes** |
+| **PAY-LIVE** | Ensayo cobro real | Ops+Dev | Post-DNS |
 
-*(OPS-01 “deploy DO nunca ejecutado” de auditoría nov-2025 queda **recontextualizado**: Prod actual es Vercel; el riesgo vigente es DNS + go-live slice + LIVE providers.)*
-
----
-
-## 5. Pendientes del operador (OPS)
-
-1. DNS `spanish2go.online` → solo Vercel; quitar A Bluehost `162.241.230.134`.
-2. Smoke `https://spanish2go.online/api/health` → pass/pass.
-3. `NOTIFICATIONS_ENABLED` + `RESEND_*` PROD (y QA).
-4. MP/Stripe LIVE + webhook secrets → URLs `spanish2go.online/api/finance/webhooks/*`.
-5. Meet y/o Zoom credenciales API + smoke status/create.
-6. `MEMBERSHIP_LAPSE_API_URL` + `MEMBERSHIP_LAPSE_CRON_SECRET` (Vercel + GitHub).
-7. Tras merge a `main`: `npm run db:deploy` con `DATABASE_URL_UNPOOLED` PROD (migraciones 18-dic).
-8. Ensayo supervisado: membresía + 1:1/privada + comprobante MANUAL.
+Lista accionable: [`OPS_PENDING_OWNER.md`](./OPS_PENDING_OWNER.md).
 
 ---
 
-## 6. Fuera de alcance (no bloquean Ready)
-
-- Marketing Mailchimp/blog/campañas (**OOS**).
-- Packs N clases.
-- Auto-renovación membresía / payouts automáticos.
-- LMS cobrado / native video / mobile / AI.
-
----
-
-## 7. Condiciones para reclasificar
+## 5. Condiciones para reclasificar
 
 | Nuevo veredicto | Condiciones mínimas |
 | --- | --- |
-| **READY WITH CONDITIONS** | DNS canónico OK + go-live mergeado + migraciones aplicadas + Resend smoke + al menos un path de pago (MANUAL o un PSP) ensayado; Meet puede ser URL manual; FIN-P1 aceptados por negocio |
-| **READY** | Anterior + MP **y** Stripe LIVE smoke + Meet/Zoom o política firmada de URL manual + lapse cron verde + backup drill documentado |
+| **READY WITH CONDITIONS** | DNS canónico OK + Resend smoke + ≥1 path pago (MANUAL o un PSP) ensayado; Meet URL manual OK |
+| **READY** | Anterior + MP **y** Stripe LIVE smoke + lapse cron verde + backup drill |
 
-Hoy: **NOT READY**.
-
----
-
-## 8. Relación con auditorías previas
-
-| Documento | Uso |
-| --- | --- |
-| `PRODUCTION_READINESS_AUDIT.md` | Histórico; **AUTH-RESET** y **UI-MEMBER** obsoletos; OPS-01 DO desactualizado vs Vercel |
-| `FINANCE_AUDIT.md` | Fuente FIN-*; Fase B parcialmente hecha en PR #31 |
-| `GO_LIVE_MVP_WEEK.md` | Plan ops vigente; checkboxes DNS/Resend/PSP aún abiertos |
+Hoy: **CONDITIONAL (vercel.app)** / **NOT READY (canónico + Conditions completas)**.
 
 ---
 
-*Ver plan ordenado en `GO_LIVE_ACTION_PLAN.md`.*
+*Plan: `GO_LIVE_ACTION_PLAN.md` · Runbook martes: `GO_LIVE_TUESDAY_RUNBOOK.md` · Acciones tuyas: `OPS_PENDING_OWNER.md`.*
