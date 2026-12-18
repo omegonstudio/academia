@@ -1,7 +1,7 @@
 # ENVIRONMENT_AUDIT — Academia (DEV + QA + PROD)
 
-> **Update 2026-12-18 noche:** el cuerpo de este audit es el snapshot de solo-lectura de la mañana.  
-> Estado vigente: go-live en `main` (#32), Neon QA+PROD migrados, smokes vercel.app OK, DNS canónico **sigue** WP (freeze martes).  
+> **Update 2026-12-18 noche+:** el cuerpo abajo es snapshot histórico de la mañana (varios ítems ya cerrados).  
+> Estado vigente: go-live en `main` (#32+#38 docs), Neon QA+PROD migrados, smokes vercel.app (registro/IDOR/reset API/lapse) OK, DNS canónico **sigue** WP (freeze martes), Resend **sigue** Ops.  
 > Veredicto actual → [`PROD_READINESS.md`](./PROD_READINESS.md) · Acciones Ops → [`OPS_PENDING_OWNER.md`](./OPS_PENDING_OWNER.md).
 
 | Campo | Valor |
@@ -134,7 +134,7 @@ Fuente canónica: `.env.example`, `apps/api/src/config/env.ts`, `docs/INFRASTRUC
 | --- | --- |
 | `NOTIFICATIONS_ENABLED`, `RESEND_*` | Pendiente operador QA+PROD (**D**) |
 | `GOOGLE_MEET_*`, `ZOOM_*` | Pendiente smoke PROD (**D**) |
-| `MEMBERSHIP_LAPSE_API_URL`, `MEMBERSHIP_LAPSE_CRON_SECRET` | Pendiente (**D**) |
+| `MEMBERSHIP_LAPSE_API_URL`, `MEMBERSHIP_LAPSE_CRON_SECRET` | **Cableado** PROD vercel.app + dry-run OK (**X** 2026-12-18); URL canónica = martes |
 
 ### Observación
 
@@ -336,10 +336,10 @@ Migraciones marketing existen en repo; no son bloqueantes de operación académi
 | ID | Sev | Tema |
 | --- | --- | --- |
 | **ENV-P0-01** | P0 OPS | `spanish2go.online` → Bluehost/WordPress, no Vercel |
-| **ENV-P0-02** | P0 | Go-live #74/#75 + migraciones no en `qa`/`main` / hosted |
+| **ENV-P0-02** | P0 | ~~Go-live + migraciones~~ → **CERRADO** (#32 + `db:deploy`) |
 | **ENV-P0-03** | P0 OPS | Pagos/webhooks/emails canónicos PROD no confiables hasta DNS |
 | **ENV-P1-01** | P1 | Health no expone `ACADEMIA_ENV` |
-| **ENV-P1-02** | P1 OPS | Resend / PSP LIVE / Meet / lapse sin evidencia de configuración |
+| **ENV-P1-02** | P1 OPS | Resend / PSP LIVE pendientes; Meet=manual; lapse cron **OK** vercel.app |
 | **ENV-P1-03** | P1 | FIN-P0-02 / FIN-P1-02…07 abiertos |
 | **ENV-P2-01** | P2 | CSP, backups drill, E2E, marketing OOS |
 
