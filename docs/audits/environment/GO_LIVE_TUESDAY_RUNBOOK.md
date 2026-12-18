@@ -27,10 +27,13 @@ Fallback si falla DNS: `https://academia-prod.vercel.app` (ya validado en Fase 7
 
 | # | Check | Criterio | Si falla |
 | --- | --- | --- | --- |
-| T0.1 | `main` tiene go-live + migrate PROD hecho | Fase 7 done | **ABORT** — no tocar DNS |
+| T0.1 | `main` tiene go-live + **migrate PROD** hecho | Fase 7: GL-7-05 done (`student_applications` existe; `/api/public/student-applications` ≠ 500) | **ABORT** — no tocar DNS |
 | T0.2 | `academia-prod.vercel.app/api/health` pass/pass | JSON ok | **ABORT** |
 | T0.3 | Snapshot Neon PROD &lt; 24h o fresco | Existe | Crear snapshot antes de seguir |
-| T0.4 | Vars LIVE preparadas (no activas en dominio WP) | Lista Ops | Completar prep; no DNS aún |
+| T0.4 | Vars LIVE preparadas (no activas en dominio WP) | Lista Ops; **nunca** `sk_test_` en PROD (`ACADEMIA_ENV=production` refuse boot) | Completar prep; no DNS aún |
+| T0.5 | `APP_PUBLIC_URL` aún en vercel.app OK hasta T4 | Invite/CORS operables en fallback | — |
+
+**Handoff 2026-12-18:** código go-live en `main` (PR #32). **Antes del martes Ops debe:** (1) Neon login / decrypt `DATABASE_URL_UNPOOLED` PROD, (2) snapshot + `db:deploy`, (3) bootstrap password SA/Director, (4) `RESEND_*` + `NOTIFICATIONS_ENABLED`, (5) opcional registrar webhooks TEST en QA dashboards. DNS **no** tocar.
 
 ---
 

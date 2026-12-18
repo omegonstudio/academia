@@ -1306,7 +1306,8 @@ DNS canónico `spanish2go.online` **reservado al martes 22/12/2026**. Hasta ento
 - [x] `GO_LIVE_PRE_TUESDAY_CHECKLIST.md` — todo lo ejecutable antes del martes.
 - [x] `GO_LIVE_TUESDAY_RUNBOOK.md` — cutover DNS/TLS/webhooks/ensayos.
 - [x] `GO_LIVE_BLOCKERS.md` — P0, decisiones Producto (dueAt / GROUP / Meet), riesgos.
-- [ ] Ejecutar pre-martes: CI+merge PR #31 → QA → migrate → smokes → promote `main` (ver checklist).
+- [x] Ejecutar pre-martes (2026-12-18): PR #31 → `qa` + migrate Neon QA + smokes P0 #74/#75; PR #32 → `main`; PSP TEST en Vercel QA (webhooks validan firma); `APP_PUBLIC_URL` PROD → vercel.app.
+- [ ] **Ops inmediato (antes martes):** Neon PROD snapshot + `db:deploy` unpooled (hoy `student_applications` ausente → apply 500); bootstrap passwords SA/Director; `RESEND_*` + `NOTIFICATIONS_ENABLED` QA/PROD; **no** meter `sk_test_` en PROD.
 - [ ] Martes 22: runbook DNS (no adelantar).
 
 ## Future backlog
