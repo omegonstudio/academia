@@ -1882,3 +1882,48 @@ keeps a plain array schema (no Zod `.transform`). AMP-05 catalog can reuse
   `accessScope`. The only activation path is unchanged: staff approve →
   `approvePaymentSubmission` → MANUAL Payment → `succeedPayment` →
   `activateMembershipForCharge` (no RevenueAllocation, #65).
+
+## 74. Public student registration via application + staff approval (2026-12-18)
+
+**Context.** MVP go-live needs both staff-provisioned students (invite/activation)
+and a public intake path. Instant self-serve User creation would bypass placement
+and community gatekeeping.
+
+**Decision.** Public `/registro` creates a `StudentApplication` (`PENDING`) only —
+no `User`/`Student` until staff approves. Staff bandeja
+`/dashboard/students/applications` sets placement level, optionally assigns a
+teacher, then `createStudent` (invite path) + `ACCOUNT_ACTIVATION_INVITED`.
+Reject sends a best-effort Resend notice without an in-app Notification (no user
+yet). Staff still create students directly via `POST /students`. New notification
+type `STUDENT_APPLICATION_RECEIVED` alerts SUPER_ADMIN/DIRECTOR. Marketing
+subscribe remains a separate lead path (#72). Packs N clases stay deferred (#73).
+
+**Consequence.** Ops must enable Resend for invites to land. Migration
+`20261218180000_student_applications`. Go-live checklist:
+`docs/GO_LIVE_MVP_WEEK.md`.
+
+## 75. Class access gate + cancellation billing window (2026-12-18)
+
+**Context.** Finance audit (`docs/audits/FINANCE_AUDIT.md` §7) required explicit
+rules for when a student may see `meetingUrl` and when cancelling a class voids
+the Charge. Pay-per-class debt must not snowball; package/membership debt is
+stricter.
+
+**Decision.**
+1. **Package / membership:** any OPEN Charge with `subscriptionId` hides
+   `meetingUrl` for STUDENT (list/detail/calendar).
+2. **Pay-per-class:** max **1** OPEN class-session Charge (`classSessionId` set,
+   `subscriptionId` null). With 0 or 1 debt the student still sees the link;
+   with ≥2 debts the link is stripped. Auto-charge and private booking refuse a
+   second OPEN class debt.
+3. **Cancellation:** academy setting `classCancellationNoticeHours` (default
+   **48**, range 1–720). On soft-cancel / `isActive=false`, if
+   `startAt − now ≥ noticeHours` → cancel OPEN Charge; otherwise keep it
+   (student still owes).
+4. Staff finance Charge DTOs include `studentName` for operable admin panels.
+5. Staff may manually cancel OPEN Charges via `POST /finance/charges/:id/cancel`
+   (`finance.update`) + UI **Anular** (FIN-P1-01).
+
+**Consequence.** Migration `20261218190000_finance_cancellation_notice`. Meeting
+URL remains stored; gate is response-only for STUDENT. Paid Charges are never
+auto-refunded by cancel.

@@ -1268,7 +1268,37 @@ no son dependencias técnicas obligatorias salvo las relaciones listadas abajo.
 - [x] AMP-06 clases privadas + avatar docente (#73).
 - [ ] Siguiente código producto: **MEJ-02**.
 
+## Go-live MVP week (PROD, sin marketing / sin packs N) — IN PROGRESS
+
+Ops + product cutover to close functional MVP in ~1 week. Marketing Mailchimp/blog
+and class packs N stay out of this cutover. Runbook: `docs/GO_LIVE_MVP_WEEK.md`.
+
+### Ops (operator secrets — code ready)
+- [x] Runbook Resend / DNS / MP-Stripe / Meet-Zoom / lapse cron (`docs/GO_LIVE_MVP_WEEK.md`).
+- [x] `GET /notifications/email-status` + Settings UI status line (no secrets).
+- [ ] Cablear Resend QA+PROD (`NOTIFICATIONS_ENABLED` + `RESEND_*`) + smoke inbox.
+- [ ] DNS/TLS `spanish2go.online` + MP/Stripe live webhooks + ensayo checkout.
+- [ ] Meet/Zoom Prod credentials + smoke create/update/cancel.
+- [ ] `MEMBERSHIP_LAPSE_*` secrets en Vercel + GitHub Action.
+
+### Product (código)
+- [x] Alta staff existente + UI **Reenviar invitación** en ficha estudiante.
+- [x] Registro público `/registro` + `StudentApplication` + bandeja approve/reject (#74).
+- [x] Panel finanzas: tabs origen (membresía / clases / matrícula) + crear liquidación.
+- [x] Labels de cargo con membresía / descripción clase privada.
+- [x] Acceso clase + cancelación cobro (#75): tope 1 clase OPEN, paquete OPEN oculta meetingUrl, `classCancellationNoticeHours` (default 48), `studentName` en cargos admin.
+- [x] `POST /finance/charges/:id/cancel` + botón **Anular** en `/dashboard/finance` (FIN-P1-01).
+- [ ] Smoke E2E en QA/PROD tras migraciones (`20261218180000_student_applications` + `20261218190000_finance_cancellation_notice` + previas pendientes).
+
+### Acceptance
+- [ ] Alumno se da de alta por staff e invite por email (inbox real).
+- [ ] Solicitud pública → staff aprueba → invite → activación.
+- [ ] Membresía + AMP-06 1:1 + MANUAL/comprobante pagan en Prod.
+- [ ] Meet o Zoom (o URL manual) funcionales en una clase real.
+- [ ] Marketing **no** requerido en Prod esta semana.
+
 ## Future backlog
+
 
 These must remain visible in the roadmap but are not MVP:
 - [ ] Native video.

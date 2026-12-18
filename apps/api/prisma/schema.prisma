@@ -70,6 +70,15 @@ enum StudentAccessScope {
   @@map("student_access_scope")
 }
 
+/// Public /registro intake before staff creates User+Student.
+enum StudentApplicationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+
+  @@map("student_application_status")
+}
+
 enum MembershipBillingPeriod {
   MONTH
   QUARTER
@@ -189,6 +198,7 @@ model User {
   paymentSubmissionEvents     PaymentSubmissionEvent[] @relation("PaymentSubmissionEventActor")
   marketingCampaignsCreated   MarketingCampaign[] @relation("MarketingCampaignCreatedBy")
   blogPostsUpdated            BlogPost[] @relation("BlogPostUpdatedBy")
+  studentApplicationsReviewed StudentApplication[] @relation("ApplicationReviewedBy")
 
   @@index([role])
   @@map("users")
@@ -320,10 +330,46 @@ model Student {
   onlineQuizAttempts   OnlineQuizAttempt[]
   onlineSubmissions    OnlineLessonSubmission[]
   privateClassBookings PrivateClassBooking[]
+  applicationsApproved StudentApplication[] @relation("ApplicationApprovedStudent")
 
   @@index([isActive])
   @@index([lastName, firstName])
   @@map("students")
+}
+
+/// Public registration request. User/Student only exist after staff APPROVED.
+model StudentApplication {
+  id String @id @default(uuid()) @db.Uuid
+
+  email     String @db.VarChar(254)
+  firstName String @map("first_name") @db.VarChar(80)
+  lastName  String @map("last_name") @db.VarChar(80)
+
+  /// Optional CEFR self-report from /registro.
+  selfReportedLevel String? @map("self_reported_level") @db.VarChar(8)
+  goals             String? @db.VarChar(2000)
+
+  status StudentApplicationStatus @default(PENDING)
+
+  /// Placement decided by staff on approve.
+  assignedLevel     String? @map("assigned_level") @db.VarChar(8)
+  assignedTeacherId String? @map("assigned_teacher_id") @db.Uuid
+  assignedTeacher   Teacher? @relation(fields: [assignedTeacherId], references: [id], onDelete: SetNull)
+
+  studentId String?  @map("student_id") @db.Uuid
+  student   Student? @relation("ApplicationApprovedStudent", fields: [studentId], references: [id], onDelete: SetNull)
+
+  reviewNotes      String?   @map("review_notes") @db.VarChar(2000)
+  reviewedByUserId String?   @map("reviewed_by_user_id") @db.Uuid
+  reviewedBy       User?     @relation("ApplicationReviewedBy", fields: [reviewedByUserId], references: [id], onDelete: SetNull)
+  reviewedAt       DateTime? @map("reviewed_at") @db.Timestamptz(3)
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([status, createdAt(sort: Desc)])
+  @@index([email])
+  @@map("student_applications")
 }
 
 /// HR profile for ADMINISTRATIVE users (#55). Salary is reference-only (no Finance settlement yet).
@@ -387,6 +433,7 @@ model Teacher {
   privateOffers         TeacherPrivateOffer[]
   availabilityWindows   TeacherAvailabilityWindow[]
   privateClassBookings  PrivateClassBooking[]
+  applicationAssignments StudentApplication[]
 
   @@index([isActive])
   @@index([availability])
@@ -810,6 +857,10 @@ model AcademyFinanceSettings {
 
   /// Allowed writable: 40 | 50 | 60 | 70 | 80 | 90. Enforced in domain + DB check.
   academyPercentage Int @map("academy_percentage")
+
+  /// Hours before class startAt: cancel with ≥ this notice → no charge (cancel OPEN).
+  /// Default 48 (= 2 days). Editable by SUPER_ADMIN/DIRECTOR (FINANCE_AUDIT §7).
+  classCancellationNoticeHours Int @default(48) @map("class_cancellation_notice_hours")
 
   updatedAt       DateTime @updatedAt @map("updated_at")
   updatedByUserId String?  @map("updated_by_user_id") @db.Uuid

@@ -46,6 +46,11 @@ Legend:
 | `[x]`  | `GET/POST /marketing/blog-posts` · `PATCH /marketing/blog-posts/:id` | SA/Director; `authorName`; `coverUrl` firmada. |
 | `[x]`  | `POST /marketing/blog-posts/:id/cover/upload` · `POST .../cover/complete` · `DELETE .../cover` | SA/Director; imagen JPEG/PNG/WebP. |
 | `[x]`  | `/asesoria` | CTA asesoría gratuita 30 min vía mailto/tel público; sin booking automático. En sitemap. |
+| `[x]`  | `/registro` | Solicitud pública de inscripción (#74). No crea User; staff aprueba en `/dashboard/students/applications`. En sitemap. |
+| `[x]`  | `POST /public/student-applications` | Público; rate-limit; crea `StudentApplication` PENDING. |
+| `[x]`  | `GET /student-applications` · `GET .../:id` | `students.read`. |
+| `[x]`  | `POST /student-applications/:id/approve` · `.../reject` | `students.create`; approve → createStudent + invite (+ teacher opcional). |
+| `[x]`  | `GET /notifications/email-status` | Auth; `{ enabled, configured }` sin secretos (go-live Resend). |
 | `[x]`  | —           | **Decisión:** no se restauran rutas legacy EN `/about|/courses|/teachers|/contact`. Catálogo LMS vive en `/cursos` (no en `/courses`). |
 
 Auth & shell: HttpOnly session (`GET /auth/me`). Módulos operativos del dashboard
@@ -59,8 +64,9 @@ cableados a API real (Fase 3). Sin DEV bypass. `lib/academy-data.ts` eliminado (
 | `[x]`  | `/dashboard` | Gated by server `getSession()` → `/login`. Shell identity from `/auth/me`. Hub operativo vía módulos Fase 3. |
 | `[x]`  | `/dashboard/membership` | Planes Nivel Plata + panel alumno + selector de profesor AMP-05/#70 (cambiar profe; FULL; avatar). Admin planes SUPER_ADMIN/DIRECTOR; ADMINISTRATIVE solo lectura. |
 | `[x]`  | `/dashboard/student/clases-privadas` | Wizard compra 1:1 AMP-06/#73 (oferta → slot → checkout real). FULL; MEMBERSHIP_ONLY ve copy de reactivación. Distinto de Membresía. |
-| `[x]`  | `/dashboard/students` | API real `GET/POST /students`. Session gate via layout. |
-| `[x]`  | `/dashboard/students/[id]` | API real `GET/PATCH/DELETE`; teacher via `/students/:id/teacher`. |
+| `[x]`  | `/dashboard/students` | API real `GET/POST /students`. Session gate via layout. Link a solicitudes. |
+| `[x]`  | `/dashboard/students/applications` | Bandeja `/registro`: listar/aprobar/rechazar (`students.read` / `students.create`). |
+| `[x]`  | `/dashboard/students/[id]` | API real `GET/PATCH/DELETE`; teacher via `/students/:id/teacher`; reenviar invitación. |
 | `[x]`  | `/dashboard/teachers` | API real `GET/POST /teachers` (+ `levels[]` CEFR AMP-02/#68, availability, academy % override #55). |
 | `[x]`  | `/dashboard/teachers/[id]` | API real `GET/PATCH/DELETE` (+ multi-level AMP-02/#68; split #55; avatar upload; ofertas privadas + ventanas AMP-06). |
 | `[x]`  | `/dashboard/assignments` | API real assign via `POST /students/:id/teacher` (MEJ-01: solo profesores cuyo `levels` incluye el nivel del estudiante). |
@@ -115,7 +121,7 @@ cableados a API real (Fase 3). Sin DEV bypass. `lib/academy-data.ts` eliminado (
 | `[x]`  | `POST /teachers/:id/avatar/upload` · `POST .../avatar/complete` · `DELETE .../avatar` | `teachers.update`; MIME imagen + magic bytes; storage S3. |
 | `[x]`  | `GET/POST /teachers/:id/availability-windows` · `DELETE .../availability-windows/:windowId` | Staff; ventanas semanales AMP-06. |
 | `[x]`  | `GET/POST /private-class-offers` · `PATCH /private-class-offers/:id` | Staff (`teachers.read`/`update`); precio desde Course. |
-| `[x]`  | `GET /students/me/private-class-offers` · `GET .../:offerId/slots` · `POST /students/me/private-class-bookings` · `GET .../bookings/:id` | STUDENT + FULL; booking + checkout Payment Domain (#73). |
+| `[x]`  | `GET /students/me/private-class-offers` · `GET .../:offerId/slots` · `POST /students/me/private-class-bookings` · `GET .../bookings/:id` | STUDENT + FULL; booking + checkout Payment Domain (#73). POST booking → 409 si paquete OPEN o ya hay 1 clase adeudada (#75). |
 | `[x]`  | `GET /students/:id/teacher` | `assignments.read` o el propio STUDENT. Asignación actual. |
 | `[x]`  | `POST /students/:id/teacher` | `requirePermission(assignments, create)`. Asigna/reemplaza profesor. TEACHER no puede autoasignarse (actor = sesión). MEJ-01: rechazo si niveles incompatibles. |
 | `[x]`  | `DELETE /students/:id/teacher` | `requirePermission(assignments, update)`. Quita la asignación actual. |
@@ -143,14 +149,14 @@ cableados a API real (Fase 3). Sin DEV bypass. `lib/academy-data.ts` eliminado (
 | `[x]`  | `GET /groups/:id/students` | `requirePermission(groups, read)`. Enrollments activos (ids; sin perfil privado extra). |
 | `[x]`  | `POST /groups/:id/students` | `requirePermission(groups, update)`. Enroll Student activo; máx. 15; sin auto-assignment Teacher. |
 | `[x]`  | `DELETE /groups/:id/students/:studentId` | `requirePermission(groups, update)`. Baja lógica del enrollment. |
-| `[x]`  | `GET /classes` | Auth. `classes.read` → todas; TEACHER → Groups propios; STUDENT → Groups con Enrollment activo. `?groupId=` opcional. |
+| `[x]`  | `GET /classes` | Auth. `classes.read` → todas; TEACHER → Groups propios; STUDENT → Groups con Enrollment activo. `?groupId=` opcional. STUDENT: `meetingUrl` null si paquete OPEN o ≥2 clases OPEN (#75). |
 | `[x]`  | `POST /classes` | Auth. `classes.create` (admin) o TEACHER del Group. `groupId` + `startAt` + `meetingUrl?` + `meetingDescription?` + `createGoogleMeet?` + `createZoom?` (XOR entre sí y con `meetingUrl`); duración de Course.serviceType. Overlap → 409. Fallo Meet/Zoom post-insert → 201 + `meetCreationFailed` / `zoomCreationFailed`. Zoom ok + Calendar link fail → 201 + `calendarSyncFailed` (Zoom conservado). |
-| `[x]`  | `GET /classes/:id` | Auth. Misma regla ownership que list; IDOR → 403. Incluye meetingUrl, googleCalendarEventId, zoomMeetingId, meetingDescription. |
-| `[x]`  | `PATCH /classes/:id` | Auth. `classes.update` (admin) o TEACHER del Group. `startAt` / `isActive` / `meetingUrl` / `meetingDescription` / `createGoogleMeet` / `removeGoogleMeet` / `createZoom` / `removeZoom`. Overlap → 409 al reschedule. Sync Meet/Zoom best-effort. |
-| `[x]`  | `DELETE /classes/:id` | Auth. `classes.delete` (admin) o TEACHER del Group. Baja lógica (`isActive=false`); limpia Meet/Zoom gestionados best-effort. |
+| `[x]`  | `GET /classes/:id` | Auth. Misma regla ownership que list; IDOR → 403. Incluye meetingUrl, googleCalendarEventId, zoomMeetingId, meetingDescription. STUDENT: gate meetingUrl (#75). |
+| `[x]`  | `PATCH /classes/:id` | Auth. `classes.update` (admin) o TEACHER del Group. `startAt` / `isActive` / `meetingUrl` / `meetingDescription` / `createGoogleMeet` / `removeGoogleMeet` / `createZoom` / `removeZoom`. Overlap → 409 al reschedule. Sync Meet/Zoom best-effort. `isActive=false` → billing cancel/keep Charge según `classCancellationNoticeHours` (#75). |
+| `[x]`  | `DELETE /classes/:id` | Auth. `classes.delete` (admin) o TEACHER del Group. Baja lógica (`isActive=false`); limpia Meet/Zoom gestionados best-effort; aplica billing de cancelación (#75). |
 | `[x]`  | `GET /zoom/status` | Auth (cualquier sesión). `{ configured }` vía `ZoomMeetingService.isConfigured()`; sin secretos ni account id. |
 | `[x]`  | `POST /groups/:id/classes/generate` | `requirePermission(classes, create)` solamente (sin bypass por ownership de Teacher). `{ from, to }`; ScheduleOption + academy timezone; `generatedCount` / `skippedCount` / `conflictCount`; `meetingUrl=null`; `UNIQUE(groupId, startAt)`. |
-| `[x]`  | `GET /classes/calendar` | Auth. Mismo ownership que list; `?from&to` civil (academy timezone); active by `startAt`; nested group/course/teacher + meetingUrl; máx. 93 días. |
+| `[x]`  | `GET /classes/calendar` | Auth. Mismo ownership que list; `?from&to` civil (academy timezone); active by `startAt`; nested group/course/teacher + meetingUrl; máx. 93 días. STUDENT: gate meetingUrl (#75). |
 | `[x]`  | `GET /classes/:id/attendance` | Auth. Misma ownership de ClassSession; admin/Teacher → todos; STUDENT → solo su fila. Student: `{id,firstName,lastName}`. |
 | `[x]`  | `POST /classes/:id/attendance` | `classes.update` o TEACHER del Group. `{studentId,status}`; enrollment activo; `UNIQUE(classSessionId,studentId)` → 409. |
 | `[x]`  | `PATCH /classes/:id/attendance/:studentId` | Misma escritura que POST. Solo `status` PRESENT↔ABSENT. Sin DELETE. |
@@ -352,7 +358,7 @@ Payment MANUAL still explicit).
 
 ### UI surfaces
 
-- [x] `/dashboard/finance` — settings + charges + payments + allocations + settlements
+- [x] `/dashboard/finance` — settings + cargos filtrados (membresía/clases/matrícula) + pagos + allocations + crear liquidación + mark-paid
 - [x] `/dashboard/finance/students/[id]` — student charges/payments (API ownership)
 - [x] `/dashboard/finance/teachers/[id]` — teacher allocations/settlements
 - [x] Academy revenue-split settings on `/dashboard/finance` (SUPER_ADMIN/DIRECTOR PATCH)
@@ -364,8 +370,8 @@ Payment MANUAL still explicit).
 
 | Status | Route | Notes |
 | ------ | ----- | ----- |
-| `[x]` | `GET/PATCH /finance/settings` | PATCH: SUPER_ADMIN/DIRECTOR only |
-| `[x]` | `GET/POST /finance/charges`, `GET /finance/charges/:id` | ownership + finance.*; POST admin backfill (idempotent). Charge DTO includes nullable `subscriptionId` (membership commercial unit, MEM-05) |
+| `[x]` | `GET/PATCH /finance/settings` | PATCH: SUPER_ADMIN/DIRECTOR only; body `academyPercentage` and/or `classCancellationNoticeHours` (1–720, default 48) (#75) |
+| `[x]` | `GET/POST /finance/charges`, `GET /finance/charges/:id`, `POST /finance/charges/:id/cancel` | ownership + finance.*; POST create admin backfill; cancel OPEN (`finance.update`, FIN-P1-01). Charge DTO: `subscriptionId`, `studentName` (#75) |
 | `[x]` | `GET/POST /finance/payments`, succeed MANUAL, refunds | Freeze on SUCCEEDED. `POST /finance/payments/:id/refunds` on a membership Payment (MEM-05c): no allocation; subscription → CANCELLED + `accessScope=MEMBERSHIP_ONLY` (7-day policy not enforced) |
 | `[x]` | `GET /finance/allocations` (+ `:id`) | read-only immutable |
 | `[x]` | `GET/POST /finance/settlements`, mark-paid | OPEN → MARKED_PAID |

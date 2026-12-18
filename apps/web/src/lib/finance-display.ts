@@ -89,11 +89,57 @@ export function shortId(id: string): string {
   return id.slice(0, 8)
 }
 
-/** Labels commercial context for a Charge DTO returned by the Finance API. */
-export function chargeContextLabel(charge: {
+export type ChargeRevenueSource =
+  | 'membership'
+  | 'class'
+  | 'enrollment'
+  | 'other'
+
+/** Classify Charge for finance panel tabs (membresía / clases / resto). */
+export function chargeRevenueSource(charge: {
+  subscriptionId?: string | null
   classSessionId: string | null
   enrollmentId: string | null
+  description?: string | null
+}): ChargeRevenueSource {
+  if (charge.subscriptionId) return 'membership'
+  if (
+    charge.description?.toLowerCase().includes('clase privada') ||
+    charge.classSessionId
+  ) {
+    return 'class'
+  }
+  if (charge.enrollmentId) return 'enrollment'
+  return 'other'
+}
+
+export function chargeRevenueSourceLabel(source: ChargeRevenueSource): string {
+  switch (source) {
+    case 'membership':
+      return 'Membresía'
+    case 'class':
+      return 'Clase / 1:1'
+    case 'enrollment':
+      return 'Matrícula'
+    default:
+      return 'Otro'
+  }
+}
+
+/** Labels commercial context for a Charge DTO returned by the Finance API. */
+export function chargeContextLabel(charge: {
+  subscriptionId?: string | null
+  classSessionId: string | null
+  enrollmentId: string | null
+  description?: string | null
 }): string {
+  const source = chargeRevenueSource(charge)
+  if (source === 'membership') {
+    return `Membresía ${charge.subscriptionId ? shortId(charge.subscriptionId) : ''}`
+  }
+  if (charge.description?.trim()) {
+    return charge.description.trim().slice(0, 80)
+  }
   if (charge.classSessionId) {
     return `Clase ${shortId(charge.classSessionId)}`
   }
@@ -108,16 +154,20 @@ export function formatChargeRow(charge: {
   amountMinor: string
   currency: FinanceCurrency
   status: string
+  subscriptionId?: string | null
   classSessionId: string | null
   enrollmentId: string | null
+  description?: string | null
 }): {
   amount: string
   status: string
   context: string
+  source: ChargeRevenueSource
 } {
   return {
     amount: formatMoneyMinor(charge.amountMinor, charge.currency),
     status: chargeStatusLabel(charge.status),
     context: chargeContextLabel(charge),
+    source: chargeRevenueSource(charge),
   }
 }

@@ -59,6 +59,11 @@ const DEFAULTS: ReadonlyArray<{
     subject: 'Tu contraseña fue actualizada',
     body: 'Hola {{displayName}},\n\nTu contraseña de Academia se actualizó. Si no fuiste vos, recuperá el acceso desde la página de ingreso.\n\nEquipo Academia',
   },
+  {
+    type: 'STUDENT_APPLICATION_RECEIVED',
+    subject: 'Nueva solicitud de estudiante',
+    body: 'Hola {{displayName}},\n\n{{applicantName}} ({{applicantEmail}}) solicitó unirse a spanish2go.\nRevisá la bandeja de solicitudes en el panel.\n\nEquipo Academia',
+  },
 ];
 
 export function createInMemoryEmailTemplateStore(): EmailTemplateStore & {

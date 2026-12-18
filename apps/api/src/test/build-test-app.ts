@@ -59,6 +59,8 @@ import { createBlabla2GoService } from '../domain/blabla2go/blabla2go-service.js
 import { createMembershipService } from '../domain/membership/membership-service.js';
 import { createInMemoryMarketingStore } from '../domain/marketing/in-memory-marketing-store.js';
 import { createMarketingService } from '../domain/marketing/marketing-service.js';
+import { createInMemoryStudentApplicationStore } from '../domain/student-applications/in-memory-student-application-store.js';
+import type { InMemoryStudentApplicationStore } from '../domain/student-applications/in-memory-student-application-store.js';
 import { createInMemoryNotificationStore } from '../domain/notifications/in-memory-notification-store.js';
 import { createInMemoryEmailTemplateStore } from '../domain/notifications/in-memory-email-template-store.js';
 import { createNoopEmailSender } from '../domain/notifications/resend-email-sender.js';
@@ -144,6 +146,7 @@ export interface TestApp {
   studentRegistry: InMemoryStudentStore;
   teacherRegistry: InMemoryTeacherStore;
   privateClasses: InMemoryPrivateClassStore;
+  studentApplications: InMemoryStudentApplicationStore;
   relatedStudents: InMemoryTeacherRelatedStudentsStore;
   assignments: TeacherAssignmentStore;
   courses: InMemoryCourseStore;
@@ -619,6 +622,7 @@ export async function buildTestApp({
     store: marketingStore,
     emailSender: marketingEmailSender,
   });
+  const studentApplicationsStore = createInMemoryStudentApplicationStore();
   finance.setMembershipActivator((charge) =>
     activateSubscriptionOnPaymentSucceeded(
       {
@@ -897,6 +901,15 @@ export async function buildTestApp({
       marketingStore,
       objectStorage: storage,
     },
+    studentApplications: {
+      authenticate: authOptions,
+      applications: studentApplicationsStore,
+      students: studentRegistry,
+      assignments,
+      permissionGrants,
+      accountInvitations,
+      emailSender: marketingEmailSender,
+    },
     docsEnabled,
   });
 
@@ -913,6 +926,7 @@ export async function buildTestApp({
     studentRegistry,
     teacherRegistry,
     privateClasses: privateClassesStore,
+    studentApplications: studentApplicationsStore,
     relatedStudents,
     assignments,
     courses,

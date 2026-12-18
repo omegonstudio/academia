@@ -76,6 +76,7 @@ import { createNotificationStore } from './domain/notifications/notification-sto
 import { createResendEmailSender } from './domain/notifications/resend-email-sender.js';
 import { createMarketingService } from './domain/marketing/marketing-service.js';
 import { createPrismaMarketingStore } from './domain/marketing/prisma-marketing-store.js';
+import { createPrismaStudentApplicationStore } from './domain/student-applications/prisma-student-application-store.js';
 import { initSentryIfConfigured } from './lib/sentry.js';
 import {
   bootstrapDirector,
@@ -206,6 +207,7 @@ export async function createRuntimeApp(): Promise<RuntimeApp> {
     store: marketingStore,
     emailSender: resendEmailSender,
   });
+  const studentApplications = createPrismaStudentApplicationStore(database);
   const passwordReset = createPasswordResetService({
     users,
     tokens: createPrismaPasswordResetStore(database),
@@ -569,12 +571,28 @@ export async function createRuntimeApp(): Promise<RuntimeApp> {
       emailTemplates,
       googleMeet,
       zoomMeeting,
+      notificationsEnabled: env.NOTIFICATIONS_ENABLED,
+      notificationsConfigured:
+        env.NOTIFICATIONS_ENABLED &&
+        env.RESEND_API_KEY.length > 0 &&
+        env.RESEND_FROM_EMAIL.length > 0,
     },
     marketing: {
       authenticate: authOptions,
       marketing,
       marketingStore,
       objectStorage,
+    },
+    studentApplications: {
+      authenticate: authOptions,
+      applications: studentApplications,
+      students: studentProfiles,
+      assignments: teacherAssignments,
+      permissionGrants,
+      accountInvitations,
+      notifications: notificationPublisher,
+      emailSender: resendEmailSender,
+      financeStaff: () => notificationAudience.financeStaff(),
     },
     docsEnabled: isApiDocsEnabled(env),
   });

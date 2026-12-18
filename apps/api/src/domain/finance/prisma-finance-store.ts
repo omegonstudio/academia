@@ -41,6 +41,7 @@ type FinanceDb = Database | TxClient;
 function mapSettings(row: {
   id: string;
   academyPercentage: number;
+  classCancellationNoticeHours: number;
   updatedAt: Date;
   updatedByUserId: string | null;
 }): AcademyFinanceSettingsRecord {
@@ -52,6 +53,7 @@ function mapSettings(row: {
   return {
     id: row.id,
     academyPercentage: row.academyPercentage,
+    classCancellationNoticeHours: row.classCancellationNoticeHours,
     updatedAt: row.updatedAt,
     updatedByUserId: row.updatedByUserId,
   };
@@ -277,6 +279,12 @@ function createFinanceStoreForDb(
           where: { id: existing.id },
           data: {
             academyPercentage: input.academyPercentage,
+            ...(input.classCancellationNoticeHours !== undefined
+              ? {
+                  classCancellationNoticeHours:
+                    input.classCancellationNoticeHours,
+                }
+              : {}),
             updatedByUserId: input.updatedByUserId,
           },
         });
@@ -285,6 +293,12 @@ function createFinanceStoreForDb(
       const row = await db.academyFinanceSettings.create({
         data: {
           academyPercentage: input.academyPercentage,
+          ...(input.classCancellationNoticeHours !== undefined
+            ? {
+                classCancellationNoticeHours:
+                  input.classCancellationNoticeHours,
+              }
+            : {}),
           updatedByUserId: input.updatedByUserId,
         },
       });

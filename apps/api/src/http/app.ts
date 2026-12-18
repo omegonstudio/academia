@@ -103,6 +103,10 @@ import {
   type MarketingDependencies,
 } from './routes/marketing.js';
 import {
+  createStudentApplicationsRouter,
+  type StudentApplicationsDependencies,
+} from './routes/student-applications.js';
+import {
   createOnlineCoursesRouter,
   type OnlineCoursesDependencies,
 } from './routes/online-courses.js';
@@ -147,6 +151,7 @@ export interface AppDependencies {
   notifications: NotificationsDependencies;
   emailTemplates: EmailTemplatesDependencies;
   marketing: MarketingDependencies;
+  studentApplications: StudentApplicationsDependencies;
   /** When true, mounts GET /openapi.json and Swagger UI at /docs. */
   docsEnabled?: boolean;
 }
@@ -189,6 +194,7 @@ export function createApp({
   notifications,
   emailTemplates,
   marketing,
+  studentApplications,
   docsEnabled = true,
 }: AppDependencies): Express {
   const app = express();
@@ -254,6 +260,8 @@ export function createApp({
   app.use(createEmailTemplatesRouter(emailTemplates));
   // Marketing: public subscribe/blog + SA/Director admin (DECISIONS #72).
   app.use(createMarketingRouter(marketing));
+  // Public /registro intake + staff approve/reject (MVP go-live).
+  app.use(createStudentApplicationsRouter(studentApplications));
 
   if (docsEnabled) {
     app.use(createDocsRouter());

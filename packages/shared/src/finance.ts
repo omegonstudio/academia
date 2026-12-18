@@ -179,9 +179,20 @@ export const nonNegativeMoneyMinorStringSchema = z
 // HTTP DTOs (Stage 6B-2)
 // ---------------------------------------------------------------------------
 
+/** Default: 48h (2 days) before startAt — FINANCE_AUDIT §7. */
+export const DEFAULT_CLASS_CANCELLATION_NOTICE_HOURS = 48;
+
+export const classCancellationNoticeHoursSchema = z
+  .number()
+  .int()
+  .min(1)
+  .max(720);
+
 export const financeSettingsSchema = z.object({
   academyPercentage: academyPercentageSchema,
   teacherPercentage: z.number().int().positive(),
+  /** Hours of notice required to cancel without charging. */
+  classCancellationNoticeHours: classCancellationNoticeHoursSchema,
 });
 
 export type FinanceSettings = z.infer<typeof financeSettingsSchema>;
@@ -194,9 +205,17 @@ export type FinanceSettingsResponse = z.infer<
   typeof financeSettingsResponseSchema
 >;
 
-export const updateFinanceSettingsRequestSchema = z.object({
-  academyPercentage: academyPercentageSchema,
-});
+export const updateFinanceSettingsRequestSchema = z
+  .object({
+    academyPercentage: academyPercentageSchema.optional(),
+    classCancellationNoticeHours: classCancellationNoticeHoursSchema.optional(),
+  })
+  .refine(
+    (value) =>
+      value.academyPercentage !== undefined ||
+      value.classCancellationNoticeHours !== undefined,
+    { message: 'At least one settings field is required.' },
+  );
 
 export type UpdateFinanceSettingsRequest = z.infer<
   typeof updateFinanceSettingsRequestSchema
@@ -205,6 +224,8 @@ export type UpdateFinanceSettingsRequest = z.infer<
 export const chargeSchema = z.object({
   id: z.string().uuid(),
   studentId: z.string().uuid(),
+  /** Display name for staff panels (FIN-P0-04); null if student missing. */
+  studentName: z.string().nullable(),
   amountMinor: nonNegativeMoneyMinorStringSchema,
   currency: financeCurrencySchema,
   status: chargeStatusSchema,

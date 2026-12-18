@@ -66,6 +66,15 @@ import {
   createPaymentRequestSchema,
   createRefundRequestSchema,
   createStudentRequestSchema,
+  createStudentApplicationRequestSchema,
+  createStudentApplicationResponseSchema,
+  approveStudentApplicationRequestSchema,
+  rejectStudentApplicationRequestSchema,
+  studentApplicationListResponseSchema,
+  studentApplicationResponseSchema,
+  accountInvitationResendRequestSchema,
+  accountInvitationResendResponseSchema,
+  emailNotificationsStatusResponseSchema,
   createTeacherRequestSchema,
   createTeacherSettlementRequestSchema,
   enrollStudentRequestSchema,
@@ -189,6 +198,12 @@ import {
   type CreateMaterialUploadRequest,
   type CreatePaymentRequest,
   type CreateStudentRequest,
+  type CreateStudentApplicationRequest,
+  type ApproveStudentApplicationRequest,
+  type RejectStudentApplicationRequest,
+  type StudentApplication,
+  type StudentApplicationStatus,
+  type EmailNotificationsStatusResponse,
   type CreateTeacherRequest,
   type CreateTeacherSettlementRequest,
   type Enrollment,
@@ -764,6 +779,291 @@ export async function createStudentBrowser(
       };
     }
     return { ok: true, data: parsed.data.student };
+  } catch {
+    return {
+      ok: false,
+      status: 503,
+      message: 'No pudimos conectar con el servidor.',
+    };
+  }
+}
+
+export async function submitStudentApplicationPublicBrowser(
+  body: CreateStudentApplicationRequest,
+): Promise<BrowserApiResult<{ ok: true }>> {
+  const validated = createStudentApplicationRequestSchema.safeParse(body);
+  if (!validated.success) {
+    return {
+      ok: false,
+      status: 400,
+      message: 'Revisá email, nombre y apellido.',
+    };
+  }
+  try {
+    const response = await browserFetch('/public/student-applications', {
+      method: 'POST',
+      body: JSON.stringify(validated.data),
+    });
+    if (!response.ok) {
+      return {
+        ok: false,
+        status: response.status,
+        message: genericError(
+          response.status,
+          response.status === 409
+            ? 'Ya hay una solicitud o cuenta con ese email.'
+            : 'No pudimos enviar la solicitud.',
+        ),
+      };
+    }
+    const parsed = createStudentApplicationResponseSchema.safeParse(
+      await response.json(),
+    );
+    if (!parsed.success) {
+      return {
+        ok: false,
+        status: 500,
+        message: 'Respuesta inválida del servidor.',
+      };
+    }
+    return { ok: true, data: parsed.data };
+  } catch {
+    return {
+      ok: false,
+      status: 503,
+      message: 'No pudimos conectar con el servidor.',
+    };
+  }
+}
+
+export async function listStudentApplicationsBrowser(options?: {
+  status?: StudentApplicationStatus;
+}): Promise<BrowserApiResult<StudentApplication[]>> {
+  const query = options?.status
+    ? `?status=${encodeURIComponent(options.status)}`
+    : '';
+  try {
+    const response = await browserFetch(`/student-applications${query}`);
+    if (!response.ok) {
+      return {
+        ok: false,
+        status: response.status,
+        message: genericError(
+          response.status,
+          'No pudimos cargar las solicitudes.',
+        ),
+      };
+    }
+    const parsed = studentApplicationListResponseSchema.safeParse(
+      await response.json(),
+    );
+    if (!parsed.success) {
+      return {
+        ok: false,
+        status: 500,
+        message: 'Respuesta inválida del servidor.',
+      };
+    }
+    return { ok: true, data: parsed.data.applications };
+  } catch {
+    return {
+      ok: false,
+      status: 503,
+      message: 'No pudimos conectar con el servidor.',
+    };
+  }
+}
+
+export async function approveStudentApplicationBrowser(
+  id: string,
+  body: ApproveStudentApplicationRequest,
+): Promise<BrowserApiResult<{ application: StudentApplication; student: Student }>> {
+  const validated = approveStudentApplicationRequestSchema.safeParse(body);
+  if (!validated.success) {
+    return {
+      ok: false,
+      status: 400,
+      message: 'Indicá el nivel de colocación.',
+    };
+  }
+  try {
+    const response = await browserFetch(
+      `/student-applications/${id}/approve`,
+      {
+        method: 'POST',
+        body: JSON.stringify(validated.data),
+      },
+    );
+    if (!response.ok) {
+      return {
+        ok: false,
+        status: response.status,
+        message: genericError(
+          response.status,
+          'No pudimos aprobar la solicitud.',
+        ),
+      };
+    }
+    const json: unknown = await response.json();
+    const appParsed = studentApplicationResponseSchema.safeParse({
+      application:
+        json &&
+        typeof json === 'object' &&
+        'application' in json
+          ? (json as { application: unknown }).application
+          : undefined,
+    });
+    const studentParsed = studentResponseSchema.safeParse({
+      student:
+        json && typeof json === 'object' && 'student' in json
+          ? (json as { student: unknown }).student
+          : undefined,
+    });
+    if (!appParsed.success || !studentParsed.success) {
+      return {
+        ok: false,
+        status: 500,
+        message: 'Respuesta inválida del servidor.',
+      };
+    }
+    return {
+      ok: true,
+      data: {
+        application: appParsed.data.application,
+        student: studentParsed.data.student,
+      },
+    };
+  } catch {
+    return {
+      ok: false,
+      status: 503,
+      message: 'No pudimos conectar con el servidor.',
+    };
+  }
+}
+
+export async function rejectStudentApplicationBrowser(
+  id: string,
+  body: RejectStudentApplicationRequest = {},
+): Promise<BrowserApiResult<StudentApplication>> {
+  const validated = rejectStudentApplicationRequestSchema.safeParse(body);
+  if (!validated.success) {
+    return {
+      ok: false,
+      status: 400,
+      message: 'Revisá las notas de rechazo.',
+    };
+  }
+  try {
+    const response = await browserFetch(
+      `/student-applications/${id}/reject`,
+      {
+        method: 'POST',
+        body: JSON.stringify(validated.data),
+      },
+    );
+    if (!response.ok) {
+      return {
+        ok: false,
+        status: response.status,
+        message: genericError(
+          response.status,
+          'No pudimos rechazar la solicitud.',
+        ),
+      };
+    }
+    const parsed = studentApplicationResponseSchema.safeParse(
+      await response.json(),
+    );
+    if (!parsed.success) {
+      return {
+        ok: false,
+        status: 500,
+        message: 'Respuesta inválida del servidor.',
+      };
+    }
+    return { ok: true, data: parsed.data.application };
+  } catch {
+    return {
+      ok: false,
+      status: 503,
+      message: 'No pudimos conectar con el servidor.',
+    };
+  }
+}
+
+export async function resendAccountInvitationBrowser(
+  userId: string,
+): Promise<BrowserApiResult<{ ok: true }>> {
+  const validated = accountInvitationResendRequestSchema.safeParse({ userId });
+  if (!validated.success) {
+    return {
+      ok: false,
+      status: 400,
+      message: 'Usuario inválido.',
+    };
+  }
+  try {
+    const response = await browserFetch('/auth/invitations/resend', {
+      method: 'POST',
+      body: JSON.stringify(validated.data),
+    });
+    if (!response.ok) {
+      return {
+        ok: false,
+        status: response.status,
+        message: genericError(
+          response.status,
+          'No pudimos reenviar la invitación.',
+        ),
+      };
+    }
+    const parsed = accountInvitationResendResponseSchema.safeParse(
+      await response.json(),
+    );
+    if (!parsed.success) {
+      return {
+        ok: false,
+        status: 500,
+        message: 'Respuesta inválida del servidor.',
+      };
+    }
+    return { ok: true, data: parsed.data };
+  } catch {
+    return {
+      ok: false,
+      status: 503,
+      message: 'No pudimos conectar con el servidor.',
+    };
+  }
+}
+
+export async function getEmailNotificationsStatusBrowser(): Promise<
+  BrowserApiResult<EmailNotificationsStatusResponse>
+> {
+  try {
+    const response = await browserFetch('/notifications/email-status');
+    if (!response.ok) {
+      return {
+        ok: false,
+        status: response.status,
+        message: genericError(
+          response.status,
+          'No pudimos consultar el estado de email.',
+        ),
+      };
+    }
+    const parsed = emailNotificationsStatusResponseSchema.safeParse(
+      await response.json(),
+    );
+    if (!parsed.success) {
+      return {
+        ok: false,
+        status: 500,
+        message: 'Respuesta inválida del servidor.',
+      };
+    }
+    return { ok: true, data: parsed.data };
   } catch {
     return {
       ok: false,
@@ -3100,17 +3400,17 @@ export async function getFinanceSettingsBrowser(): Promise<
   }
 }
 
-export async function updateFinanceSettingsBrowser(
-  academyPercentage: AcademyPercentage,
-): Promise<BrowserApiResult<FinanceSettings>> {
-  const validated = updateFinanceSettingsRequestSchema.safeParse({
-    academyPercentage,
-  });
+export async function updateFinanceSettingsBrowser(input: {
+  academyPercentage?: AcademyPercentage;
+  classCancellationNoticeHours?: number;
+}): Promise<BrowserApiResult<FinanceSettings>> {
+  const validated = updateFinanceSettingsRequestSchema.safeParse(input);
   if (!validated.success) {
     return {
       ok: false,
       status: 400,
-      message: 'El porcentaje de academia debe ser 20, 30, 40 o 50.',
+      message:
+        'Indicá un porcentaje de academia válido y/o horas de aviso de cancelación (1–720).',
     };
   }
   try {
@@ -3209,6 +3509,49 @@ export async function createChargeBrowser(
         ok: false,
         status: response.status,
         message: genericError(response.status, 'No pudimos crear el cargo.'),
+      };
+    }
+    const parsed = chargeResponseSchema.safeParse(await response.json());
+    if (!parsed.success) {
+      return {
+        ok: false,
+        status: 500,
+        message: 'Respuesta inválida del servidor.',
+      };
+    }
+    return { ok: true, data: parsed.data.charge };
+  } catch {
+    return {
+      ok: false,
+      status: 503,
+      message: 'No pudimos conectar con el servidor.',
+    };
+  }
+}
+
+export async function cancelChargeBrowser(
+  chargeId: string,
+): Promise<BrowserApiResult<Charge>> {
+  if (!chargeId) {
+    return {
+      ok: false,
+      status: 400,
+      message: 'Falta el identificador del cargo.',
+    };
+  }
+  try {
+    const response = await browserFetch(`/finance/charges/${chargeId}/cancel`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+    if (!response.ok) {
+      return {
+        ok: false,
+        status: response.status,
+        message: genericError(
+          response.status,
+          'No pudimos anular el cargo abierto.',
+        ),
       };
     }
     const parsed = chargeResponseSchema.safeParse(await response.json());

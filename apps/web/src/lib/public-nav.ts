@@ -67,6 +67,7 @@ export const publicFooterLinks: readonly { href: string; label: string }[] = [
   { href: '/blog', label: 'Blog' },
   { href: '/mentorias', label: 'Mentorías / clases 1:1' },
   { href: '/blabla2go', label: 'Blabla2Go' },
+  { href: '/registro', label: 'Solicitud de inscripción' },
 ] as const
 
 export const publicCta = {

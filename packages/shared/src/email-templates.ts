@@ -46,6 +46,8 @@ export const EMAIL_TEMPLATE_PLACEHOLDERS = [
   '{{resetUrl}}',
   '{{activateUrl}}',
   '{{loginUrl}}',
+  '{{applicantName}}',
+  '{{applicantEmail}}',
 ] as const;
 
 export const googleMeetStatusResponseSchema = z.object({
@@ -63,3 +65,16 @@ export const zoomStatusResponseSchema = z.object({
 });
 
 export type ZoomStatusResponse = z.infer<typeof zoomStatusResponseSchema>;
+
+/**
+ * Resend readiness for operators (GO_LIVE). Never includes API keys or from-address.
+ * `configured` = enabled AND keys present (same gate as the live sender).
+ */
+export const emailNotificationsStatusResponseSchema = z.object({
+  enabled: z.boolean(),
+  configured: z.boolean(),
+});
+
+export type EmailNotificationsStatusResponse = z.infer<
+  typeof emailNotificationsStatusResponseSchema
+>;

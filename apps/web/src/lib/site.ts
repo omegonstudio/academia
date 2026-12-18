@@ -58,6 +58,7 @@ export const publicRoutes = [
   { path: '/mentorias', changeFrequency: 'monthly' as const, priority: 0.7 },
   { path: '/blabla2go', changeFrequency: 'monthly' as const, priority: 0.7 },
   { path: '/asesoria', changeFrequency: 'monthly' as const, priority: 0.8 },
+  { path: '/registro', changeFrequency: 'monthly' as const, priority: 0.75 },
 ] as const;
 
 /** Routes that must never be indexed. */

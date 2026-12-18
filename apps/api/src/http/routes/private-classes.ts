@@ -31,6 +31,10 @@ import {
   updatePrivateOffer,
 } from '../../domain/private-classes/private-class-service.js';
 import type { PrivateClassOfferStore } from '../../domain/private-classes/private-class-types.js';
+import {
+  listOpenPackageCharges,
+  studentCanAcceptNewClassDebt,
+} from '../../domain/finance/student-class-debt.js';
 import { startStudentCheckout } from '../../domain/finance/student-checkout.js';
 import type { FinanceStore } from '../../domain/finance/finance-store.js';
 import type { ObjectStoragePort } from '../../storage/object-storage.js';
@@ -141,6 +145,16 @@ export function createPrivateClassesRouter({
           if (!parsed.success) {
             throw new BadRequestError(
               'Valid offerId and startsAt are required.',
+            );
+          }
+          if ((await listOpenPackageCharges(finance, studentId)).length > 0) {
+            throw new ConflictError(
+              'Tenés un paquete o membresía pendiente de pago. Regularizalo antes de reservar.',
+            );
+          }
+          if (!(await studentCanAcceptNewClassDebt(finance, studentId))) {
+            throw new ConflictError(
+              'Ya tenés una clase adeudada. Pagala antes de reservar otra.',
             );
           }
           const booking = await createPrivateBooking(privateClasses, {
