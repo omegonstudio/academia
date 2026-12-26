@@ -514,4 +514,36 @@ describe('Course courseType (teacher-training)', () => {
       ).status,
     ).toBe(403);
   });
+
+  it('purges a course only after deactivate', async () => {
+    const cookie = await seedDirector();
+    const created = await request(fixture.app)
+      .post('/courses')
+      .set('Cookie', cookie!)
+      .send({
+        name: 'Curso a borrar',
+        courseType: 'REGULAR',
+        serviceType: 'ONE_TO_ONE_60',
+      });
+    const id = created.body.course.id as string;
+
+    const whileActive = await request(fixture.app)
+      .delete(`/courses/${id}/permanent`)
+      .set('Cookie', cookie!);
+    expect(whileActive.status).toBe(409);
+
+    await request(fixture.app)
+      .delete(`/courses/${id}`)
+      .set('Cookie', cookie!);
+
+    const purged = await request(fixture.app)
+      .delete(`/courses/${id}/permanent`)
+      .set('Cookie', cookie!);
+    expect(purged.status).toBe(204);
+
+    const gone = await request(fixture.app)
+      .get(`/courses/${id}`)
+      .set('Cookie', cookie!);
+    expect(gone.status).toBe(404);
+  });
 });

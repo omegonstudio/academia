@@ -858,6 +858,25 @@ export function buildOpenApiPaths(): Record<string, Record<string, Operation>> {
       },
     },
 
+    '/students/{id}/permanent': {
+      delete: {
+        tags: ['Students'],
+        summary: 'Permanently delete student',
+        description:
+          '`requirePermission(students, delete)`. Only when already inactive. 409 if still active or linked academic/finance records remain.',
+        operationId: 'purgeStudent',
+        security: session,
+        parameters: [idParam('id', 'Student id')],
+        responses: {
+          '204': { description: 'Permanently deleted' },
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Not found'),
+          '409': error('Still active or linked records block delete'),
+        },
+      },
+    },
+
     '/students/{id}/access-scope': {
       patch: {
         tags: ['Students'],
@@ -1010,6 +1029,25 @@ export function buildOpenApiPaths(): Record<string, Record<string, Operation>> {
       },
     },
 
+    '/teachers/{id}/permanent': {
+      delete: {
+        tags: ['Teachers'],
+        summary: 'Permanently delete teacher',
+        description:
+          '`requirePermission(teachers, delete)`. Only when already inactive. 409 if still active or linked records remain.',
+        operationId: 'purgeTeacher',
+        security: session,
+        parameters: [idParam('id', 'Teacher id')],
+        responses: {
+          '204': { description: 'Permanently deleted' },
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Not found'),
+          '409': error('Still active or linked records block delete'),
+        },
+      },
+    },
+
     '/courses': {
       get: {
         tags: ['Courses'],
@@ -1090,6 +1128,25 @@ export function buildOpenApiPaths(): Record<string, Record<string, Operation>> {
       },
     },
 
+    '/courses/{id}/permanent': {
+      delete: {
+        tags: ['Courses'],
+        summary: 'Permanently delete course',
+        description:
+          '`requirePermission(courses, delete)`. Only when already inactive. 409 if still active or groups/finance remain.',
+        operationId: 'purgeCourse',
+        security: session,
+        parameters: [idParam('id', 'Course id')],
+        responses: {
+          '204': { description: 'Permanently deleted' },
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Not found'),
+          '409': error('Still active or linked records block delete'),
+        },
+      },
+    },
+
     '/groups': {
       get: {
         tags: ['Groups'],
@@ -1165,6 +1222,25 @@ export function buildOpenApiPaths(): Record<string, Record<string, Operation>> {
           '401': error('Unauthenticated'),
           '403': error('Forbidden'),
           '404': error('Not found'),
+        },
+      },
+    },
+
+    '/groups/{id}/permanent': {
+      delete: {
+        tags: ['Groups'],
+        summary: 'Permanently delete group',
+        description:
+          '`requirePermission(groups, delete)`. Only when already inactive. 409 if still active or finance history remains.',
+        operationId: 'purgeGroup',
+        security: session,
+        parameters: [idParam('id', 'Group id')],
+        responses: {
+          '204': { description: 'Permanently deleted' },
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Not found'),
+          '409': error('Still active or linked records block delete'),
         },
       },
     },
@@ -2642,6 +2718,46 @@ export function buildOpenApiPaths(): Record<string, Record<string, Operation>> {
           '401': error('Unauthenticated'),
           '403': error('Forbidden'),
           '404': error('Not found'),
+        },
+      },
+    },
+
+    '/online-courses/{id}/restore': {
+      post: {
+        tags: ['OnlineCourses'],
+        summary: 'Restore archived online course',
+        description:
+          '`requirePermission(online_courses, update)`. status → DRAFT and isActive=true. Does not republish.',
+        operationId: 'restoreOnlineCourse',
+        security: session,
+        parameters: [idParam('id', 'OnlineCourse id')],
+        responses: {
+          '200': {
+            description: 'Restored to draft',
+            ...jsonSchema('OnlineCourseResponse'),
+          },
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Not found'),
+        },
+      },
+    },
+
+    '/online-courses/{id}/permanent': {
+      delete: {
+        tags: ['OnlineCourses'],
+        summary: 'Permanently delete online course',
+        description:
+          '`requirePermission(online_courses, delete)`. Only when archived or inactive. 409 if still live or student/finance history remains. LMS-04 still forbids deleting individual modules/lessons.',
+        operationId: 'purgeOnlineCourse',
+        security: session,
+        parameters: [idParam('id', 'OnlineCourse id')],
+        responses: {
+          '204': { description: 'Permanently deleted' },
+          '401': error('Unauthenticated'),
+          '403': error('Forbidden'),
+          '404': error('Not found'),
+          '409': error('Not archived or linked records block delete'),
         },
       },
     },

@@ -1153,6 +1153,49 @@ export async function deactivateStudentBrowser(
   }
 }
 
+async function purgeErrorMessage(
+  response: Response,
+  fallback: string,
+): Promise<string> {
+  if (response.status === 401) return 'Tu sesión expiró. Volvé a iniciar sesión.';
+  if (response.status === 403) return 'No tenés permiso para esta acción.';
+  if (response.status === 404) return 'No encontramos ese recurso.';
+  try {
+    const body = (await response.json()) as {
+      error?: { message?: string };
+    };
+    if (body.error?.message) return body.error.message;
+  } catch {
+    // Use fallback when the error envelope is missing.
+  }
+  return fallback;
+}
+
+export async function purgeStudentBrowser(
+  id: string,
+): Promise<BrowserApiResult<null>> {
+  try {
+    const response = await browserFetch(`/students/${id}/permanent`, {
+      method: 'DELETE',
+    });
+    if (response.status === 204) return { ok: true, data: null };
+    return {
+      ok: false,
+      status: response.status,
+      message: await purgeErrorMessage(
+        response,
+        'No pudimos borrar el estudiante.',
+      ),
+    };
+  } catch {
+    return {
+      ok: false,
+      status: 503,
+      message: 'No pudimos conectar con el servidor.',
+    };
+  }
+}
+
 export async function getStudentTeacherBrowser(
   studentId: string,
 ): Promise<BrowserApiResult<TeacherAssignment | null>> {
@@ -1372,6 +1415,31 @@ export async function deactivateTeacherBrowser(
       };
     }
     return { ok: true, data: parsed.data.teacher };
+  } catch {
+    return {
+      ok: false,
+      status: 503,
+      message: 'No pudimos conectar con el servidor.',
+    };
+  }
+}
+
+export async function purgeTeacherBrowser(
+  id: string,
+): Promise<BrowserApiResult<null>> {
+  try {
+    const response = await browserFetch(`/teachers/${id}/permanent`, {
+      method: 'DELETE',
+    });
+    if (response.status === 204) return { ok: true, data: null };
+    return {
+      ok: false,
+      status: response.status,
+      message: await purgeErrorMessage(
+        response,
+        'No pudimos borrar el profesor.',
+      ),
+    };
   } catch {
     return {
       ok: false,
@@ -1639,6 +1707,28 @@ export async function deactivateCourseBrowser(
   }
 }
 
+export async function purgeCourseBrowser(
+  id: string,
+): Promise<BrowserApiResult<null>> {
+  try {
+    const response = await browserFetch(`/courses/${id}/permanent`, {
+      method: 'DELETE',
+    });
+    if (response.status === 204) return { ok: true, data: null };
+    return {
+      ok: false,
+      status: response.status,
+      message: await purgeErrorMessage(response, 'No pudimos borrar el curso.'),
+    };
+  } catch {
+    return {
+      ok: false,
+      status: 503,
+      message: 'No pudimos conectar con el servidor.',
+    };
+  }
+}
+
 export async function listGroupsBrowser(): Promise<BrowserApiResult<Group[]>> {
   try {
     const response = await browserFetch('/groups');
@@ -1809,6 +1899,28 @@ export async function deactivateGroupBrowser(
       };
     }
     return { ok: true, data: parsed.data.group };
+  } catch {
+    return {
+      ok: false,
+      status: 503,
+      message: 'No pudimos conectar con el servidor.',
+    };
+  }
+}
+
+export async function purgeGroupBrowser(
+  id: string,
+): Promise<BrowserApiResult<null>> {
+  try {
+    const response = await browserFetch(`/groups/${id}/permanent`, {
+      method: 'DELETE',
+    });
+    if (response.status === 204) return { ok: true, data: null };
+    return {
+      ok: false,
+      status: response.status,
+      message: await purgeErrorMessage(response, 'No pudimos borrar el grupo.'),
+    };
   } catch {
     return {
       ok: false,
@@ -5064,7 +5176,7 @@ export async function updateOnlineCourseBrowser(
 
 async function onlineCourseStatusActionBrowser(
   id: string,
-  action: 'publish' | 'unpublish' | 'archive',
+  action: 'publish' | 'unpublish' | 'archive' | 'restore',
   fallback: string,
 ): Promise<BrowserApiResult<OnlineCourse>> {
   try {
@@ -5127,6 +5239,39 @@ export function archiveOnlineCourseBrowser(id: string) {
     'archive',
     'No pudimos archivar el curso.',
   );
+}
+
+export function restoreOnlineCourseBrowser(id: string) {
+  return onlineCourseStatusActionBrowser(
+    id,
+    'restore',
+    'No pudimos restaurar el curso.',
+  );
+}
+
+export async function purgeOnlineCourseBrowser(
+  id: string,
+): Promise<BrowserApiResult<null>> {
+  try {
+    const response = await browserFetch(`/online-courses/${id}/permanent`, {
+      method: 'DELETE',
+    });
+    if (response.status === 204) return { ok: true, data: null };
+    return {
+      ok: false,
+      status: response.status,
+      message: await purgeErrorMessage(
+        response,
+        'No pudimos borrar el curso online.',
+      ),
+    };
+  } catch {
+    return {
+      ok: false,
+      status: 503,
+      message: 'No pudimos conectar con el servidor.',
+    };
+  }
 }
 
 export async function listOnlineCourseModulesBrowser(

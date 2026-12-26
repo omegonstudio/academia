@@ -12,6 +12,10 @@ import {
 } from '@academia/shared'
 import { DashboardShell, PageHeader } from '@/components/dashboard-shell'
 import {
+  ActivityFilter,
+  type ActivityFilterValue,
+} from '@/components/activity-filter'
+import {
   Alert,
   Badge,
   Button,
@@ -303,6 +307,7 @@ export default function GroupsPage() {
   const [teachers, setTeachers] = useState<Teacher[]>([])
   const [scheduleOptions, setScheduleOptions] = useState<ScheduleOption[]>([])
   const [query, setQuery] = useState('')
+  const [activity, setActivity] = useState<ActivityFilterValue>('active')
   const [showForm, setShowForm] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -380,11 +385,17 @@ export default function GroupsPage() {
     void load()
   }, [load])
 
-  const filtered = rows.filter((row) =>
-    `${row.name} ${row.courseName} ${row.teacherName} ${row.scheduleLabel}`
-      .toLowerCase()
-      .includes(query.toLowerCase()),
-  )
+  const activeCount = rows.filter((row) => row.isActive).length
+  const inactiveCount = rows.length - activeCount
+  const filtered = rows.filter((row) => {
+    const matchesQuery =
+      `${row.name} ${row.courseName} ${row.teacherName} ${row.scheduleLabel}`
+        .toLowerCase()
+        .includes(query.toLowerCase())
+    const matchesActivity =
+      activity === 'active' ? row.isActive : !row.isActive
+    return matchesQuery && matchesActivity
+  })
 
   return (
     <DashboardShell title="Grupos">
@@ -416,6 +427,13 @@ export default function GroupsPage() {
           />
         </div>
       </Card>
+      <ActivityFilter
+        value={activity}
+        onChange={setActivity}
+        activeCount={activeCount}
+        inactiveCount={inactiveCount}
+        noun="grupos"
+      />
       {success ? (
         <div className="mb-5">
           <Alert tone="success">Grupo creado correctamente.</Alert>
@@ -436,13 +454,23 @@ export default function GroupsPage() {
         </div>
       ) : filtered.length === 0 ? (
         <EmptyState
-          title="Todavía no hay grupos registrados."
-          description="Creá el primer grupo y asociarlo a un curso activo."
+          title={
+            activity === 'inactive'
+              ? 'No hay grupos inactivos.'
+              : 'Todavía no hay grupos activos.'
+          }
+          description={
+            activity === 'inactive'
+              ? 'Los grupos desactivados aparecen acá para reactivarlos más adelante.'
+              : 'Creá el primer grupo y asociarlo a un curso activo.'
+          }
           action={
-            <Button onClick={() => setShowForm(true)}>
-              <Users />
-              Crear grupo
-            </Button>
+            activity === 'active' ? (
+              <Button onClick={() => setShowForm(true)}>
+                <Users />
+                Crear grupo
+              </Button>
+            ) : undefined
           }
         />
       ) : (

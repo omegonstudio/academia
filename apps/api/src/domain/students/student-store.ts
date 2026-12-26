@@ -1,7 +1,12 @@
 import type { AccessScope, StudentLevel } from '@academia/shared';
 import { normalizeEmail } from '../identity/user-repository.js';
 import type { Database } from '../../lib/prisma.js';
-import type { StudentRecord, StudentStore } from './student-service.js';
+import {
+  StudentDeleteBlockedError,
+  type StudentRecord,
+  type StudentStore,
+} from './student-service.js';
+import { isPrismaForeignKeyError } from '../../lib/prisma-errors.js';
 
 function mapRow(row: {
   id: string;
@@ -188,9 +193,72 @@ export function createStudentStore(database: Database): StudentStore {
           where: { id: student.userId },
           data: { isActive: false },
         });
+        await tx.enrollment.updateMany({
+          where: { studentId: id, isActive: true },
+          data: { isActive: false },
+        });
         return student;
       });
       return mapRow(updated);
+    },
+
+    async hardDelete(id) {
+      const existing = await database.student.findUnique({
+        where: { id },
+        select: { userId: true },
+      });
+      if (!existing) return;
+
+      const [
+        charges,
+        payments,
+        allocations,
+        submissions,
+        memberships,
+        onlineAccesses,
+        onlineProgress,
+        quizAttempts,
+        onlineSubmissions,
+      ] = await Promise.all([
+        database.charge.count({ where: { studentId: id } }),
+        database.payment.count({ where: { studentId: id } }),
+        database.revenueAllocation.count({ where: { studentId: id } }),
+        database.paymentSubmission.count({ where: { studentId: id } }),
+        database.membershipSubscription.count({ where: { studentId: id } }),
+        database.onlineCourseAccess.count({ where: { studentId: id } }),
+        database.onlineLessonProgress.count({ where: { studentId: id } }),
+        database.onlineQuizAttempt.count({ where: { studentId: id } }),
+        database.onlineLessonSubmission.count({ where: { studentId: id } }),
+      ]);
+      if (
+        charges +
+          payments +
+          allocations +
+          submissions +
+          memberships +
+          onlineAccesses +
+          onlineProgress +
+          quizAttempts +
+          onlineSubmissions >
+        0
+      ) {
+        throw new StudentDeleteBlockedError();
+      }
+
+      try {
+        await database.$transaction(async (tx) => {
+          await tx.teacherAssignment.deleteMany({ where: { studentId: id } });
+          await tx.attendance.deleteMany({ where: { studentId: id } });
+          await tx.enrollment.deleteMany({ where: { studentId: id } });
+          await tx.student.delete({ where: { id } });
+          await tx.user.delete({ where: { id: existing.userId } });
+        });
+      } catch (error) {
+        if (isPrismaForeignKeyError(error)) {
+          throw new StudentDeleteBlockedError();
+        }
+        throw error;
+      }
     },
   };
 }

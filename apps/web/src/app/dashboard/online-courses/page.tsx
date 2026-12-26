@@ -9,6 +9,10 @@ import type {
   OnlineCourseAccessMode,
 } from '@academia/shared'
 import { FINANCE_CURRENCIES, ONLINE_COURSE_ACCESS_MODES } from '@academia/shared'
+import {
+  OnlineCourseStatusFilter,
+  type OnlineCourseListFilter,
+} from '@/components/activity-filter'
 import { DashboardShell, PageHeader } from '@/components/dashboard-shell'
 import {
   Alert,
@@ -264,6 +268,8 @@ function CreateOnlineCourseForm({
 export default function OnlineCoursesPage() {
   const [courses, setCourses] = useState<OnlineCourse[]>([])
   const [query, setQuery] = useState('')
+  const [statusFilter, setStatusFilter] =
+    useState<OnlineCourseListFilter>('published')
   const [showForm, setShowForm] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -286,11 +292,27 @@ export default function OnlineCoursesPage() {
     void load()
   }, [load])
 
-  const filtered = courses.filter((course) =>
-    `${course.title} ${course.subtitle ?? ''} ${course.slug}`
+  const isArchived = (course: OnlineCourse) =>
+    course.status === 'ARCHIVED' || !course.isActive
+  const draftCount = courses.filter(
+    (course) => course.status === 'DRAFT' && course.isActive,
+  ).length
+  const publishedCount = courses.filter(
+    (course) => course.status === 'PUBLISHED' && course.isActive,
+  ).length
+  const archivedCount = courses.filter(isArchived).length
+  const filtered = courses.filter((course) => {
+    const matchesQuery = `${course.title} ${course.subtitle ?? ''} ${course.slug}`
       .toLowerCase()
-      .includes(query.toLowerCase()),
-  )
+      .includes(query.toLowerCase())
+    const matchesStatus =
+      statusFilter === 'archived'
+        ? isArchived(course)
+        : statusFilter === 'published'
+          ? course.status === 'PUBLISHED' && course.isActive
+          : course.status === 'DRAFT' && course.isActive
+    return matchesQuery && matchesStatus
+  })
 
   return (
     <DashboardShell title="Cursos online">
@@ -317,6 +339,13 @@ export default function OnlineCoursesPage() {
           />
         </div>
       </Card>
+      <OnlineCourseStatusFilter
+        value={statusFilter}
+        onChange={setStatusFilter}
+        draftCount={draftCount}
+        publishedCount={publishedCount}
+        archivedCount={archivedCount}
+      />
       {success ? (
         <div className="mb-5">
           <Alert tone="success">Curso online creado correctamente.</Alert>
@@ -338,13 +367,27 @@ export default function OnlineCoursesPage() {
         </div>
       ) : filtered.length === 0 ? (
         <EmptyState
-          title="Todavía no hay cursos online."
-          description="Creá el primero para armar módulos y lecciones."
+          title={
+            statusFilter === 'archived'
+              ? 'No hay cursos archivados.'
+              : statusFilter === 'draft'
+                ? 'No hay borradores.'
+                : 'Todavía no hay cursos publicados.'
+          }
+          description={
+            statusFilter === 'archived'
+              ? 'Los cursos archivados aparecen acá para restaurarlos o borrarlos más adelante.'
+              : statusFilter === 'draft'
+                ? 'Los cursos nuevos empiezan como borrador hasta publicarlos.'
+                : 'Publicá un curso para que aparezca en el catálogo.'
+          }
           action={
-            <Button onClick={() => setShowForm(true)}>
-              <BookOpen />
-              Crear curso online
-            </Button>
+            statusFilter !== 'archived' ? (
+              <Button onClick={() => setShowForm(true)}>
+                <BookOpen />
+                Crear curso online
+              </Button>
+            ) : undefined
           }
         />
       ) : (
@@ -385,6 +428,7 @@ export default function OnlineCoursesPage() {
           onClose={() => setShowForm(false)}
           onCreated={() => {
             setSuccess(true)
+            setStatusFilter('draft')
             void load()
           }}
         />

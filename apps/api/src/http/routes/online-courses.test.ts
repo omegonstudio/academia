@@ -1216,4 +1216,151 @@ describe('Online courses routes', () => {
       .set('Cookie', student.cookie);
     expect(lessonBack.status).toBe(200);
   });
+
+  it('purges an online course only after archive and without history', async () => {
+    const director = await seedDirector();
+    const created = await request(fixture.app)
+      .post('/online-courses')
+      .set('Cookie', director)
+      .send({
+        title: 'Curso a borrar',
+        slug: 'curso-a-borrar',
+        description: 'Borrador sin alumnos.',
+        accessMode: 'OPEN',
+      });
+    expect(created.status).toBe(201);
+    const id = created.body.course.id as string;
+
+    const whileDraft = await request(fixture.app)
+      .delete(`/online-courses/${id}/permanent`)
+      .set('Cookie', director);
+    expect(whileDraft.status).toBe(409);
+
+    const archived = await request(fixture.app)
+      .post(`/online-courses/${id}/archive`)
+      .set('Cookie', director);
+    expect(archived.status).toBe(200);
+    expect(archived.body.course.status).toBe('ARCHIVED');
+
+    const publicList = await request(fixture.app).get('/public/online-courses');
+    expect(publicList.status).toBe(200);
+    expect(
+      (publicList.body.courses as Array<{ slug: string }>).some(
+        (row) => row.slug === 'curso-a-borrar',
+      ),
+    ).toBe(false);
+
+    const restored = await request(fixture.app)
+      .post(`/online-courses/${id}/restore`)
+      .set('Cookie', director);
+    expect(restored.status).toBe(200);
+    expect(restored.body.course.status).toBe('DRAFT');
+    expect(restored.body.course.isActive).toBe(true);
+
+    await request(fixture.app)
+      .post(`/online-courses/${id}/archive`)
+      .set('Cookie', director);
+
+    const purged = await request(fixture.app)
+      .delete(`/online-courses/${id}/permanent`)
+      .set('Cookie', director);
+    expect(purged.status).toBe(204);
+
+    const gone = await request(fixture.app)
+      .get(`/online-courses/${id}`)
+      .set('Cookie', director);
+    expect(gone.status).toBe(404);
+  });
+
+  it('blocks permanent delete when the archived course has student access or progress', async () => {
+    const director = await seedDirector();
+    const built = await buildPublishedCourse(director, {
+      slug: 'curso-con-alumno',
+    });
+    const student = await seedStudent(director, 'purge-blocked@academia.test');
+
+    const enroll = await request(fixture.app)
+      .post(`/students/me/online-courses/${built.slug}/enroll-free`)
+      .set('Cookie', student.cookie);
+    expect(enroll.status).toBe(201);
+
+    const progress = await request(fixture.app)
+      .post(
+        `/students/me/online-courses/${built.slug}/lessons/${built.lessonId}/progress`,
+      )
+      .set('Cookie', student.cookie)
+      .send({ status: 'IN_PROGRESS' });
+    expect(progress.status).toBe(200);
+
+    await request(fixture.app)
+      .post(`/online-courses/${built.courseId}/archive`)
+      .set('Cookie', director);
+
+    const blocked = await request(fixture.app)
+      .delete(`/online-courses/${built.courseId}/permanent`)
+      .set('Cookie', director);
+    expect(blocked.status).toBe(409);
+
+    const stillThere = await request(fixture.app)
+      .get(`/online-courses/${built.courseId}`)
+      .set('Cookie', director);
+    expect(stillThere.status).toBe(200);
+    expect(stillThere.body.course.status).toBe('ARCHIVED');
+
+    const studentCatalog = await request(fixture.app)
+      .get('/students/me/online-courses')
+      .set('Cookie', student.cookie);
+    expect(studentCatalog.status).toBe(200);
+    expect(
+      (studentCatalog.body.courses as Array<{ slug: string }>).some(
+        (row) => row.slug === built.slug,
+      ),
+    ).toBe(false);
+  });
+
+  it('blocks permanent delete when finance history is linked', async () => {
+    const director = await seedDirector();
+    const created = await request(fixture.app)
+      .post('/online-courses')
+      .set('Cookie', director)
+      .send({
+        title: 'Curso con cobro',
+        slug: 'curso-con-cobro',
+        description: 'Archivado con historial financiero.',
+        accessMode: 'OPEN',
+      });
+    const id = created.body.course.id as string;
+    await request(fixture.app)
+      .post(`/online-courses/${id}/archive`)
+      .set('Cookie', director);
+    fixture.onlineCourses.financeBlockedCourseIds.add(id);
+
+    const blocked = await request(fixture.app)
+      .delete(`/online-courses/${id}/permanent`)
+      .set('Cookie', director);
+    expect(blocked.status).toBe(409);
+  });
+
+  it('forbids student from permanently deleting an online course', async () => {
+    const director = await seedDirector();
+    const created = await request(fixture.app)
+      .post('/online-courses')
+      .set('Cookie', director)
+      .send({
+        title: 'Curso protegido',
+        slug: 'curso-protegido',
+        description: 'Solo staff puede borrar.',
+        accessMode: 'OPEN',
+      });
+    const id = created.body.course.id as string;
+    await request(fixture.app)
+      .post(`/online-courses/${id}/archive`)
+      .set('Cookie', director);
+    const student = await seedStudent(director, 'no-purge@academia.test');
+
+    const forbidden = await request(fixture.app)
+      .delete(`/online-courses/${id}/permanent`)
+      .set('Cookie', student.cookie);
+    expect(forbidden.status).toBe(403);
+  });
 });

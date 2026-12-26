@@ -14,8 +14,11 @@ import {
   deleteStudent,
   getStudent,
   listStudents,
+  purgeStudent,
   StudentConflictError,
+  StudentDeleteBlockedError,
   StudentNotFoundError,
+  StudentStillActiveError,
   StudentValidationError,
   updateStudent,
   updateStudentAccessScope,
@@ -263,6 +266,37 @@ export function createStudentRegistryRouter({
         } catch (error) {
           if (error instanceof StudentNotFoundError) {
             next(new NotFoundError(error.message));
+            return;
+          }
+          next(error);
+        }
+      })();
+    },
+  );
+
+  router.delete(
+    '/students/:id/permanent',
+    authenticate(authOptions),
+    requirePermission(permissionGrants, 'students', 'delete'),
+    (req, res, next) => {
+      void (async () => {
+        try {
+          const rawId = req.params['id'];
+          const id = typeof rawId === 'string' ? rawId : rawId?.[0];
+          if (!id) throw new BadRequestError('Student id is required.');
+
+          await purgeStudent(students, id);
+          res.status(204).send();
+        } catch (error) {
+          if (error instanceof StudentNotFoundError) {
+            next(new NotFoundError(error.message));
+            return;
+          }
+          if (
+            error instanceof StudentStillActiveError ||
+            error instanceof StudentDeleteBlockedError
+          ) {
+            next(new ConflictError(error.message));
             return;
           }
           next(error);

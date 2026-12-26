@@ -1,7 +1,12 @@
 import type { CourseServiceType, CourseType, FinanceCurrency } from '@academia/shared';
 import { isCourseServiceType, isCourseType, isFinanceCurrency } from '@academia/shared';
 import type { Database } from '../../lib/prisma.js';
-import type { CourseRecord, CourseStore } from './course-service.js';
+import {
+  CourseDeleteBlockedError,
+  type CourseRecord,
+  type CourseStore,
+} from './course-service.js';
+import { isPrismaForeignKeyError } from '../../lib/prisma-errors.js';
 
 function mapRow(row: {
   id: string;
@@ -99,6 +104,35 @@ export function createCourseStore(database: Database): CourseStore {
         data: { isActive: false },
       });
       return mapRow(row);
+    },
+
+    async hardDelete(id) {
+      const existing = await database.course.findUnique({
+        where: { id },
+        select: { id: true },
+      });
+      if (!existing) return;
+
+      const [groups, charges, allocations] = await Promise.all([
+        database.group.count({ where: { courseId: id } }),
+        database.charge.count({ where: { courseId: id } }),
+        database.revenueAllocation.count({ where: { courseId: id } }),
+      ]);
+      if (groups + charges + allocations > 0) {
+        throw new CourseDeleteBlockedError();
+      }
+
+      try {
+        await database.$transaction(async (tx) => {
+          await tx.material.deleteMany({ where: { courseId: id } });
+          await tx.course.delete({ where: { id } });
+        });
+      } catch (error) {
+        if (isPrismaForeignKeyError(error)) {
+          throw new CourseDeleteBlockedError();
+        }
+        throw error;
+      }
     },
   };
 }

@@ -1955,3 +1955,56 @@ path. As of 2026-12-18 night: go-live is on `main`, Neon PROD migrated, and
 frozen. Operator action list:
 `docs/audits/environment/OPS_PENDING_OWNER.md`. Marketing remains OOS for the
 launch gate.
+
+---
+
+## 77. Academic ABM: deactivate, split lists, then permanent delete
+
+**Context.** Students, teachers, courses and groups only had soft-delete.
+Operators needed inactive records kept for reactivation or later contact, and
+a confirmed hard delete only after deactivation. Finance and LMS history use
+`onDelete: Restrict`.
+
+**Decision.**
+- `DELETE /{resource}/:id` remains soft-deactivate (`isActive=false`). Student
+  and group deactivate also soft-deactivate active enrollments so capacity and
+  activity stop.
+- Lists default to **Activos**; **Inactivos** is a separate filter for
+  reactivation / later outreach. Campaign sending stays out of this slice.
+- `PATCH isActive=true` reactivates. UI shows **Reactivar** only when inactive.
+- `DELETE /{resource}/:id/permanent` is allowed only when already inactive
+  (409 otherwise). UI confirms with **Borrar definitivamente**.
+- Permanent delete removes the academic row (and User for student/teacher)
+  when there is no blocking history. Finance, membership, online progress,
+  teacher groups/assignments/settlements, or course groups → 409; the record
+  stays inactive.
+- LMS-04 still forbids hard-delete of online modules/lessons as a standalone
+  action. Whole-course permanent delete is decision #78.
+
+**Consequence.** Inactive directories are the operational holding area.
+Hard delete is a second, explicit step and cannot erase payment history.
+
+---
+
+## 78. Online courses: draft/published/archived lists, then permanent delete
+
+**Context.** Archived online courses stayed mixed in `/dashboard/online-courses`.
+Operators needed the same split as academic ABM, and a confirmed hard delete
+only after archive. Modules, lessons, accesses, progress and charges use
+`onDelete: Restrict`. LMS-04 still forbids deleting a module or lesson on its
+own.
+
+**Decision.**
+- Admin list tabs: **Borradores**, **Publicados** (default), **Archivados**
+  (`ARCHIVED` or `isActive=false`).
+- Archive remains `POST …/archive`. Restore is `POST …/restore` → `DRAFT` +
+  `isActive=true` (does not republish).
+- `DELETE /online-courses/:id/permanent` only when archived or inactive.
+  409 if student access, progress, quiz attempts, submissions or charges
+  remain. Otherwise the unused content tree and course row are removed;
+  document storage keys are deleted best-effort.
+- Individual module/lesson hard-delete stays forbidden (LMS-04).
+
+**Consequence.** Archived courses are the holding area. Hard delete cannot
+erase student or payment history.
+

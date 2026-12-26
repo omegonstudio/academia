@@ -31,8 +31,11 @@ import {
   deleteGroup,
   getGroup,
   getGroupTeacher,
+  GroupDeleteBlockedError,
   GroupNotFoundError,
+  GroupStillActiveError,
   GroupValidationError,
+  purgeGroup,
   listGroupAuxiliaryTeachers,
   listGroups,
   unassignGroupAuxiliaryTeacher,
@@ -54,7 +57,12 @@ import {
 } from '../../domain/finance/auto-charge-runner.js';
 import type { FinanceStore } from '../../domain/finance/finance-store.js';
 import type { TeacherStore } from '../../domain/teachers/teacher-service.js';
-import { BadRequestError, ForbiddenError, NotFoundError } from '../errors.js';
+import {
+  BadRequestError,
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+} from '../errors.js';
 import {
   authenticate,
   type AuthenticateOptions,
@@ -250,6 +258,35 @@ export function createGroupsRouter({
         } catch (error) {
           if (error instanceof GroupNotFoundError) {
             next(new NotFoundError(error.message));
+            return;
+          }
+          next(error);
+        }
+      })();
+    },
+  );
+
+  router.delete(
+    '/groups/:id/permanent',
+    authenticate(authOptions),
+    requirePermission(permissionGrants, 'groups', 'delete'),
+    (req, res, next) => {
+      void (async () => {
+        try {
+          const id = pathId(req.params['id']);
+          if (!id) throw new BadRequestError('Group id is required.');
+          await purgeGroup(groups, id);
+          res.status(204).send();
+        } catch (error) {
+          if (error instanceof GroupNotFoundError) {
+            next(new NotFoundError(error.message));
+            return;
+          }
+          if (
+            error instanceof GroupStillActiveError ||
+            error instanceof GroupDeleteBlockedError
+          ) {
+            next(new ConflictError(error.message));
             return;
           }
           next(error);

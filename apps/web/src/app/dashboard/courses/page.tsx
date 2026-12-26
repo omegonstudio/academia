@@ -16,6 +16,10 @@ import {
 } from '@academia/shared'
 import { DashboardShell, PageHeader } from '@/components/dashboard-shell'
 import {
+  ActivityFilter,
+  type ActivityFilterValue,
+} from '@/components/activity-filter'
+import {
   Alert,
   Badge,
   Button,
@@ -260,6 +264,7 @@ function CourseForm({
 export default function CoursesPage() {
   const [courses, setCourses] = useState<Course[]>([])
   const [query, setQuery] = useState('')
+  const [activity, setActivity] = useState<ActivityFilterValue>('active')
   const [showForm, setShowForm] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -282,11 +287,17 @@ export default function CoursesPage() {
     void load()
   }, [load])
 
-  const filtered = courses.filter((course) =>
-    `${course.name} ${course.description ?? ''} ${courseTypeLabels[course.courseType]} ${courseServiceTypeLabels[course.serviceType]}`
-      .toLowerCase()
-      .includes(query.toLowerCase()),
-  )
+  const activeCount = courses.filter((course) => course.isActive).length
+  const inactiveCount = courses.length - activeCount
+  const filtered = courses.filter((course) => {
+    const matchesQuery =
+      `${course.name} ${course.description ?? ''} ${courseTypeLabels[course.courseType]} ${courseServiceTypeLabels[course.serviceType]}`
+        .toLowerCase()
+        .includes(query.toLowerCase())
+    const matchesActivity =
+      activity === 'active' ? course.isActive : !course.isActive
+    return matchesQuery && matchesActivity
+  })
 
   return (
     <DashboardShell title="Cursos">
@@ -313,6 +324,13 @@ export default function CoursesPage() {
           />
         </div>
       </Card>
+      <ActivityFilter
+        value={activity}
+        onChange={setActivity}
+        activeCount={activeCount}
+        inactiveCount={inactiveCount}
+        noun="cursos"
+      />
       {success ? (
         <div className="mb-5">
           <Alert tone="success">Curso creado correctamente.</Alert>
@@ -334,13 +352,23 @@ export default function CoursesPage() {
         </div>
       ) : filtered.length === 0 ? (
         <EmptyState
-          title="Todavía no hay cursos registrados."
-          description="Podés crear el primer curso para organizar la oferta académica."
+          title={
+            activity === 'inactive'
+              ? 'No hay cursos inactivos.'
+              : 'Todavía no hay cursos activos.'
+          }
+          description={
+            activity === 'inactive'
+              ? 'Los cursos desactivados aparecen acá para reactivarlos más adelante.'
+              : 'Podés crear el primer curso para organizar la oferta académica.'
+          }
           action={
-            <Button onClick={() => setShowForm(true)}>
-              <BookOpen />
-              Crear curso
-            </Button>
+            activity === 'active' ? (
+              <Button onClick={() => setShowForm(true)}>
+                <BookOpen />
+                Crear curso
+              </Button>
+            ) : undefined
           }
         />
       ) : (

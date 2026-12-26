@@ -143,6 +143,10 @@ export function createInMemoryGroupStore(deps?: {
       return this.update(id, { isActive: false });
     },
 
+    async hardDelete(id) {
+      byId.delete(id);
+    },
+
     async listAuxiliaryTeachers(groupId) {
       return [...auxiliaries.values()]
         .filter((row) => row.groupId === groupId)

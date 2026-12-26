@@ -133,4 +133,32 @@ describe('Groups CRUD', () => {
       .send({ courseId, name: 'Sobre inactivo' });
     expect(response.status).toBe(400);
   });
+
+  it('purges a group only after deactivate', async () => {
+    const cookie = await seedDirector();
+    const courseId = await createCourse(cookie);
+    const created = await request(fixture.app)
+      .post('/groups')
+      .set('Cookie', cookie)
+      .send({ courseId, name: 'Grupo a borrar' });
+    expect(created.status).toBe(201);
+    const id = created.body.group.id as string;
+
+    const whileActive = await request(fixture.app)
+      .delete(`/groups/${id}/permanent`)
+      .set('Cookie', cookie);
+    expect(whileActive.status).toBe(409);
+
+    await request(fixture.app).delete(`/groups/${id}`).set('Cookie', cookie);
+
+    const purged = await request(fixture.app)
+      .delete(`/groups/${id}/permanent`)
+      .set('Cookie', cookie);
+    expect(purged.status).toBe(204);
+
+    const gone = await request(fixture.app)
+      .get(`/groups/${id}`)
+      .set('Cookie', cookie);
+    expect(gone.status).toBe(404);
+  });
 });

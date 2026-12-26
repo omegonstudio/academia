@@ -22,8 +22,11 @@ import {
   deleteTeacher,
   getTeacher,
   listTeachers,
+  purgeTeacher,
   TeacherConflictError,
+  TeacherDeleteBlockedError,
   TeacherNotFoundError,
+  TeacherStillActiveError,
   TeacherValidationError,
   updateTeacher,
   type TeacherStore,
@@ -385,6 +388,37 @@ export function createTeacherRegistryRouter({
         } catch (error) {
           if (error instanceof TeacherNotFoundError) {
             next(new NotFoundError(error.message));
+            return;
+          }
+          next(error);
+        }
+      })();
+    },
+  );
+
+  router.delete(
+    '/teachers/:id/permanent',
+    authenticate(authOptions),
+    requirePermission(permissionGrants, 'teachers', 'delete'),
+    (req, res, next) => {
+      void (async () => {
+        try {
+          const rawId = req.params['id'];
+          const id = typeof rawId === 'string' ? rawId : rawId?.[0];
+          if (!id) throw new BadRequestError('Teacher id is required.');
+
+          await purgeTeacher(teachers, id);
+          res.status(204).send();
+        } catch (error) {
+          if (error instanceof TeacherNotFoundError) {
+            next(new NotFoundError(error.message));
+            return;
+          }
+          if (
+            error instanceof TeacherStillActiveError ||
+            error instanceof TeacherDeleteBlockedError
+          ) {
+            next(new ConflictError(error.message));
             return;
           }
           next(error);

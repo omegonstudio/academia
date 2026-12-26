@@ -409,11 +409,12 @@ existing Express API (`/api` proxy, HttpOnly session, `@academia/shared`).
 | `/about` `/courses` `/teachers` `/contact` | **no restauradas** | Rutas EN legacy; oferta en rutas ES nuevas |
 | `/login` | `[x]` UI | Cookie real; sin DEV localStorage (Fase 2) |
 | `/dashboard` | `[x]` hub | Gate `/auth/me`; módulos API real (Fase 3) |
-| `/dashboard/students` + `[id]` | `[x]` API real | Soft-delete; teacher assign |
-| `/dashboard/teachers` + `[id]` | `[x]` API real | level + availability |
+| `/dashboard/students` + `[id]` | `[x]` API real | Soft-delete; filtro activos/inactivos; reactivar; borrar definitivo si inactivo; teacher assign |
+| `/dashboard/teachers` + `[id]` | `[x]` API real | level + availability; filtro activos/inactivos; reactivar; borrar definitivo si inactivo |
 | `/dashboard/assignments` | `[x]` API real | `POST/DELETE /students/:id/teacher` |
-| `/dashboard/courses` + `[id]` | `[x]` API real | `courseType`/`serviceType`/`durationMinutes`; soft-delete |
-| `/dashboard/groups` + `[id]` | `[x]` API real | teacher + scheduleOptionId + enrollment máx. 15; soft-delete |
+| `/dashboard/courses` + `[id]` | `[x]` API real | `courseType`/`serviceType`/`durationMinutes`; soft-delete; filtro activos/inactivos; reactivar; borrar definitivo si inactivo |
+| `/dashboard/groups` + `[id]` | `[x]` API real | teacher + scheduleOptionId + enrollment máx. 15; soft-delete; filtro activos/inactivos; reactivar; borrar definitivo si inactivo |
+| `/dashboard/online-courses` + `[id]` | `[x]` API real | pestañas Borradores/Publicados/Archivados; restaurar; borrar definitivo si archivado y sin historial |
 | `/dashboard/classes` + `[id]` | `[x]` API real | CRUD + generate; attendance + notes + materials |
 | `/dashboard/calendar` | `[x]` API real | `GET /classes/calendar?from&to` (mes civil) |
 | `/dashboard/permissions` | `[x]` API real | Catalog + grant/revoke ADMINISTRATIVE |
@@ -1307,6 +1308,54 @@ Runbooks: `docs/GO_LIVE_MVP_WEEK.md` · **acciones tuyas:** `docs/audits/environ
 - [x] Pre-martes ejecutado: #31→qa, #32→main, migrate QA+PROD, smokes, PSP TEST QA.
 - [x] `OPS_PENDING_OWNER.md` — listado priorizado acciones Ops.
 - [ ] Martes 22: `GO_LIVE_TUESDAY_RUNBOOK.md` (no adelantar DNS).
+
+## ABM funcional — Super Admin local (2026-12-26)
+
+Prueba de datos de test en Dev (`localhost:3000`), Super Admin. QA como
+Directora queda para el lunes, después de alinear Neon QA. El ciclo
+desactivar → listar inactivos → reactivar / borrar definitivo se cerró en la
+misma fecha (decisión #77).
+
+### Hecho
+- [x] Stack local healthy; 47 migraciones aplicadas en `academia_dev`.
+- [x] Login Super Admin local (API + UI).
+- [x] Alta/edición/duplicado de curso, profesor, alumno y grupo; asignación e
+      inscripción.
+- [x] Curso online: crear con slug kebab-case + `accessMode` OPEN; LMS-03
+      bloquea publicar sin descripción/módulo; publicar/despublicar/archivar;
+      catálogo público oculta no publicados.
+- [x] `DELETE` de alumno/profesor/curso/grupo/curso online = baja lógica
+      (`isActive=false`); las filas siguen en DB; login de alumno/profesor
+      inactivo → 401.
+- [x] Primera pasada: alumno/profesor/curso/grupo solo tenían baja lógica.
+      Después se agregó `DELETE …/permanent` solo si ya están inactivos
+      (#77). Cursos online: pestañas y `DELETE …/permanent` en #78.
+- [x] Primera pasada de UI: fichas con **Desactivar**. Después se agregaron
+      filtro Activos/Inactivos, **Reactivar** y **Borrar definitivamente**.
+- [x] Permisos ADMINISTRATIVE: sin grants el rol no crea alumnos (403); grant
+      `students.create` habilita el alta; revoke vuelve a 403; el rol no
+      cambia el split financiero (403). Grants locales restaurados a 0.
+
+### Gaps descubiertos
+- [x] **ABM-HARD-DELETE** — Tras desactivar, alumno/profesor/curso/grupo
+      pueden borrarse en `DELETE …/permanent` (409 si hay historial).
+      LMS-04 intacto (sin borrar módulo/lección sueltos). Decisión #77.
+- [x] **LMS-ARCHIVE-LIST** — Cursos online: pestañas Borradores / Publicados /
+      Archivados; Restaurar; borrar definitivo solo si archivado y sin
+      historial. Decisión #78.
+- [x] **ABM-REACTIVATE-UI** — Fichas inactivas muestran **Reactivar** y
+      **Borrar definitivamente** con confirmación.
+- [x] **ABM-DEACTIVATE-ENROLL** — Desactivar alumno o grupo da de baja las
+      inscripciones activas.
+- [x] Listados ABM separan **Activos** / **Inactivos**. El envío de campañas
+      de mail queda fuera de este corte.
+- [ ] **ABM-QA-DIRECTORA** — Lunes: `db:deploy` en Neon QA y repetir esta
+      matriz como Directora en `spanish2go.omegon.com.ar`.
+- [ ] Permisos locales del rol ADMINISTRATIVE están vacíos (0 grants). En QA
+      la Directora debe otorgarlos antes de operar con personal
+      administrativo.
+- [ ] Campañas de mail / llamados sobre el directorio de inactivos (producto
+      posterior; hoy solo la lista separada).
 
 ## Future backlog
 

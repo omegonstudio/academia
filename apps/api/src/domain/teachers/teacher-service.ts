@@ -29,6 +29,24 @@ export class TeacherNotFoundError extends Error {
   }
 }
 
+export class TeacherStillActiveError extends Error {
+  constructor(
+    message = 'Desactivá el profesor antes de borrarlo definitivamente.',
+  ) {
+    super(message);
+    this.name = 'TeacherStillActiveError';
+  }
+}
+
+export class TeacherDeleteBlockedError extends Error {
+  constructor(
+    message = 'No se puede borrar: el profesor tiene grupos, asignaciones o liquidaciones. Dejalo inactivo.',
+  ) {
+    super(message);
+    this.name = 'TeacherDeleteBlockedError';
+  }
+}
+
 export class TeacherValidationError extends Error {
   constructor(message: string) {
     super(message);
@@ -96,6 +114,8 @@ export interface TeacherStore {
   ): Promise<TeacherRecord>;
   /** Soft-deactivate teacher profile and linked User. */
   softDelete(id: string): Promise<TeacherRecord>;
+  /** Permanent delete; caller must ensure the teacher is already inactive. */
+  hardDelete(id: string): Promise<void>;
 }
 
 export type TeacherDtoOptions = {
@@ -292,6 +312,16 @@ export async function deleteTeacher(
   if (!existing) throw new TeacherNotFoundError();
   const record = await store.softDelete(id);
   return toTeacherDto(record, globalAcademyPercentage);
+}
+
+export async function purgeTeacher(
+  store: TeacherStore,
+  id: string,
+): Promise<void> {
+  const existing = await store.findById(id);
+  if (!existing) throw new TeacherNotFoundError();
+  if (existing.isActive) throw new TeacherStillActiveError();
+  await store.hardDelete(id);
 }
 
 /** Whether a TEACHER session may read this profile (own record only). */

@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { use, useCallback, useEffect, useState } from 'react'
-import { notFound } from 'next/navigation'
+import { notFound, useRouter } from 'next/navigation'
 import { ArrowLeft, Edit3 } from 'lucide-react'
 import type {
   Course,
@@ -37,6 +37,7 @@ import {
   listCoursesBrowser,
   listTeacherAvailabilityWindowsBrowser,
   personFullName,
+  purgeTeacherBrowser,
   teacherAvailabilityLabels,
   updateTeacherBrowser,
   updateTeacherPrivateOfferBrowser,
@@ -80,6 +81,7 @@ export default function TeacherDetailPage({
   params: Promise<{ id: string }>
 }) {
   const { id } = use(params)
+  const router = useRouter()
   const user = useSessionUser()
   const canEditCompensation = canEditCompensationUi(user.role)
   const [teacher, setTeacher] = useState<Teacher | null>(null)
@@ -87,6 +89,7 @@ export default function TeacherDetailPage({
   const [error, setError] = useState('')
   const [editing, setEditing] = useState(false)
   const [confirmDeactivate, setConfirmDeactivate] = useState(false)
+  const [confirmPurge, setConfirmPurge] = useState(false)
   const [saving, setSaving] = useState(false)
   const [avatarBusy, setAvatarBusy] = useState(false)
   const [windows, setWindows] = useState<TeacherAvailabilityWindow[]>([])
@@ -195,6 +198,33 @@ export default function TeacherDetailPage({
     setTeacher(result.data)
   }
 
+  async function reactivate() {
+    if (!teacher || saving) return
+    setSaving(true)
+    setError('')
+    const result = await updateTeacherBrowser(teacher.id, { isActive: true })
+    setSaving(false)
+    if (!result.ok) {
+      setError(result.message)
+      return
+    }
+    setTeacher(result.data)
+  }
+
+  async function confirmHardDelete() {
+    if (!teacher || saving) return
+    setSaving(true)
+    setError('')
+    const result = await purgeTeacherBrowser(teacher.id)
+    setSaving(false)
+    setConfirmPurge(false)
+    if (!result.ok) {
+      setError(result.message)
+      return
+    }
+    router.push('/dashboard/teachers')
+  }
+
   return (
     <DashboardShell title="Detalle de profesor">
       <Link
@@ -233,7 +263,24 @@ export default function TeacherDetailPage({
                   >
                     Desactivar
                   </Button>
-                ) : null}
+                ) : (
+                  <>
+                    <Button
+                      variant="outline"
+                      onClick={() => void reactivate()}
+                      disabled={saving}
+                    >
+                      {saving ? 'Reactivando…' : 'Reactivar'}
+                    </Button>
+                    <Button
+                      variant="danger"
+                      onClick={() => setConfirmPurge(true)}
+                      disabled={saving}
+                    >
+                      Borrar definitivamente
+                    </Button>
+                  </>
+                )}
               </div>
             }
           />
@@ -661,12 +708,23 @@ export default function TeacherDetailPage({
           {confirmDeactivate ? (
             <ConfirmDialog
               title="¿Querés desactivar este profesor?"
-              description="El profesor dejará de estar activo en la academia."
+              description="Dejará de tener actividad. Vas a poder verlo en Inactivos, reactivarlo o contactarlo más adelante."
               confirmLabel="Desactivar"
               onConfirm={() => {
                 void confirmSoftDelete()
               }}
               onClose={() => setConfirmDeactivate(false)}
+            />
+          ) : null}
+          {confirmPurge ? (
+            <ConfirmDialog
+              title="¿Borrar este profesor de forma definitiva?"
+              description="Esta acción elimina el perfil y el acceso de la base de datos. No se puede deshacer. Si tiene grupos, asignaciones o liquidaciones, el sistema lo va a impedir y el registro seguirá inactivo."
+              confirmLabel="Borrar definitivamente"
+              onConfirm={() => {
+                void confirmHardDelete()
+              }}
+              onClose={() => setConfirmPurge(false)}
             />
           ) : null}
         </>

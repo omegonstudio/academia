@@ -64,20 +64,20 @@ cableados a API real (Fase 3). Sin DEV bypass. `lib/academy-data.ts` eliminado (
 | `[x]`  | `/dashboard` | Gated by server `getSession()` → `/login`. Shell identity from `/auth/me`. Hub operativo vía módulos Fase 3. |
 | `[x]`  | `/dashboard/membership` | Planes Nivel Plata + panel alumno + selector de profesor AMP-05/#70 (cambiar profe; FULL; avatar). Admin planes SUPER_ADMIN/DIRECTOR; ADMINISTRATIVE solo lectura. |
 | `[x]`  | `/dashboard/student/clases-privadas` | Wizard compra 1:1 AMP-06/#73 (oferta → slot → checkout real). FULL; MEMBERSHIP_ONLY ve copy de reactivación. Distinto de Membresía. |
-| `[x]`  | `/dashboard/students` | API real `GET/POST /students`. Session gate via layout. Link a solicitudes. |
+| `[x]`  | `/dashboard/students` | API real `GET/POST /students`. Filtro Activos / Inactivos. Link a solicitudes. Session gate via layout. |
 | `[x]`  | `/dashboard/students/applications` | Bandeja `/registro`: listar/aprobar/rechazar (`students.read` / `students.create`). |
-| `[x]`  | `/dashboard/students/[id]` | API real `GET/PATCH/DELETE`; teacher via `/students/:id/teacher`; reenviar invitación. |
-| `[x]`  | `/dashboard/teachers` | API real `GET/POST /teachers` (+ `levels[]` CEFR AMP-02/#68, availability, academy % override #55). |
-| `[x]`  | `/dashboard/teachers/[id]` | API real `GET/PATCH/DELETE` (+ multi-level AMP-02/#68; split #55; avatar upload; ofertas privadas + ventanas AMP-06). |
+| `[x]`  | `/dashboard/students/[id]` | API real `GET/PATCH/DELETE`; si inactivo: Reactivar + Borrar definitivo (`DELETE …/permanent`). Teacher via `/students/:id/teacher`; reenviar invitación. |
+| `[x]`  | `/dashboard/teachers` | API real `GET/POST /teachers` (+ `levels[]` CEFR AMP-02/#68, availability, academy % override #55). Filtro Activos / Inactivos. |
+| `[x]`  | `/dashboard/teachers/[id]` | API real `GET/PATCH/DELETE`; si inactivo: Reactivar + Borrar definitivo. Multi-level AMP-02/#68; split #55; avatar upload; ofertas privadas + ventanas AMP-06. |
 | `[x]`  | `/dashboard/assignments` | API real assign via `POST /students/:id/teacher` (MEJ-01: solo profesores cuyo `levels` incluye el nivel del estudiante). |
-| `[x]`  | `/dashboard/courses` | API real `GET/POST /courses` (`courseType`/`serviceType`). Session gate via layout. |
-| `[x]`  | `/dashboard/courses/[id]` | API real `GET/PATCH/DELETE` (soft-delete) + sección Materiales (LINK + FILE 3-step). Session gate via layout. |
-| `[x]`  | `/dashboard/online-courses` | Backoffice cursos online: listado + crear (`GET/POST /online-courses`). |
-| `[x]`  | `/dashboard/online-courses/[id]` | Editor: datos, publish/unpublish/archive (LMS-03: requisitos de publicación), módulos/lecciones/assets (LMS-02: form lección). |
+| `[x]`  | `/dashboard/courses` | API real `GET/POST /courses` (`courseType`/`serviceType`). Filtro Activos / Inactivos. Session gate via layout. |
+| `[x]`  | `/dashboard/courses/[id]` | API real `GET/PATCH/DELETE` (soft-delete); si inactivo: Reactivar + Borrar definitivo. Materiales (LINK + FILE 3-step). Session gate via layout. |
+| `[x]`  | `/dashboard/online-courses` | Backoffice cursos online: listado + crear (`GET/POST /online-courses`). Pestañas Borradores / Publicados / Archivados. |
+| `[x]`  | `/dashboard/online-courses/[id]` | Editor: datos, publish/unpublish/archive (LMS-03: requisitos de publicación), módulos/lecciones/assets (LMS-02: form lección). Si archivado: Restaurar + Borrar definitivo (`DELETE …/permanent`). |
 | `[x]`  | `/dashboard/student/courses` | Estudiante: cursos online inscritos + progreso %. |
 | `[x]`  | `/dashboard/student/courses/[slug]` | Viewer: temario, lección, progreso, quiz, prev/next. |
-| `[x]`  | `/dashboard/groups` | API real `GET/POST /groups` (+ teacher/schedule opcionales al crear). Session gate via layout. |
-| `[x]`  | `/dashboard/groups/[id]` | API real detail: PATCH/DELETE; principal + auxiliares AMP-01/#69; scheduleOptionId; enrollment máx. 15. Session gate via layout. |
+| `[x]`  | `/dashboard/groups` | API real `GET/POST /groups` (+ teacher/schedule opcionales al crear). Filtro Activos / Inactivos. Session gate via layout. |
+| `[x]`  | `/dashboard/groups/[id]` | API real detail: PATCH/DELETE; si inactivo: Reactivar + Borrar definitivo; principal + auxiliares AMP-01/#69; scheduleOptionId; enrollment máx. 15. Session gate via layout. |
 | `[x]`  | `/dashboard/calendar` | API real `GET /classes/calendar?from&to` (mes civil). Session gate via layout. |
 | `[x]`  | `/dashboard/classes` | API real `GET/POST /classes` + generate `POST /groups/:id/classes/generate`. Session gate via layout. |
 | `[x]`  | `/dashboard/classes/[id]` | API real detail: PATCH/DELETE; attendance + notes + materials panels. Session gate via layout. |
@@ -108,16 +108,18 @@ cableados a API real (Fase 3). Sin DEV bypass. `lib/academy-data.ts` eliminado (
 | `[x]`  | `GET /roles/administrative/permissions` | `requirePermission(permissions, read)`. Lists ADMINISTRATIVE grants. |
 | `[x]`  | `POST /roles/administrative/permissions` | `requirePermission(permissions, update)`. Grants to ADMINISTRATIVE (idempotent 201/200). |
 | `[x]`  | `DELETE /roles/administrative/permissions` | `requirePermission(permissions, update)`. Revokes from ADMINISTRATIVE (idempotent 204). |
-| `[x]`  | `GET /students` | `requirePermission(students, read)`. Lista perfiles académicos. |
+| `[x]`  | `GET /students` | `requirePermission(students, read)`. Lista perfiles académicos (activos e inactivos; la UI los separa). |
 | `[x]`  | `POST /students` | `requirePermission(students, create)`. Crea User+Student o perfil sobre STUDENT existente. |
 | `[x]`  | `GET /students/:id` | `students.read` o el propio STUDENT (ownership). Sin secretos de User. |
-| `[x]`  | `PATCH /students/:id` | `requirePermission(students, update)`. |
-| `[x]`  | `DELETE /students/:id` | `requirePermission(students, delete)`. Baja lógica (`isActive=false`). |
-| `[x]`  | `GET /teachers` | `requirePermission(teachers, read)`. Lista perfiles académicos (`levels[]` AMP-02/#68). |
+| `[x]`  | `PATCH /students/:id` | `requirePermission(students, update)`. `isActive=true` reactiva. |
+| `[x]`  | `DELETE /students/:id` | `requirePermission(students, delete)`. Baja lógica (`isActive=false`) + desactiva inscripciones. |
+| `[x]`  | `DELETE /students/:id/permanent` | `students.delete`. Hard delete solo si ya inactivo (204). 409 si activo o historial académico/financiero. #77. |
+| `[x]`  | `GET /teachers` | `requirePermission(teachers, read)`. Lista perfiles académicos (`levels[]` AMP-02/#68; activos e inactivos; la UI los separa). |
 | `[x]`  | `POST /teachers` | `teachers.create`. Crea User+Teacher; body `levels` (≥1 CEFR); `academyPercentageOverride` solo SUPER_ADMIN/DIRECTOR (#55). |
 | `[x]`  | `GET /teachers/:id` | `teachers.read` o el propio TEACHER (ownership). Incluye `levels`, override + % efectivo, `avatarUrl`. |
-| `[x]`  | `PATCH /teachers/:id` | `teachers.update`; `levels` opcional; override solo SUPER_ADMIN/DIRECTOR (#55). |
+| `[x]`  | `PATCH /teachers/:id` | `teachers.update`; `levels` opcional; override solo SUPER_ADMIN/DIRECTOR (#55). `isActive=true` reactiva. |
 | `[x]`  | `DELETE /teachers/:id` | `requirePermission(teachers, delete)`. Baja lógica (`isActive=false`). |
+| `[x]`  | `DELETE /teachers/:id/permanent` | `teachers.delete`. Hard delete solo si ya inactivo. 409 si activo o grupos/asignaciones/liquidaciones. #77. |
 | `[x]`  | `POST /teachers/:id/avatar/upload` · `POST .../avatar/complete` · `DELETE .../avatar` | `teachers.update`; MIME imagen + magic bytes; storage S3. |
 | `[x]`  | `GET/POST /teachers/:id/availability-windows` · `DELETE .../availability-windows/:windowId` | Staff; ventanas semanales AMP-06. |
 | `[x]`  | `GET/POST /private-class-offers` · `PATCH /private-class-offers/:id` | Staff (`teachers.read`/`update`); precio desde Course. |
@@ -125,16 +127,18 @@ cableados a API real (Fase 3). Sin DEV bypass. `lib/academy-data.ts` eliminado (
 | `[x]`  | `GET /students/:id/teacher` | `assignments.read` o el propio STUDENT. Asignación actual. |
 | `[x]`  | `POST /students/:id/teacher` | `requirePermission(assignments, create)`. Asigna/reemplaza profesor. TEACHER no puede autoasignarse (actor = sesión). MEJ-01: rechazo si niveles incompatibles. |
 | `[x]`  | `DELETE /students/:id/teacher` | `requirePermission(assignments, update)`. Quita la asignación actual. |
-| `[x]`  | `GET /courses` | `requirePermission(courses, read)`. |
+| `[x]`  | `GET /courses` | `requirePermission(courses, read)`. Incluye inactivos; la UI los separa. |
 | `[x]`  | `POST /courses` | `requirePermission(courses, create)`. Requiere `courseType` + `serviceType`. |
 | `[x]`  | `GET /courses/:id` | `requirePermission(courses, read)`. Incluye `courseType` y `durationMinutes` derivado. |
-| `[x]`  | `PATCH /courses/:id` | `requirePermission(courses, update)`. Puede cambiar `courseType` / `serviceType`. |
+| `[x]`  | `PATCH /courses/:id` | `requirePermission(courses, update)`. Puede cambiar `courseType` / `serviceType`. `isActive=true` reactiva. |
 | `[x]`  | `DELETE /courses/:id` | `requirePermission(courses, delete)`. Baja lógica (`isActive=false`). |
-| `[x]`  | `GET /groups` | `requirePermission(groups, read)`. |
+| `[x]`  | `DELETE /courses/:id/permanent` | `courses.delete`. Hard delete solo si ya inactivo. 409 si activo o grupos/finanzas. #77. |
+| `[x]`  | `GET /groups` | `requirePermission(groups, read)`. Incluye inactivos; la UI los separa. |
 | `[x]`  | `POST /groups` | `requirePermission(groups, create)`. Requiere Course existente y activo. |
 | `[x]`  | `GET /groups/:id` | `requirePermission(groups, read)`. |
-| `[x]`  | `PATCH /groups/:id` | `requirePermission(groups, update)`. Incluye `scheduleOptionId` opcional (opción activa). |
-| `[x]`  | `DELETE /groups/:id` | `requirePermission(groups, delete)`. Baja lógica (`isActive=false`). |
+| `[x]`  | `PATCH /groups/:id` | `requirePermission(groups, update)`. Incluye `scheduleOptionId` opcional (opción activa). `isActive=true` reactiva. |
+| `[x]`  | `DELETE /groups/:id` | `requirePermission(groups, delete)`. Baja lógica (`isActive=false`) + desactiva inscripciones. |
+| `[x]`  | `DELETE /groups/:id/permanent` | `groups.delete`. Hard delete solo si ya inactivo. 409 si activo o historial financiero. #77. |
 | `[x]`  | `GET /groups/:id/teacher` | `requirePermission(groups, read)`. Profesor principal del grupo. |
 | `[x]`  | `POST /groups/:id/teacher` | `requirePermission(groups, update)`. Asigna/reemplaza principal (activo). Self-assign TEACHER permitido con permiso. Promover auxiliar lo saca de auxiliares. |
 | `[x]`  | `DELETE /groups/:id/teacher` | `requirePermission(groups, update)`. Quita principal del grupo (auxiliares intactos). |
@@ -317,7 +321,8 @@ Storage: private S3-compatible bucket (MinIO dev / Spaces prod); short-lived sig
 | ------ | ------ | ---- | ----- |
 | `[x]` | GET/POST | `/online-courses` | List / create |
 | `[x]` | GET/PATCH/DELETE | `/online-courses/:id` | Read / update / soft-delete |
-| `[x]` | POST | `/online-courses/:id/publish` \| `/unpublish` \| `/archive` | Status transitions (publish: readiness gate LMS-03; same gate on PATCH `status=PUBLISHED`) |
+| `[x]` | DELETE | `/online-courses/:id/permanent` | `online_courses.delete`. Hard delete solo si archivado o inactivo (204). 409 si sigue vivo o hay alumnos/progreso/cobros. #78. |
+| `[x]` | POST | `/online-courses/:id/publish` \| `/unpublish` \| `/archive` \| `/restore` | Status transitions (publish: readiness gate LMS-03; same gate on PATCH `status=PUBLISHED`; restore → DRAFT + isActive). |
 | `[x]` | GET/POST | `/online-courses/:id/modules` | Modules CRUD list/create |
 | `[x]` | PATCH | `/online-courses/:courseId/modules/:moduleId` | Update module (LMS-04: soft-delete/restore via `isActive`; inactive patchable) |
 | `[x]` | POST | `/online-courses/:id/modules/reorder` | Reorder modules |
