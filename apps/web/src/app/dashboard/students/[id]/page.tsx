@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { use, useCallback, useEffect, useState } from 'react'
-import { notFound } from 'next/navigation'
+import { notFound, useRouter } from 'next/navigation'
 import { ArrowLeft, Edit3 } from 'lucide-react'
 import type { Student, StudentLevel } from '@academia/shared'
 import { STUDENT_LEVELS } from '@academia/shared'
@@ -21,6 +21,7 @@ import {
 import {
   deactivateStudentBrowser,
   getStudentBrowser,
+  purgeStudentBrowser,
   getStudentTeacherBrowser,
   getTeacherBrowser,
   personFullName,
@@ -34,12 +35,14 @@ export default function StudentDetailPage({
   params: Promise<{ id: string }>
 }) {
   const { id } = use(params)
+  const router = useRouter()
   const [student, setStudent] = useState<Student | null>(null)
   const [teacherLabel, setTeacherLabel] = useState('Sin asignar')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [editing, setEditing] = useState(false)
   const [confirmDeactivate, setConfirmDeactivate] = useState(false)
+  const [confirmPurge, setConfirmPurge] = useState(false)
   const [saving, setSaving] = useState(false)
   const [inviteMsg, setInviteMsg] = useState('')
   const [editForm, setEditForm] = useState({
@@ -136,6 +139,33 @@ export default function StudentDetailPage({
     setStudent(result.data)
   }
 
+  async function reactivate() {
+    if (!student || saving) return
+    setSaving(true)
+    setError('')
+    const result = await updateStudentBrowser(student.id, { isActive: true })
+    setSaving(false)
+    if (!result.ok) {
+      setError(result.message)
+      return
+    }
+    setStudent(result.data)
+  }
+
+  async function confirmHardDelete() {
+    if (!student || saving) return
+    setSaving(true)
+    setError('')
+    const result = await purgeStudentBrowser(student.id)
+    setSaving(false)
+    setConfirmPurge(false)
+    if (!result.ok) {
+      setError(result.message)
+      return
+    }
+    router.push('/dashboard/students')
+  }
+
   return (
     <DashboardShell title="Detalle de estudiante">
       <Link
@@ -181,7 +211,24 @@ export default function StudentDetailPage({
                   >
                     Desactivar
                   </Button>
-                ) : null}
+                ) : (
+                  <>
+                    <Button
+                      variant="outline"
+                      onClick={() => void reactivate()}
+                      disabled={saving}
+                    >
+                      {saving ? 'Reactivando…' : 'Reactivar'}
+                    </Button>
+                    <Button
+                      variant="danger"
+                      onClick={() => setConfirmPurge(true)}
+                      disabled={saving}
+                    >
+                      Borrar definitivamente
+                    </Button>
+                  </>
+                )}
               </div>
             }
           />
@@ -299,12 +346,23 @@ export default function StudentDetailPage({
           {confirmDeactivate ? (
             <ConfirmDialog
               title="¿Querés desactivar este estudiante?"
-              description="El estudiante dejará de estar activo en la academia."
+              description="Dejará de tener actividad. Vas a poder verlo en Inactivos, reactivarlo o contactarlo más adelante."
               confirmLabel="Desactivar"
               onConfirm={() => {
                 void confirmSoftDelete()
               }}
               onClose={() => setConfirmDeactivate(false)}
+            />
+          ) : null}
+          {confirmPurge ? (
+            <ConfirmDialog
+              title="¿Borrar este estudiante de forma definitiva?"
+              description="Esta acción elimina el perfil y el acceso de la base de datos. No se puede deshacer. Si tiene historial académico o financiero, el sistema lo va a impedir y el registro seguirá inactivo."
+              confirmLabel="Borrar definitivamente"
+              onConfirm={() => {
+                void confirmHardDelete()
+              }}
+              onClose={() => setConfirmPurge(false)}
             />
           ) : null}
         </>

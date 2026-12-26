@@ -22,6 +22,24 @@ export class GroupValidationError extends Error {
   }
 }
 
+export class GroupStillActiveError extends Error {
+  constructor(
+    message = 'Desactivá el grupo antes de borrarlo definitivamente.',
+  ) {
+    super(message);
+    this.name = 'GroupStillActiveError';
+  }
+}
+
+export class GroupDeleteBlockedError extends Error {
+  constructor(
+    message = 'No se puede borrar: el grupo tiene historial financiero. Dejalo inactivo.',
+  ) {
+    super(message);
+    this.name = 'GroupDeleteBlockedError';
+  }
+}
+
 export interface GroupRecord {
   id: string;
   courseId: string;
@@ -77,6 +95,7 @@ export interface GroupStore {
     },
   ): Promise<GroupRecord>;
   softDelete(id: string): Promise<GroupRecord>;
+  hardDelete(id: string): Promise<void>;
   /** AMP-01 */
   listAuxiliaryTeachers(
     groupId: string,
@@ -169,6 +188,16 @@ export async function deleteGroup(
   const existing = await store.findById(id);
   if (!existing) throw new GroupNotFoundError();
   return toGroupDto(await store.softDelete(id));
+}
+
+export async function purgeGroup(
+  store: GroupStore,
+  id: string,
+): Promise<void> {
+  const existing = await store.findById(id);
+  if (!existing) throw new GroupNotFoundError();
+  if (existing.isActive) throw new GroupStillActiveError();
+  await store.hardDelete(id);
 }
 
 export async function getGroupTeacher(

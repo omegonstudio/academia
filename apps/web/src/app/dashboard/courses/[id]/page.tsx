@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { use, useCallback, useEffect, useState } from 'react'
-import { notFound } from 'next/navigation'
+import { notFound, useRouter } from 'next/navigation'
 import { ArrowLeft, Edit3 } from 'lucide-react'
 import type {
   Course,
@@ -36,6 +36,7 @@ import {
   courseTypeLabels,
   deactivateCourseBrowser,
   getCourseBrowser,
+  purgeCourseBrowser,
   priceMajorToAmountMinor,
   updateCourseBrowser,
 } from '@/lib/api-browser'
@@ -47,12 +48,14 @@ export default function CourseDetailPage({
   params: Promise<{ id: string }>
 }) {
   const { id } = use(params)
+  const router = useRouter()
   const user = useSessionUser()
   const [course, setCourse] = useState<Course | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [editing, setEditing] = useState(false)
   const [confirmDeactivate, setConfirmDeactivate] = useState(false)
+  const [confirmPurge, setConfirmPurge] = useState(false)
   const [saving, setSaving] = useState(false)
   const [editForm, setEditForm] = useState({
     name: '',
@@ -148,6 +151,33 @@ export default function CourseDetailPage({
     setCourse(result.data)
   }
 
+  async function reactivate() {
+    if (!course || saving) return
+    setSaving(true)
+    setError('')
+    const result = await updateCourseBrowser(course.id, { isActive: true })
+    setSaving(false)
+    if (!result.ok) {
+      setError(result.message)
+      return
+    }
+    setCourse(result.data)
+  }
+
+  async function confirmHardDelete() {
+    if (!course || saving) return
+    setSaving(true)
+    setError('')
+    const result = await purgeCourseBrowser(course.id)
+    setSaving(false)
+    setConfirmPurge(false)
+    if (!result.ok) {
+      setError(result.message)
+      return
+    }
+    router.push('/dashboard/courses')
+  }
+
   const priceLabel =
     course?.amountMinor && course.currency
       ? `${amountMinorToPriceMajor(course.amountMinor)} ${course.currency}`
@@ -191,7 +221,24 @@ export default function CourseDetailPage({
                   >
                     Desactivar
                   </Button>
-                ) : null}
+                ) : (
+                  <>
+                    <Button
+                      variant="outline"
+                      onClick={() => void reactivate()}
+                      disabled={saving}
+                    >
+                      {saving ? 'Reactivando…' : 'Reactivar'}
+                    </Button>
+                    <Button
+                      variant="danger"
+                      onClick={() => setConfirmPurge(true)}
+                      disabled={saving}
+                    >
+                      Borrar definitivamente
+                    </Button>
+                  </>
+                )}
               </div>
             }
           />
@@ -362,12 +409,23 @@ export default function CourseDetailPage({
           {confirmDeactivate ? (
             <ConfirmDialog
               title="¿Querés desactivar este curso?"
-              description="El curso dejará de estar activo en la academia."
+              description="Dejará de tener actividad. Vas a poder verlo en Inactivos y reactivarlo más adelante."
               confirmLabel="Desactivar"
               onConfirm={() => {
                 void confirmSoftDelete()
               }}
               onClose={() => setConfirmDeactivate(false)}
+            />
+          ) : null}
+          {confirmPurge ? (
+            <ConfirmDialog
+              title="¿Borrar este curso de forma definitiva?"
+              description="Esta acción elimina el curso de la base de datos. No se puede deshacer. Si tiene grupos o historial financiero, el sistema lo va a impedir y el registro seguirá inactivo."
+              confirmLabel="Borrar definitivamente"
+              onConfirm={() => {
+                void confirmHardDelete()
+              }}
+              onClose={() => setConfirmPurge(false)}
             />
           ) : null}
         </>

@@ -405,8 +405,14 @@ export async function buildTestApp({
     updateUser: userBridge.updateUser,
     deleteUser: (id) => users.deleteById(id),
   });
-  const studentRegistry = createInMemoryStudentStore(userBridge);
-  const teacherRegistry = createInMemoryTeacherStore(userBridge);
+  const studentRegistry = createInMemoryStudentStore({
+    ...userBridge,
+    deleteUser: (id) => users.deleteById(id),
+  });
+  const teacherRegistry = createInMemoryTeacherStore({
+    ...userBridge,
+    deleteUser: (id) => users.deleteById(id),
+  });
   const privateClassesStore = createInMemoryPrivateClassStore();
   const assignmentMemory = createInMemoryTeacherAssignmentStore();
   const relatedStudents = createInMemoryTeacherRelatedStudentsStore();

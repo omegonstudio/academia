@@ -6,7 +6,12 @@ import type {
 import { isFrozenAcademyPercentage, sortTeacherLevels } from '@academia/shared';
 import { normalizeEmail } from '../identity/user-repository.js';
 import type { Database } from '../../lib/prisma.js';
-import type { TeacherRecord, TeacherStore } from './teacher-service.js';
+import {
+  TeacherDeleteBlockedError,
+  type TeacherRecord,
+  type TeacherStore,
+} from './teacher-service.js';
+import { isPrismaForeignKeyError } from '../../lib/prisma-errors.js';
 
 function mapOverride(value: number | null): FrozenAcademyPercentage | null {
   if (value === null) return null;
@@ -247,6 +252,59 @@ export function createTeacherStore(database: Database): TeacherStore {
         return teacher;
       });
       return mapRow(updated);
+    },
+
+    async hardDelete(id) {
+      const existing = await database.teacher.findUnique({
+        where: { id },
+        select: { userId: true },
+      });
+      if (!existing) return;
+
+      const [
+        groups,
+        auxiliaries,
+        assignments,
+        allocations,
+        settlements,
+        onlineCourses,
+        privateOffers,
+        privateBookings,
+      ] = await Promise.all([
+        database.group.count({ where: { teacherId: id } }),
+        database.groupAuxiliaryTeacher.count({ where: { teacherId: id } }),
+        database.teacherAssignment.count({ where: { teacherId: id } }),
+        database.revenueAllocation.count({ where: { teacherId: id } }),
+        database.teacherSettlement.count({ where: { teacherId: id } }),
+        database.onlineCourse.count({ where: { authorTeacherId: id } }),
+        database.teacherPrivateOffer.count({ where: { teacherId: id } }),
+        database.privateClassBooking.count({ where: { teacherId: id } }),
+      ]);
+      if (
+        groups +
+          auxiliaries +
+          assignments +
+          allocations +
+          settlements +
+          onlineCourses +
+          privateOffers +
+          privateBookings >
+        0
+      ) {
+        throw new TeacherDeleteBlockedError();
+      }
+
+      try {
+        await database.$transaction(async (tx) => {
+          await tx.teacher.delete({ where: { id } });
+          await tx.user.delete({ where: { id: existing.userId } });
+        });
+      } catch (error) {
+        if (isPrismaForeignKeyError(error)) {
+          throw new TeacherDeleteBlockedError();
+        }
+        throw error;
+      }
     },
   };
 }

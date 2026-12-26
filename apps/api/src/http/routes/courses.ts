@@ -7,15 +7,18 @@ import {
 import { Router } from 'express';
 import type { PermissionGrantStore } from '../../domain/authorization/has-permission.js';
 import {
+  CourseDeleteBlockedError,
   CourseNotFoundError,
+  CourseStillActiveError,
   createCourse,
   deleteCourse,
   getCourse,
   listCourses,
+  purgeCourse,
   updateCourse,
   type CourseStore,
 } from '../../domain/courses/course-service.js';
-import { BadRequestError, NotFoundError } from '../errors.js';
+import { BadRequestError, ConflictError, NotFoundError } from '../errors.js';
 import {
   authenticate,
   type AuthenticateOptions,
@@ -147,6 +150,35 @@ export function createCoursesRouter({
         } catch (error) {
           if (error instanceof CourseNotFoundError) {
             next(new NotFoundError(error.message));
+            return;
+          }
+          next(error);
+        }
+      })();
+    },
+  );
+
+  router.delete(
+    '/courses/:id/permanent',
+    authenticate(authOptions),
+    requirePermission(permissionGrants, 'courses', 'delete'),
+    (req, res, next) => {
+      void (async () => {
+        try {
+          const id = pathId(req.params['id']);
+          if (!id) throw new BadRequestError('Course id is required.');
+          await purgeCourse(courses, id);
+          res.status(204).send();
+        } catch (error) {
+          if (error instanceof CourseNotFoundError) {
+            next(new NotFoundError(error.message));
+            return;
+          }
+          if (
+            error instanceof CourseStillActiveError ||
+            error instanceof CourseDeleteBlockedError
+          ) {
+            next(new ConflictError(error.message));
             return;
           }
           next(error);

@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { use, useCallback, useEffect, useState } from 'react'
-import { notFound } from 'next/navigation'
+import { notFound, useRouter } from 'next/navigation'
 import {
   ArrowDown,
   ArrowLeft,
@@ -61,8 +61,10 @@ import {
   onlineCourseStatusLabels,
   priceMajorToAmountMinor,
   publishOnlineCourseBrowser,
+  purgeOnlineCourseBrowser,
   reorderOnlineCourseModulesBrowser,
   reorderOnlineLessonsBrowser,
+  restoreOnlineCourseBrowser,
   unpublishOnlineCourseBrowser,
   updateOnlineCourseBrowser,
   updateOnlineLessonBrowser,
@@ -1090,6 +1092,7 @@ export default function OnlineCourseDetailPage({
   params: Promise<{ id: string }>
 }) {
   const { id } = use(params)
+  const router = useRouter()
   const [course, setCourse] = useState<OnlineCourse | null>(null)
   const [modules, setModules] = useState<ModuleBlock[]>([])
   const [loading, setLoading] = useState(true)
@@ -1097,6 +1100,8 @@ export default function OnlineCourseDetailPage({
   const [publishIssues, setPublishIssues] = useState<string[]>([])
   const [success, setSuccess] = useState('')
   const [saving, setSaving] = useState(false)
+  const [confirmArchive, setConfirmArchive] = useState(false)
+  const [confirmPurge, setConfirmPurge] = useState(false)
   const [newModuleTitle, setNewModuleTitle] = useState('')
   const [creatingLessonModuleId, setCreatingLessonModuleId] = useState<
     string | null
@@ -1273,8 +1278,11 @@ export default function OnlineCourseDetailPage({
     return blockers
   }
 
+  const archived =
+    course !== null && (course.status === 'ARCHIVED' || !course.isActive)
+
   async function runStatus(
-    action: 'publish' | 'unpublish' | 'archive',
+    action: 'publish' | 'unpublish' | 'archive' | 'restore',
   ) {
     if (!course || saving) return
     setSaving(true)
@@ -1302,7 +1310,9 @@ export default function OnlineCourseDetailPage({
         ? publishOnlineCourseBrowser
         : action === 'unpublish'
           ? unpublishOnlineCourseBrowser
-          : archiveOnlineCourseBrowser
+          : action === 'restore'
+            ? restoreOnlineCourseBrowser
+            : archiveOnlineCourseBrowser
     const result = await fn(course.id)
     setSaving(false)
     if (!result.ok) {
@@ -1329,8 +1339,25 @@ export default function OnlineCourseDetailPage({
         ? 'Curso publicado.'
         : action === 'unpublish'
           ? 'Curso pasado a borrador.'
-          : 'Curso archivado.',
+          : action === 'restore'
+            ? 'Curso restaurado a borrador.'
+            : 'Curso archivado.',
     )
+    setConfirmArchive(false)
+  }
+
+  async function confirmHardDelete() {
+    if (!course || saving) return
+    setSaving(true)
+    setError('')
+    const result = await purgeOnlineCourseBrowser(course.id)
+    setSaving(false)
+    setConfirmPurge(false)
+    if (!result.ok) {
+      setError(result.message)
+      return
+    }
+    router.push('/dashboard/online-courses')
   }
 
   async function addModule() {
@@ -1581,6 +1608,9 @@ export default function OnlineCourseDetailPage({
               <Badge tone={statusTone(course.status)}>
                 {onlineCourseStatusLabels[course.status]}
               </Badge>
+              {!course.isActive ? (
+                <Badge tone="neutral">Inactivo</Badge>
+              ) : null}
               <a
                 href={`/cursos/${course.slug}`}
                 target="_blank"
@@ -1727,32 +1757,51 @@ export default function OnlineCourseDetailPage({
               <Button onClick={() => void saveCourse()} disabled={saving}>
                 Guardá cambios
               </Button>
-              {course.status !== 'PUBLISHED' ? (
-                <Button
-                  variant="secondary"
-                  disabled={saving}
-                  onClick={() => void runStatus('publish')}
-                >
-                  Publicar
-                </Button>
+              {archived ? (
+                <>
+                  <Button
+                    variant="outline"
+                    disabled={saving}
+                    onClick={() => void runStatus('restore')}
+                  >
+                    Restaurar
+                  </Button>
+                  <Button
+                    variant="danger"
+                    disabled={saving}
+                    onClick={() => setConfirmPurge(true)}
+                  >
+                    Borrar definitivamente
+                  </Button>
+                </>
               ) : (
-                <Button
-                  variant="outline"
-                  disabled={saving}
-                  onClick={() => void runStatus('unpublish')}
-                >
-                  Despublicar
-                </Button>
+                <>
+                  {course.status !== 'PUBLISHED' ? (
+                    <Button
+                      variant="secondary"
+                      disabled={saving}
+                      onClick={() => void runStatus('publish')}
+                    >
+                      Publicar
+                    </Button>
+                  ) : (
+                    <Button
+                      variant="outline"
+                      disabled={saving}
+                      onClick={() => void runStatus('unpublish')}
+                    >
+                      Despublicar
+                    </Button>
+                  )}
+                  <Button
+                    variant="outline"
+                    disabled={saving}
+                    onClick={() => setConfirmArchive(true)}
+                  >
+                    Archivar
+                  </Button>
+                </>
               )}
-              {course.status !== 'ARCHIVED' ? (
-                <Button
-                  variant="outline"
-                  disabled={saving}
-                  onClick={() => void runStatus('archive')}
-                >
-                  Archivar
-                </Button>
-              ) : null}
             </div>
           </Card>
 
@@ -2101,6 +2150,28 @@ export default function OnlineCourseDetailPage({
             )}
           </Card>
         </div>
+      ) : null}
+      {confirmArchive ? (
+        <ConfirmDialog
+          title="¿Querés archivar este curso online?"
+          description="Dejará de estar publicado. Vas a poder verlo en Archivados, restaurarlo o borrarlo más adelante."
+          confirmLabel="Archivar"
+          onConfirm={() => {
+            void runStatus('archive')
+          }}
+          onClose={() => setConfirmArchive(false)}
+        />
+      ) : null}
+      {confirmPurge ? (
+        <ConfirmDialog
+          title="¿Borrar este curso online de forma definitiva?"
+          description="Esta acción elimina el curso y su contenido de la base de datos. No se puede deshacer. Si tiene alumnos, progreso o historial financiero, el sistema lo va a impedir y el curso seguirá archivado."
+          confirmLabel="Borrar definitivamente"
+          onConfirm={() => {
+            void confirmHardDelete()
+          }}
+          onClose={() => setConfirmPurge(false)}
+        />
       ) : null}
     </DashboardShell>
   )

@@ -7,6 +7,10 @@ import type { Student, StudentLevel } from '@academia/shared'
 import { STUDENT_LEVELS } from '@academia/shared'
 import { DashboardShell, PageHeader } from '@/components/dashboard-shell'
 import {
+  ActivityFilter,
+  type ActivityFilterValue,
+} from '@/components/activity-filter'
+import {
   Alert,
   Badge,
   Button,
@@ -174,6 +178,7 @@ function StudentForm({
 export default function StudentsPage() {
   const [students, setStudents] = useState<Student[]>([])
   const [query, setQuery] = useState('')
+  const [activity, setActivity] = useState<ActivityFilterValue>('active')
   const [showForm, setShowForm] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -195,11 +200,16 @@ export default function StudentsPage() {
     void load()
   }, [load])
 
-  const filtered = students.filter((student) =>
-    `${student.firstName} ${student.lastName} ${student.email}`
+  const activeCount = students.filter((student) => student.isActive).length
+  const inactiveCount = students.length - activeCount
+  const filtered = students.filter((student) => {
+    const matchesQuery = `${student.firstName} ${student.lastName} ${student.email}`
       .toLowerCase()
-      .includes(query.toLowerCase()),
-  )
+      .includes(query.toLowerCase())
+    const matchesActivity =
+      activity === 'active' ? student.isActive : !student.isActive
+    return matchesQuery && matchesActivity
+  })
 
   return (
     <DashboardShell title="Estudiantes">
@@ -234,6 +244,13 @@ export default function StudentsPage() {
           />
         </div>
       </Card>
+      <ActivityFilter
+        value={activity}
+        onChange={setActivity}
+        activeCount={activeCount}
+        inactiveCount={inactiveCount}
+        noun="estudiantes"
+      />
       {error ? (
         <div className="mb-5">
           <Alert>{error}</Alert>
@@ -250,13 +267,23 @@ export default function StudentsPage() {
         </div>
       ) : filtered.length === 0 ? (
         <EmptyState
-          title="Todavía no hay estudiantes registrados."
-          description="Podés crear el primer perfil para comenzar a gestionar la academia."
+          title={
+            activity === 'inactive'
+              ? 'No hay estudiantes inactivos.'
+              : 'Todavía no hay estudiantes activos.'
+          }
+          description={
+            activity === 'inactive'
+              ? 'Los perfiles desactivados aparecen acá para reactivarlos o contactarlos más adelante.'
+              : 'Podés crear el primer perfil para comenzar a gestionar la academia.'
+          }
           action={
-            <Button onClick={() => setShowForm(true)}>
-              <UserPlus />
-              Crear estudiante
-            </Button>
+            activity === 'active' ? (
+              <Button onClick={() => setShowForm(true)}>
+                <UserPlus />
+                Crear estudiante
+              </Button>
+            ) : undefined
           }
         />
       ) : (

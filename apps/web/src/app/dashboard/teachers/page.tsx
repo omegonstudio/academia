@@ -11,6 +11,10 @@ import type {
 } from '@academia/shared'
 import { TEACHER_AVAILABILITIES, TEACHER_LEVELS } from '@academia/shared'
 import { DashboardShell, PageHeader } from '@/components/dashboard-shell'
+import {
+  ActivityFilter,
+  type ActivityFilterValue,
+} from '@/components/activity-filter'
 import { useSessionUser } from '@/components/session-provider'
 import {
   Alert,
@@ -271,6 +275,7 @@ export default function TeachersPage() {
   const canEditCompensation = canEditCompensationUi(user.role)
   const [teachers, setTeachers] = useState<Teacher[]>([])
   const [query, setQuery] = useState('')
+  const [activity, setActivity] = useState<ActivityFilterValue>('active')
   const [showForm, setShowForm] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -292,11 +297,16 @@ export default function TeachersPage() {
     void load()
   }, [load])
 
-  const filtered = teachers.filter((teacher) =>
-    `${teacher.firstName} ${teacher.lastName} ${teacher.email}`
+  const activeCount = teachers.filter((teacher) => teacher.isActive).length
+  const inactiveCount = teachers.length - activeCount
+  const filtered = teachers.filter((teacher) => {
+    const matchesQuery = `${teacher.firstName} ${teacher.lastName} ${teacher.email}`
       .toLowerCase()
-      .includes(query.toLowerCase()),
-  )
+      .includes(query.toLowerCase())
+    const matchesActivity =
+      activity === 'active' ? teacher.isActive : !teacher.isActive
+    return matchesQuery && matchesActivity
+  })
 
   return (
     <DashboardShell title="Profesores">
@@ -323,6 +333,13 @@ export default function TeachersPage() {
           />
         </div>
       </Card>
+      <ActivityFilter
+        value={activity}
+        onChange={setActivity}
+        activeCount={activeCount}
+        inactiveCount={inactiveCount}
+        noun="profesores"
+      />
       {error ? (
         <div className="mb-5">
           <Alert>{error}</Alert>
@@ -339,13 +356,23 @@ export default function TeachersPage() {
         </div>
       ) : filtered.length === 0 ? (
         <EmptyState
-          title="Todavía no hay profesores registrados."
-          description="Podés crear el primer perfil docente para comenzar."
+          title={
+            activity === 'inactive'
+              ? 'No hay profesores inactivos.'
+              : 'Todavía no hay profesores activos.'
+          }
+          description={
+            activity === 'inactive'
+              ? 'Los perfiles desactivados aparecen acá para reactivarlos o contactarlos más adelante.'
+              : 'Podés crear el primer perfil docente para comenzar.'
+          }
           action={
-            <Button onClick={() => setShowForm(true)}>
-              <UserPlus />
-              Crear profesor
-            </Button>
+            activity === 'active' ? (
+              <Button onClick={() => setShowForm(true)}>
+                <UserPlus />
+                Crear profesor
+              </Button>
+            ) : undefined
           }
         />
       ) : (

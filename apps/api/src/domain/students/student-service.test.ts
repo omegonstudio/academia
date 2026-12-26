@@ -37,6 +37,9 @@ function createStore(
     softDelete: vi.fn(async () => {
       throw new Error('unused');
     }),
+    hardDelete: vi.fn(async () => {
+      throw new Error('unused');
+    }),
     ...overrides,
   };
 }

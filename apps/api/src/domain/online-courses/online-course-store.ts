@@ -18,7 +18,9 @@ import {
   isFinanceCurrency,
 } from '@academia/shared';
 import type { Database } from '../../lib/prisma.js';
+import { isPrismaForeignKeyError } from '../../lib/prisma-errors.js';
 import {
+  OnlineCourseDeleteBlockedError,
   parseStringListJson,
   type OnlineCourseAccessRecord,
   type OnlineCourseModuleRecord,
@@ -575,6 +577,118 @@ export function createOnlineCourseStore(database: Database): OnlineCourseStore {
         },
       });
       return hydrateCourse(database, row);
+    },
+
+    async hardDeleteCourse(id) {
+      const existing = await database.onlineCourse.findUnique({
+        where: { id },
+        select: { id: true },
+      });
+      if (!existing) return [];
+
+      const modules = await database.onlineCourseModule.findMany({
+        where: { onlineCourseId: id },
+        select: { id: true },
+      });
+      const moduleIds = modules.map((row) => row.id);
+      const lessons =
+        moduleIds.length === 0
+          ? []
+          : await database.onlineLesson.findMany({
+              where: { moduleId: { in: moduleIds } },
+              select: { id: true },
+            });
+      const lessonIds = lessons.map((row) => row.id);
+      const accesses = await database.onlineCourseAccess.findMany({
+        where: { onlineCourseId: id },
+        select: { id: true },
+      });
+      const accessIds = accesses.map((row) => row.id);
+
+      const [progress, submissions, quizzes, charges] = await Promise.all([
+        lessonIds.length === 0
+          ? Promise.resolve(0)
+          : database.onlineLessonProgress.count({
+              where: { lessonId: { in: lessonIds } },
+            }),
+        lessonIds.length === 0
+          ? Promise.resolve(0)
+          : database.onlineLessonSubmission.count({
+              where: { lessonId: { in: lessonIds } },
+            }),
+        lessonIds.length === 0
+          ? Promise.resolve([] as Array<{ id: string }>)
+          : database.onlineQuiz.findMany({
+              where: { lessonId: { in: lessonIds } },
+              select: { id: true },
+            }),
+        database.charge.count({
+          where: {
+            OR: [
+              { onlineCourseId: id },
+              ...(accessIds.length > 0
+                ? [{ onlineCourseAccessId: { in: accessIds } }]
+                : []),
+            ],
+          },
+        }),
+      ]);
+      const quizIds = quizzes.map((row) => row.id);
+      const attempts =
+        quizIds.length === 0
+          ? 0
+          : await database.onlineQuizAttempt.count({
+              where: { quizId: { in: quizIds } },
+            });
+
+      if (
+        accesses.length + progress + submissions + attempts + charges >
+        0
+      ) {
+        throw new OnlineCourseDeleteBlockedError();
+      }
+
+      const assets =
+        lessonIds.length === 0
+          ? []
+          : await database.onlineLessonAsset.findMany({
+              where: { lessonId: { in: lessonIds } },
+              select: { storageKey: true },
+            });
+      const storageKeys = assets
+        .map((row) => row.storageKey)
+        .filter((key): key is string => Boolean(key));
+
+      try {
+        await database.$transaction(async (tx) => {
+          if (lessonIds.length > 0) {
+            await tx.onlineLessonAsset.deleteMany({
+              where: { lessonId: { in: lessonIds } },
+            });
+            if (quizIds.length > 0) {
+              await tx.onlineQuiz.deleteMany({
+                where: { id: { in: quizIds } },
+              });
+            }
+            await tx.onlineLesson.deleteMany({
+              where: { id: { in: lessonIds } },
+            });
+          }
+          if (moduleIds.length > 0) {
+            await tx.onlineCourseModule.deleteMany({
+              where: { id: { in: moduleIds } },
+            });
+          }
+          await tx.onlineCourse.delete({ where: { id } });
+        });
+      } catch (error) {
+        if (isPrismaForeignKeyError(error)) {
+          throw new OnlineCourseDeleteBlockedError();
+        }
+        throw error;
+      }
+
+      return storageKeys;
     },
 
     async listModules(onlineCourseId, options) {

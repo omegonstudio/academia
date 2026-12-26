@@ -79,6 +79,24 @@ export class OnlineCourseConflictError extends Error {
   }
 }
 
+export class OnlineCourseStillActiveError extends Error {
+  constructor(
+    message = 'Archivá el curso antes de borrarlo definitivamente.',
+  ) {
+    super(message);
+    this.name = 'OnlineCourseStillActiveError';
+  }
+}
+
+export class OnlineCourseDeleteBlockedError extends Error {
+  constructor(
+    message = 'No se puede borrar: el curso tiene alumnos, progreso o historial financiero. Dejalo archivado.',
+  ) {
+    super(message);
+    this.name = 'OnlineCourseDeleteBlockedError';
+  }
+}
+
 export type { MaterialSizeLimits as OnlineLessonAssetSizeLimits };
 export type { MaterialUrlTtls as OnlineLessonAssetUrlTtls };
 
@@ -303,6 +321,11 @@ export interface OnlineCourseStore {
       isActive?: boolean;
     },
   ): Promise<OnlineCourseRecord>;
+  /**
+   * Permanently removes an archived/inactive course with no student or finance
+   * history. Returns storage keys of document assets for best-effort cleanup.
+   */
+  hardDeleteCourse(id: string): Promise<string[]>;
 
   // —— Modules ——
   listModules(
@@ -897,6 +920,45 @@ export async function softDeleteOnlineCourse(
   id: string,
 ): Promise<OnlineCourse> {
   return updateOnlineCourse(store, id, { isActive: false });
+}
+
+export function isOnlineCourseArchived(course: {
+  status: OnlineCourseStatus;
+  isActive: boolean;
+}): boolean {
+  return course.status === 'ARCHIVED' || !course.isActive;
+}
+
+/** Restore an archived or inactive course to draft. Does not republish. */
+export async function restoreOnlineCourse(
+  store: OnlineCourseStore,
+  id: string,
+): Promise<OnlineCourse> {
+  await requireCourse(store, id);
+  return updateOnlineCourse(store, id, { status: 'DRAFT', isActive: true });
+}
+
+/**
+ * Hard-delete only when archived/inactive and without student or finance history.
+ * LMS-04 still forbids deleting individual modules/lessons.
+ */
+export async function purgeOnlineCourse(
+  store: OnlineCourseStore,
+  storage: ObjectStoragePort,
+  id: string,
+): Promise<void> {
+  const existing = await requireCourse(store, id);
+  if (!isOnlineCourseArchived(existing)) {
+    throw new OnlineCourseStillActiveError();
+  }
+  const storageKeys = await store.hardDeleteCourse(id);
+  for (const key of storageKeys) {
+    try {
+      await storage.delete(key);
+    } catch {
+      // Best-effort: the DB row is already gone.
+    }
+  }
 }
 
 // —— Modules ——

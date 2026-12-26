@@ -78,5 +78,9 @@ export function createInMemoryCourseStore(): InMemoryCourseStore {
     async softDelete(id) {
       return this.update(id, { isActive: false });
     },
+
+    async hardDelete(id) {
+      byId.delete(id);
+    },
   };
 }

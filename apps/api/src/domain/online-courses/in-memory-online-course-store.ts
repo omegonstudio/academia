@@ -3,21 +3,22 @@ import type {
   OnlineLessonAssetKind,
   OnlineSubmissionStatus,
 } from '@academia/shared';
-import type {
-  OnlineCourseAccessRecord,
-  OnlineCourseModuleRecord,
-  OnlineCourseRecord,
-  OnlineCourseStore,
-  OnlineLessonAssetRecord,
-  OnlineLessonOrderRef,
-  OnlineLessonProgressRecord,
-  OnlineLessonRecord,
-  OnlineLessonSubmissionRecord,
-  OnlineQuizAttemptRecord,
-  OnlineQuizOptionRecord,
-  OnlineQuizQuestionInput,
-  OnlineQuizQuestionRecord,
-  OnlineQuizRecord,
+import {
+  OnlineCourseDeleteBlockedError,
+  type OnlineCourseAccessRecord,
+  type OnlineCourseModuleRecord,
+  type OnlineCourseRecord,
+  type OnlineCourseStore,
+  type OnlineLessonAssetRecord,
+  type OnlineLessonOrderRef,
+  type OnlineLessonProgressRecord,
+  type OnlineLessonRecord,
+  type OnlineLessonSubmissionRecord,
+  type OnlineQuizAttemptRecord,
+  type OnlineQuizOptionRecord,
+  type OnlineQuizQuestionInput,
+  type OnlineQuizQuestionRecord,
+  type OnlineQuizRecord,
 } from './online-course-service.js';
 
 export interface InMemoryOnlineCourseStore extends OnlineCourseStore {
@@ -32,6 +33,8 @@ export interface InMemoryOnlineCourseStore extends OnlineCourseStore {
   submissions: Map<string, OnlineLessonSubmissionRecord>;
   /** Optional author display names keyed by teacher id. */
   authorNames: Map<string, string>;
+  /** Test seam: course ids with finance history that block permanent delete. */
+  financeBlockedCourseIds: Set<string>;
   clear(): void;
   seedAuthorName(teacherId: string, name: string): void;
 }
@@ -137,6 +140,7 @@ export function createInMemoryOnlineCourseStore(): InMemoryOnlineCourseStore {
   const attempts = new Map<string, OnlineQuizAttemptRecord>();
   const submissions = new Map<string, OnlineLessonSubmissionRecord>();
   const authorNames = new Map<string, string>();
+  const financeBlockedCourseIds = new Set<string>();
 
   function withCounts(course: OnlineCourseRecord): OnlineCourseRecord {
     const courseModules = [...modules.values()].filter(
@@ -187,6 +191,7 @@ export function createInMemoryOnlineCourseStore(): InMemoryOnlineCourseStore {
     attempts,
     submissions,
     authorNames,
+    financeBlockedCourseIds,
 
     clear() {
       courses.clear();
@@ -200,6 +205,7 @@ export function createInMemoryOnlineCourseStore(): InMemoryOnlineCourseStore {
       attempts.clear();
       submissions.clear();
       authorNames.clear();
+      financeBlockedCourseIds.clear();
     },
 
     seedAuthorName(teacherId, name) {
@@ -316,6 +322,56 @@ export function createInMemoryOnlineCourseStore(): InMemoryOnlineCourseStore {
         : null;
       courses.set(id, next);
       return withCounts(next);
+    },
+
+    async hardDeleteCourse(id) {
+      if (!courses.has(id)) return [];
+      const courseModules = [...modules.values()].filter(
+        (row) => row.onlineCourseId === id,
+      );
+      const moduleIds = new Set(courseModules.map((row) => row.id));
+      const courseLessons = [...lessons.values()].filter((row) =>
+        moduleIds.has(row.moduleId),
+      );
+      const lessonIds = new Set(courseLessons.map((row) => row.id));
+      const accessCount = [...accesses.values()].filter(
+        (row) => row.onlineCourseId === id,
+      ).length;
+      const progressCount = [...progress.values()].filter((row) =>
+        lessonIds.has(row.lessonId),
+      ).length;
+      const submissionCount = [...submissions.values()].filter((row) =>
+        lessonIds.has(row.lessonId),
+      ).length;
+      const quizIds = [...quizzes.values()]
+        .filter((row) => lessonIds.has(row.lessonId))
+        .map((row) => row.id);
+      const attemptCount = [...attempts.values()].filter((row) =>
+        quizIds.includes(row.quizId),
+      ).length;
+      if (
+        accessCount + progressCount + submissionCount + attemptCount > 0 ||
+        financeBlockedCourseIds.has(id)
+      ) {
+        throw new OnlineCourseDeleteBlockedError();
+      }
+
+      const storageKeys = [...assets.values()]
+        .filter((row) => lessonIds.has(row.lessonId) && row.storageKey)
+        .map((row) => row.storageKey as string);
+
+      for (const asset of [...assets.values()]) {
+        if (lessonIds.has(asset.lessonId)) assets.delete(asset.id);
+      }
+      for (const quizId of quizIds) {
+        const quiz = quizzes.get(quizId);
+        if (quiz) quizzesByLesson.delete(quiz.lessonId);
+        quizzes.delete(quizId);
+      }
+      for (const lesson of courseLessons) lessons.delete(lesson.id);
+      for (const mod of courseModules) modules.delete(mod.id);
+      courses.delete(id);
+      return storageKeys;
     },
 
     async listModules(onlineCourseId, options) {

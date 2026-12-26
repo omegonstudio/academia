@@ -31,8 +31,10 @@ import {
 } from '../../domain/online-courses/online-access-service.js';
 import {
   OnlineCourseConflictError,
+  OnlineCourseDeleteBlockedError,
   OnlineCourseForbiddenError,
   OnlineCourseNotFoundError,
+  OnlineCourseStillActiveError,
   OnlineCourseValidationError,
   archiveOnlineCourse,
   completeOnlineLessonAssetUpload,
@@ -48,8 +50,10 @@ import {
   listOnlineLessonAssets,
   listOnlineLessons,
   publishOnlineCourse,
+  purgeOnlineCourse,
   reorderOnlineCourseModules,
   reorderOnlineLessons,
+  restoreOnlineCourse,
   softDeleteOnlineCourse,
   softDeleteOnlineLessonAsset,
   toOnlineCourseModuleDto,
@@ -108,6 +112,12 @@ function mapDomainError(error: unknown): never {
     throw new BadRequestError(error.message);
   }
   if (error instanceof OnlineCourseConflictError) {
+    throw new ConflictError(error.message);
+  }
+  if (
+    error instanceof OnlineCourseStillActiveError ||
+    error instanceof OnlineCourseDeleteBlockedError
+  ) {
     throw new ConflictError(error.message);
   }
   throw error;
@@ -756,6 +766,25 @@ export function createOnlineCoursesRouter({
   );
 
   router.post(
+    '/online-courses/:id/restore',
+    authenticate(authOptions),
+    requirePermission(grants, 'online_courses', 'update'),
+    (req, res, next) => {
+      void (async () => {
+        try {
+          const id = pathId(req.params['id']);
+          if (!id) throw new BadRequestError('Course id is required.');
+          const course = await restoreOnlineCourse(onlineCourses, id);
+          const body: OnlineCourseResponse = { course };
+          res.status(200).json(body);
+        } catch (error) {
+          mapDomainError(error);
+        }
+      })().catch(next);
+    },
+  );
+
+  router.post(
     '/online-courses/:id/archive',
     authenticate(authOptions),
     requirePermission(grants, 'online_courses', 'update'),
@@ -894,6 +923,24 @@ export function createOnlineCoursesRouter({
           const course = await softDeleteOnlineCourse(onlineCourses, id);
           const body: OnlineCourseResponse = { course };
           res.status(200).json(body);
+        } catch (error) {
+          mapDomainError(error);
+        }
+      })().catch(next);
+    },
+  );
+
+  router.delete(
+    '/online-courses/:id/permanent',
+    authenticate(authOptions),
+    requirePermission(grants, 'online_courses', 'delete'),
+    (req, res, next) => {
+      void (async () => {
+        try {
+          const id = pathId(req.params['id']);
+          if (!id) throw new BadRequestError('Course id is required.');
+          await purgeOnlineCourse(onlineCourses, storage, id);
+          res.status(204).send();
         } catch (error) {
           mapDomainError(error);
         }

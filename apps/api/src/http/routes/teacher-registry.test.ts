@@ -228,4 +228,42 @@ describe('Teacher registry CRUD', () => {
 
     expect(response.status).toBe(403);
   });
+
+  it('purges a teacher only after deactivate', async () => {
+    await seedRole('DIRECTOR', 'directora@academia.test', 'director-password-12');
+    const cookie = await loginAs(
+      'directora@academia.test',
+      'director-password-12',
+    );
+    const created = await request(fixture.app)
+      .post('/teachers')
+      .set('Cookie', cookie!)
+      .send({
+        email: 'purge-teacher@academia.test',
+        password: 'teacher-password-12',
+        firstName: 'Borrar',
+        lastName: 'Profe',
+        levels: ['A2'],
+      });
+    const id = created.body.teacher.id as string;
+
+    const whileActive = await request(fixture.app)
+      .delete(`/teachers/${id}/permanent`)
+      .set('Cookie', cookie!);
+    expect(whileActive.status).toBe(409);
+
+    await request(fixture.app)
+      .delete(`/teachers/${id}`)
+      .set('Cookie', cookie!);
+
+    const purged = await request(fixture.app)
+      .delete(`/teachers/${id}/permanent`)
+      .set('Cookie', cookie!);
+    expect(purged.status).toBe(204);
+
+    const gone = await request(fixture.app)
+      .get(`/teachers/${id}`)
+      .set('Cookie', cookie!);
+    expect(gone.status).toBe(404);
+  });
 });

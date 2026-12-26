@@ -28,6 +28,24 @@ export class StudentValidationError extends Error {
   }
 }
 
+export class StudentStillActiveError extends Error {
+  constructor(
+    message = 'Desactivá el estudiante antes de borrarlo definitivamente.',
+  ) {
+    super(message);
+    this.name = 'StudentStillActiveError';
+  }
+}
+
+export class StudentDeleteBlockedError extends Error {
+  constructor(
+    message = 'No se puede borrar: el estudiante tiene historial académico o financiero. Dejalo inactivo.',
+  ) {
+    super(message);
+    this.name = 'StudentDeleteBlockedError';
+  }
+}
+
 export interface StudentRecord {
   id: string;
   userId: string;
@@ -82,6 +100,8 @@ export interface StudentStore {
   updateAccessScope(id: string, accessScope: AccessScope): Promise<StudentRecord>;
   /** Soft-deactivate student profile and linked User. */
   softDelete(id: string): Promise<StudentRecord>;
+  /** Permanent delete; caller must ensure the student is already inactive. */
+  hardDelete(id: string): Promise<void>;
 }
 
 export function toStudentDto(record: StudentRecord): Student {
@@ -208,6 +228,16 @@ export async function deleteStudent(
   if (!existing) throw new StudentNotFoundError();
   const record = await store.softDelete(id);
   return toStudentDto(record);
+}
+
+export async function purgeStudent(
+  store: StudentStore,
+  id: string,
+): Promise<void> {
+  const existing = await store.findById(id);
+  if (!existing) throw new StudentNotFoundError();
+  if (existing.isActive) throw new StudentStillActiveError();
+  await store.hardDelete(id);
 }
 
 /** Whether a STUDENT session may read this profile (own record only). */

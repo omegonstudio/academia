@@ -1,5 +1,10 @@
 import type { Database } from '../../lib/prisma.js';
-import type { GroupRecord, GroupStore } from './group-service.js';
+import {
+  GroupDeleteBlockedError,
+  type GroupRecord,
+  type GroupStore,
+} from './group-service.js';
+import { isPrismaForeignKeyError } from '../../lib/prisma-errors.js';
 
 function mapRow(row: {
   id: string;
@@ -91,11 +96,72 @@ export function createGroupStore(database: Database): GroupStore {
     },
 
     async softDelete(id) {
-      const row = await database.group.update({
-        where: { id },
-        data: { isActive: false },
+      const row = await database.$transaction(async (tx) => {
+        const group = await tx.group.update({
+          where: { id },
+          data: { isActive: false },
+        });
+        await tx.enrollment.updateMany({
+          where: { groupId: id, isActive: true },
+          data: { isActive: false },
+        });
+        return group;
       });
       return mapRow(row);
+    },
+
+    async hardDelete(id) {
+      const existing = await database.group.findUnique({
+        where: { id },
+        select: { id: true },
+      });
+      if (!existing) return;
+
+      const [charges, allocations] = await Promise.all([
+        database.charge.count({ where: { groupId: id } }),
+        database.revenueAllocation.count({ where: { groupId: id } }),
+      ]);
+      if (charges + allocations > 0) {
+        throw new GroupDeleteBlockedError();
+      }
+
+      try {
+        await database.$transaction(async (tx) => {
+          const sessions = await tx.classSession.findMany({
+            where: { groupId: id },
+            select: { id: true },
+          });
+          const sessionIds = sessions.map((session) => session.id);
+          if (sessionIds.length > 0) {
+            const sessionCharges = await tx.charge.count({
+              where: { classSessionId: { in: sessionIds } },
+            });
+            if (sessionCharges > 0) {
+              throw new GroupDeleteBlockedError();
+            }
+            await tx.classNote.deleteMany({
+              where: { classSessionId: { in: sessionIds } },
+            });
+            await tx.attendance.deleteMany({
+              where: { classSessionId: { in: sessionIds } },
+            });
+            await tx.material.deleteMany({
+              where: { classSessionId: { in: sessionIds } },
+            });
+            await tx.classSession.deleteMany({
+              where: { id: { in: sessionIds } },
+            });
+          }
+          await tx.enrollment.deleteMany({ where: { groupId: id } });
+          await tx.group.delete({ where: { id } });
+        });
+      } catch (error) {
+        if (error instanceof GroupDeleteBlockedError) throw error;
+        if (isPrismaForeignKeyError(error)) {
+          throw new GroupDeleteBlockedError();
+        }
+        throw error;
+      }
     },
 
     async listAuxiliaryTeachers(groupId) {

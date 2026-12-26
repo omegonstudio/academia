@@ -26,6 +26,24 @@ export class CourseValidationError extends Error {
   }
 }
 
+export class CourseStillActiveError extends Error {
+  constructor(
+    message = 'Desactivá el curso antes de borrarlo definitivamente.',
+  ) {
+    super(message);
+    this.name = 'CourseStillActiveError';
+  }
+}
+
+export class CourseDeleteBlockedError extends Error {
+  constructor(
+    message = 'No se puede borrar: el curso tiene grupos o historial financiero. Dejalo inactivo.',
+  ) {
+    super(message);
+    this.name = 'CourseDeleteBlockedError';
+  }
+}
+
 export interface CourseRecord {
   id: string;
   name: string;
@@ -64,6 +82,7 @@ export interface CourseStore {
     },
   ): Promise<CourseRecord>;
   softDelete(id: string): Promise<CourseRecord>;
+  hardDelete(id: string): Promise<void>;
 }
 
 export function toCourseDto(record: CourseRecord): Course {
@@ -183,4 +202,14 @@ export async function deleteCourse(
   const existing = await store.findById(id);
   if (!existing) throw new CourseNotFoundError();
   return toCourseDto(await store.softDelete(id));
+}
+
+export async function purgeCourse(
+  store: CourseStore,
+  id: string,
+): Promise<void> {
+  const existing = await store.findById(id);
+  if (!existing) throw new CourseNotFoundError();
+  if (existing.isActive) throw new CourseStillActiveError();
+  await store.hardDelete(id);
 }

@@ -223,4 +223,63 @@ describe('Student registry CRUD', () => {
 
     expect(response.status).toBe(403);
   });
+
+  it('purges a student only after deactivate and denies TEACHER', async () => {
+    await seedRole('DIRECTOR', 'directora@academia.test', 'director-password-12');
+    await seedRole('TEACHER', 'docente@academia.test', 'teacher-password-12');
+    const cookie = await loginAs(
+      'directora@academia.test',
+      'director-password-12',
+    );
+    const created = await request(fixture.app)
+      .post('/students')
+      .set('Cookie', cookie!)
+      .send({
+        email: 'purge-student@academia.test',
+        password: 'student-password-12',
+        firstName: 'Borrar',
+        lastName: 'Alumno',
+        level: 'A1',
+      });
+    const id = created.body.student.id as string;
+
+    const teacherCookie = await loginAs(
+      'docente@academia.test',
+      'teacher-password-12',
+    );
+    const forbidden = await request(fixture.app)
+      .delete(`/students/${id}/permanent`)
+      .set('Cookie', teacherCookie!);
+    expect(forbidden.status).toBe(403);
+
+    const whileActive = await request(fixture.app)
+      .delete(`/students/${id}/permanent`)
+      .set('Cookie', cookie!);
+    expect(whileActive.status).toBe(409);
+
+    await request(fixture.app)
+      .delete(`/students/${id}`)
+      .set('Cookie', cookie!);
+
+    const reactivated = await request(fixture.app)
+      .patch(`/students/${id}`)
+      .set('Cookie', cookie!)
+      .send({ isActive: true });
+    expect(reactivated.status).toBe(200);
+    expect(reactivated.body.student.isActive).toBe(true);
+
+    await request(fixture.app)
+      .delete(`/students/${id}`)
+      .set('Cookie', cookie!);
+
+    const purged = await request(fixture.app)
+      .delete(`/students/${id}/permanent`)
+      .set('Cookie', cookie!);
+    expect(purged.status).toBe(204);
+
+    const gone = await request(fixture.app)
+      .get(`/students/${id}`)
+      .set('Cookie', cookie!);
+    expect(gone.status).toBe(404);
+  });
 });

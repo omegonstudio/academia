@@ -28,6 +28,7 @@ export function createInMemoryStudentStore(deps: {
     id: string,
     patch: { name?: string; isActive?: boolean; accessScope?: AccessScope },
   ) => void;
+  deleteUser?: (id: string) => void;
 }): InMemoryStudentStore {
   const byId = new Map<string, StudentRecord>();
 
@@ -162,6 +163,13 @@ export function createInMemoryStudentStore(deps: {
 
     async softDelete(id) {
       return this.update(id, { isActive: false });
+    },
+
+    async hardDelete(id) {
+      const current = byId.get(id);
+      if (!current) return;
+      byId.delete(id);
+      deps.deleteUser?.(current.userId);
     },
   };
 }
